@@ -1,5 +1,7 @@
 {
-  "version": 1,
+  "schemaVersion": 2,
+  "version": 2,
+  "experience": "illustrated-scenes",
   "scenes": [
   {
     "id": "spot-forest-picnic",

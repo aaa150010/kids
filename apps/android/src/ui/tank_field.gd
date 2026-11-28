@@ -45,6 +45,7 @@ var _flash_color := Color.WHITE
 var _flash_position := Vector2.ZERO
 var _flash_radius := 20.0
 var _style_cache: Dictionary = {}
+var _motion_offsets: Dictionary = {}
 
 
 func _ready() -> void:
@@ -79,6 +80,7 @@ func bind(value, screen, seat_players: Array) -> void:
 	_ripples.clear()
 	_flash = 0.0
 	_style_cache.clear()
+	_motion_offsets.clear()
 	_request_layout()
 	queue_redraw()
 
@@ -139,6 +141,13 @@ func _request_layout() -> void:
 func _process(delta: float) -> void:
 	_clock += delta
 	_notice_time = maxf(0.0, _notice_time - delta)
+	for key in _motion_offsets.keys():
+		var offset: Vector2 = _motion_offsets[key]
+		var next_offset := offset.move_toward(Vector2.ZERO, delta * _cell_size * 9.0)
+		if next_offset.length_squared() <= 0.01:
+			_motion_offsets.erase(key)
+		else:
+			_motion_offsets[key] = next_offset
 	_update_effects(delta)
 	_tick_held_buttons()
 	if _blocked() and _active_particles == 0 and _popups.is_empty() and _ripples.is_empty() and _bubbles.is_empty():
@@ -337,6 +346,7 @@ func _draw() -> void:
 	var shake := _shake
 	_draw_board_card(shake)
 	_draw_grid(shake)
+	_draw_base(shake)
 	_draw_movers(shake)
 	_draw_targets(shake)
 	_draw_pickups(shake)
@@ -344,6 +354,7 @@ func _draw() -> void:
 	_draw_checkpoints(shake)
 	_draw_emitters(shake)
 	_draw_gates(shake)
+	_draw_enemies(shake)
 	_draw_tanks(shake)
 	_draw_bullets(shake)
 	_draw_effects(shake)
@@ -376,17 +387,110 @@ func _draw_grid(shake: Vector2) -> void:
 		for x in width:
 			var cell := Vector2i(x, y)
 			var rect := Rect2(_grid_origin + Vector2(cell) * _cell_size + shake, Vector2(_cell_size, _cell_size)).grow(-1.5)
-			var tile := row.substr(x, 1) if x < row.length() else "#"
-			if tile == "#":
-				_draw_wall_tile(rect)
-			else:
-				var shade := 0.965 if (x + y) % 2 == 0 else 0.985
-				draw_style_box(
-					_cached_style("grid_%s_%d" % [shade, int(_cell_size)], PlaygroundUI.mix(soft, Color.WHITE, shade), maxi(4, int(_cell_size * 0.10)), Color(accent, 0.045), 1),
-					rect
-				)
-				if (x + y) % 3 == 0:
-					draw_circle(rect.position + Vector2(_cell_size * 0.12, _cell_size * 0.12), maxf(1.0, _cell_size * 0.018), Color(accent, 0.08))
+			var tile: String = str(engine.tile_at(cell))
+			match tile:
+				"B":
+					if engine.destroyed_brick(cell):
+						_draw_floor_tile(rect, x, y)
+					else:
+						_draw_brick_tile(rect)
+				"S":
+					_draw_steel_tile(rect)
+				"W":
+					_draw_water_tile(rect)
+				"G":
+					_draw_floor_tile(rect, x, y)
+					_draw_grass_tile(rect)
+				_:
+					if tile == "#":
+						_draw_wall_tile(rect)
+					else:
+						_draw_floor_tile(rect, x, y)
+
+
+func _draw_floor_tile(rect: Rect2, x: int, y: int) -> void:
+	var shade := 0.965 if (x + y) % 2 == 0 else 0.985
+	draw_style_box(
+		_cached_style("grid_%s_%d" % [shade, int(_cell_size)], PlaygroundUI.mix(soft, Color.WHITE, shade), maxi(4, int(_cell_size * 0.10)), Color(accent, 0.045), 1),
+		rect
+	)
+	if (x + y) % 3 == 0:
+		draw_circle(rect.position + Vector2(_cell_size * 0.12, _cell_size * 0.12), maxf(1.0, _cell_size * 0.018), Color(accent, 0.08))
+
+
+func _draw_brick_tile(rect: Rect2) -> void:
+	var brick := Color("#c98258")
+	draw_style_box(
+		PlaygroundUI.style(brick, maxi(3, int(_cell_size * 0.08)), brick.darkened(0.26), 2),
+		rect.grow(-2.0)
+	)
+	draw_line(rect.position + Vector2(2, _cell_size * 0.50), rect.end - Vector2(2, _cell_size * 0.50), Color("#8f5036"), 1.5, true)
+	draw_line(rect.position + Vector2(_cell_size * 0.50, 2), rect.position + Vector2(_cell_size * 0.50, _cell_size * 0.50), Color("#8f5036"), 1.5, true)
+	draw_line(rect.position + Vector2(_cell_size * 0.25, _cell_size * 0.50), rect.position + Vector2(_cell_size * 0.25, rect.size.y - 2), Color("#8f5036"), 1.5, true)
+
+
+func _draw_steel_tile(rect: Rect2) -> void:
+	draw_style_box(
+		PlaygroundUI.style(Color("#697784"), maxi(3, int(_cell_size * 0.10)), Color("#3f4a54"), 2, 2, Color(0.02, 0.04, 0.06, 0.20)),
+		rect.grow(-2.0)
+	)
+	draw_line(rect.position + Vector2(4, 5), rect.end - Vector2(5, 5), Color(1, 1, 1, 0.22), 1.5, true)
+
+
+func _draw_water_tile(rect: Rect2) -> void:
+	draw_style_box(
+		PlaygroundUI.style(Color("#69b9d2", 0.82), maxi(3, int(_cell_size * 0.10)), Color("#3988a9"), 1),
+		rect.grow(-2.0)
+	)
+	for index in 2:
+		var y := rect.position.y + rect.size.y * (0.38 + float(index) * 0.23)
+		draw_line(Vector2(rect.position.x + 4, y), Vector2(rect.end.x - 4, y), Color(1, 1, 1, 0.24), 1.2, true)
+
+
+func _draw_grass_tile(rect: Rect2) -> void:
+	for index in 4:
+		var x := rect.position.x + rect.size.x * (0.20 + float(index) * 0.20)
+		draw_line(Vector2(x, rect.end.y - 3), Vector2(x, rect.position.y + rect.size.y * 0.38), Color("#5f9c61", 0.72), 2.0, true)
+
+
+func _draw_base(shake: Vector2) -> void:
+	var cell: Vector2i = engine.base_cell()
+	if cell.x < 0:
+		return
+	var center := _cell_center(cell) + shake
+	var alive: bool = engine.base_alive()
+	var tint := Color("#e0ad4f") if alive else Color("#8a8984")
+	draw_set_transform(center + Vector2(0, _cell_size * 0.20), 0.0, Vector2(1.0, 0.42))
+	draw_circle(Vector2.ZERO, _cell_size * 0.38, Color(0.04, 0.06, 0.09, 0.18))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_style_box(
+		PlaygroundUI.style(Color(tint.darkened(0.16)), maxi(4, int(_cell_size * 0.12)), tint.darkened(0.35), 2),
+		Rect2(center - Vector2(_cell_size * 0.31, _cell_size * 0.31), Vector2(_cell_size * 0.62, _cell_size * 0.62))
+	)
+	draw_circle(center, _cell_size * 0.18, Color("#fff6d6") if alive else Color("#c7c4ba"))
+	draw_line(center + Vector2(0, -_cell_size * 0.41), center + Vector2(0, _cell_size * 0.22), tint.darkened(0.35), maxf(1.5, _cell_size * 0.035), true)
+	var flag := PackedVector2Array([
+		center + Vector2(0, -_cell_size * 0.40),
+		center + Vector2(_cell_size * 0.32, -_cell_size * 0.29),
+		center + Vector2(0, -_cell_size * 0.17),
+	])
+	draw_colored_polygon(flag, Color("#e7bf58") if alive else Color("#9d9a91"))
+
+
+func _draw_enemies(shake: Vector2) -> void:
+	var enemies: Array = engine.state.get("enemies", [])
+	for raw in enemies:
+		if not raw is Dictionary:
+			continue
+		var enemy: Dictionary = raw
+		var cell := Vector2i(int(enemy.get("x", 0)), int(enemy.get("y", 0)))
+		var offset: Vector2 = _motion_offsets.get("enemy:%s" % str(enemy.get("id", "")), Vector2.ZERO)
+		var center := _cell_center(cell) + shake + offset
+		var tint := Color("#c96d52") if str(enemy.get("kind", "")) == "scout" else Color("#9f5d4f")
+		_draw_tank_shape(center, _direction_angle(str(enemy.get("dir", "down"))), tint, 1.0, false)
+		if int(enemy.get("hp", 1)) > 1:
+			draw_circle(center + Vector2(_cell_size * 0.30, -_cell_size * 0.28), _cell_size * 0.11, Color("#f7e5b5"))
+			draw_string(PlaygroundUI.font(), center + Vector2(_cell_size * 0.27, -_cell_size * 0.24), str(int(enemy.get("hp", 1))), HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(10, int(_cell_size * 0.16)), Color("#6f3d31"))
 
 
 func _draw_wall_tile(rect: Rect2) -> void:
@@ -590,41 +694,15 @@ func _draw_tanks(shake: Vector2) -> void:
 	var tanks: Array = engine.state.get("tanks", [])
 	for index in tanks.size():
 		var tank: Dictionary = tanks[index]
-		var center := _cell_center(Vector2i(int(tank.x), int(tank.y))) + shake
+		var offset: Vector2 = _motion_offsets.get("tank:%s" % index, Vector2.ZERO)
+		var center := _cell_center(Vector2i(int(tank.x), int(tank.y))) + shake + offset
 		var angle := _direction_angle(str(tank.get("dir", "right")))
 		var tint := _seat_color(index)
 		var alpha := 1.0
 		if float(tank.get("invuln", 0.0)) > 0.0:
 			alpha = 0.62 + 0.38 * absf(sin(_clock * 13.0))
-		draw_set_transform(center + Vector2(0, _cell_size * 0.27), 0.0, Vector2(1.0, 0.36))
-		draw_circle(Vector2.ZERO, _cell_size * 0.36, Color(0.04, 0.06, 0.09, 0.20 * alpha))
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		draw_set_transform(center, angle, Vector2.ONE)
+		_draw_tank_shape(center, angle, tint, alpha, true, index + 1)
 		var s := _cell_size
-		draw_style_box(
-			PlaygroundUI.style(Color(tint.darkened(0.26), alpha), maxi(4, int(s * 0.075)), Color(tint.darkened(0.45), alpha), 1),
-			Rect2(-Vector2(s * 0.31, s * 0.28), Vector2(s * 0.20, s * 0.56))
-		)
-		draw_style_box(
-			PlaygroundUI.style(Color(tint.darkened(0.26), alpha), maxi(4, int(s * 0.075)), Color(tint.darkened(0.45), alpha), 1),
-			Rect2(Vector2(s * 0.11, -s * 0.28), Vector2(s * 0.20, s * 0.56))
-		)
-		draw_style_box(
-			PlaygroundUI.style(Color(tint, alpha), maxi(5, int(s * 0.13)), Color(tint.darkened(0.35), alpha), maxf(1.0, s * 0.028), 3, Color(0, 0, 0, 0.16)),
-			Rect2(-Vector2(s * 0.26, -s * 0.20), Vector2(s * 0.52, s * 0.42))
-		)
-		draw_circle(Vector2(0, s * 0.00), s * 0.17, Color(tint.lightened(0.16), alpha))
-		draw_arc(Vector2(0, s * 0.00), s * 0.17, 0, TAU, 28, Color(tint.darkened(0.28), alpha), maxf(1.0, s * 0.024), true)
-		draw_style_box(
-			PlaygroundUI.style(Color(tint.darkened(0.18), alpha), maxi(3, int(s * 0.07)), Color(tint.darkened(0.42), alpha), 1),
-			Rect2(-Vector2(s * 0.055, -s * 0.46), Vector2(s * 0.11, s * 0.34))
-		)
-		draw_circle(Vector2(0, -s * 0.48), s * 0.065, Color(tint.lightened(0.26), alpha))
-		draw_circle(Vector2(-s * 0.13, s * 0.24), s * 0.045, Color(tint.darkened(0.16), alpha))
-		draw_circle(Vector2(s * 0.13, s * 0.24), s * 0.045, Color(tint.darkened(0.16), alpha))
-		if engine.tank_count() > 1:
-			draw_circle(Vector2(s * 0.18, -s * 0.18), s * 0.085, Color("#fdf8e7"))
-			draw_string(PlaygroundUI.font(), Vector2(s * 0.18 - s * 0.05, -s * 0.18 + s * 0.052), str(index + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(10, int(s * 0.11)), tint.darkened(0.30))
 		var shield := clampi(int(tank.get("shield", 0)), 0, 3)
 		for bubble_index in 3:
 			var bubble_angle := -PI * 0.5 + float(bubble_index) * TAU / 3.0 + _clock * 0.25
@@ -633,6 +711,39 @@ func _draw_tanks(shake: Vector2) -> void:
 			draw_circle(bubble_center, s * 0.075, Color(0.78, 0.91, 0.98, 0.42 if filled else 0.10))
 			draw_arc(bubble_center, s * 0.075, 0, TAU, 18, Color(1, 1, 1, 0.68 if filled else 0.18), maxf(1.0, s * 0.016), true)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_tank_shape(center: Vector2, angle: float, tint: Color, alpha: float, player: bool, number: int = 0) -> void:
+	var s := _cell_size
+	draw_set_transform(center + Vector2(0, s * 0.27), 0.0, Vector2(1.0, 0.36))
+	draw_circle(Vector2.ZERO, s * 0.36, Color(0.04, 0.06, 0.09, 0.20 * alpha))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_set_transform(center, angle, Vector2.ONE)
+	draw_style_box(
+		PlaygroundUI.style(Color(tint.darkened(0.26), alpha), maxi(4, int(s * 0.075)), Color(tint.darkened(0.45), alpha), 1),
+		Rect2(-Vector2(s * 0.31, s * 0.28), Vector2(s * 0.20, s * 0.56))
+	)
+	draw_style_box(
+		PlaygroundUI.style(Color(tint.darkened(0.26), alpha), maxi(4, int(s * 0.075)), Color(tint.darkened(0.45), alpha), 1),
+		Rect2(Vector2(s * 0.11, -s * 0.28), Vector2(s * 0.20, s * 0.56))
+	)
+	draw_style_box(
+		PlaygroundUI.style(Color(tint, alpha), maxi(5, int(s * 0.13)), Color(tint.darkened(0.35), alpha), maxf(1.0, s * 0.028), 3, Color(0, 0, 0, 0.16)),
+		Rect2(-Vector2(s * 0.26, -s * 0.20), Vector2(s * 0.52, s * 0.42))
+	)
+	draw_circle(Vector2(0, s * 0.00), s * 0.17, Color(tint.lightened(0.16), alpha))
+	draw_arc(Vector2(0, s * 0.00), s * 0.17, 0, TAU, 28, Color(tint.darkened(0.28), alpha), maxf(1.0, s * 0.024), true)
+	draw_style_box(
+		PlaygroundUI.style(Color(tint.darkened(0.18), alpha), maxi(3, int(s * 0.07)), Color(tint.darkened(0.42), alpha), 1),
+		Rect2(-Vector2(s * 0.055, -s * 0.46), Vector2(s * 0.11, s * 0.34))
+	)
+	draw_circle(Vector2(0, -s * 0.48), s * 0.065, Color(tint.lightened(0.26), alpha))
+	draw_circle(Vector2(-s * 0.13, s * 0.24), s * 0.045, Color(tint.darkened(0.16), alpha))
+	draw_circle(Vector2(s * 0.13, s * 0.24), s * 0.045, Color(tint.darkened(0.16), alpha))
+	if player and number > 0:
+		draw_circle(Vector2(s * 0.18, -s * 0.18), s * 0.085, Color("#fdf8e7"))
+		draw_string(PlaygroundUI.font(), Vector2(s * 0.18 - s * 0.05, -s * 0.18 + s * 0.052), str(number), HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(10, int(s * 0.11)), tint.darkened(0.30))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _draw_bullets(shake: Vector2) -> void:
@@ -781,12 +892,24 @@ func _draw_header() -> void:
 			active_targets += 1
 	var pickups: Array = level.get("pickups", [])
 	var stats_parts: Array[String] = []
+	var waves: Array = level.get("waves", [])
+	if not waves.is_empty():
+		stats_parts.append("敌车 %s/%s" % [int(engine.state.get("enemiesDestroyed", 0)), int(engine.total_enemy_count())])
+		stats_parts.append("第 %s/%s 波" % [int(engine.wave_number()), int(engine.wave_total())])
+		stats_parts.append("场上 %s 辆" % int(engine.enemy_count()))
 	if not targets.is_empty():
 		stats_parts.append("信号靶 %s/%s" % [active_targets, targets.size()])
 	if not pickups.is_empty():
 		stats_parts.append("星徽 %s/%s" % [(engine.state.get("pickupsCollected", []) as Array).size(), pickups.size()])
-	stats_parts.append("泡泡弹 %s/%s" % [int(engine.state.get("shotsFired", 0)), int(level.get("parShots", 0))])
+	if waves.is_empty():
+		stats_parts.append("泡泡弹 %s/%s" % [int(engine.state.get("shotsFired", 0)), int(level.get("parShots", 0))])
+	else:
+		stats_parts.append("泡泡弹 %s" % int(engine.state.get("shotsFired", 0)))
 	draw_string(font, _board_rect.position + Vector2(26, 58), " · ".join(PackedStringArray(stats_parts)), HORIZONTAL_ALIGNMENT_LEFT, _board_rect.size.x - 52.0, 14, PlaygroundUI.INK_SOFT)
+	if not waves.is_empty():
+		var base_text := "基地安全" if engine.base_alive() else "基地失守"
+		var base_color := Color("#4d8f66") if engine.base_alive() else Color("#a95043")
+		draw_string(font, _board_rect.position + Vector2(_board_rect.size.x - 180.0, 35), base_text, HORIZONTAL_ALIGNMENT_RIGHT, 154.0, 16, base_color)
 	var goals: Array = level.get("goals", [])
 	if goals.size() > 1:
 		var lit := 0
@@ -1056,6 +1179,34 @@ func consume_events(events: Array) -> void:
 		var event_type := str(event.get("type", ""))
 		var point := _float_point(float(event.get("x", 0.0)) + 0.5, float(event.get("y", 0.0)) + 0.5)
 		match event_type:
+			"move":
+				var seat := int(event.get("seat", 0))
+				var direction := _direction_vector(str(event.get("dir", "right")))
+				_motion_offsets["tank:%s" % seat] = -direction * _cell_size
+			"enemy_move":
+				var enemy_id := str(event.get("id", ""))
+				if not enemy_id.is_empty():
+					_motion_offsets["enemy:%s" % enemy_id] = -_direction_vector(str(event.get("dir", "down"))) * _cell_size
+			"enemy_spawn":
+				_add_ripple(point, Color("#e7b383"), _cell_size * 0.30, 0.42)
+				_emit_bubbles(point, Color("#f0c4a1"), 12, 0.52)
+			"enemy_fire":
+				_emit_bubbles(point, Color("#f2c49d"), 8, 0.54)
+			"enemy_hit":
+				_emit_bubbles(point, Color("#f0b083"), 20, 0.76)
+				_add_ripple(point, Color("#d48a5e"), _cell_size * 0.30, 0.40)
+				if bool(event.get("destroyed", false)):
+					_add_popup("敌车退场", point + Vector2(-58, -8), Color("#9c5b3e"), 18)
+			"brick":
+				_emit_bubbles(point, Color("#c98258"), 16, 0.68)
+				_add_ripple(point, Color("#b36d46"), _cell_size * 0.24, 0.32)
+			"base_destroyed":
+				_flash = 0.44
+				_flash_color = Color("#e7b56e")
+				_flash_position = point
+				_flash_radius = _cell_size * 1.1
+				_shake_time = 0.55
+				_add_popup("基地失守", point + Vector2(-56, -18), Color("#8e4437"), 22)
 			"blocked":
 				flash_notice(str(event.get("reason", "这里过不去")), 1.8)
 				_emit_bubbles(point, Color("#c6d2dd"), 6, 0.55)

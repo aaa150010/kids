@@ -23,6 +23,8 @@ var _clock := 0.0
 var _last_wet_goals := {}
 var _bloom_started := {}
 var _style_cache := {}
+var _rotation_anims: Dictionary = {}
+var _known_rotations: Dictionary = {}
 
 
 func _ready() -> void:
@@ -43,7 +45,11 @@ func bind(value: PipeRules) -> void:
 	selected = -1
 	_last_wet_goals.clear()
 	_bloom_started.clear()
+	_rotation_anims.clear()
+	_known_rotations.clear()
 	if engine != null:
+		for index in engine.piece_count():
+			_known_rotations[index] = int(engine.piece_at(index).get("rotation", 0))
 		for index in engine.goal_count():
 			if engine.goal_is_wet(index):
 				_last_wet_goals[index] = true
@@ -65,6 +71,18 @@ func _process(delta: float) -> void:
 	_clock += delta
 	if engine == null or engine.level_title().is_empty():
 		return
+	for index in engine.piece_count():
+		var rotation := int(engine.piece_at(index).get("rotation", 0))
+		if int(_known_rotations.get(index, rotation)) != rotation:
+			_rotation_anims[index] = -PI * 0.5
+			_known_rotations[index] = rotation
+	for index in _rotation_anims.keys():
+		var angle := float(_rotation_anims[index])
+		var next := move_toward(angle, 0.0, delta * 18.0)
+		if absf(next) < 0.004:
+			_rotation_anims.erase(index)
+		else:
+			_rotation_anims[index] = next
 	for index in engine.goal_count():
 		var wet := engine.goal_is_wet(index)
 		if wet and not bool(_last_wet_goals.get(index, false)):
@@ -276,20 +294,22 @@ func _draw_piece_casing(layout: Dictionary) -> void:
 		var center := cell_center(int(piece.get("x", 0)), int(piece.get("y", 0)))
 		var mask := engine.connectors(index)
 		var fixed := engine.is_fixed(index)
+		draw_set_transform(center, float(_rotation_anims.get(index, 0.0)), Vector2.ONE)
 		for direction in 4:
 			if (mask & (1 << direction)) == 0:
 				continue
-			var endpoint := center + _direction_vector(direction) * cell * 0.50
-			draw_line(center + Vector2(0, cell * 0.04), endpoint + Vector2(0, cell * 0.04), Color(0.14, 0.20, 0.17, 0.18), maxf(5.0, cell * 0.24), true)
-			draw_line(center, endpoint, Color("#696958"), maxf(4.0, cell * 0.21), true)
-			draw_line(center, endpoint, Color("#e2d3b3") if not fixed else Color("#c8b999"), maxf(3.0, cell * 0.145), true)
+			var endpoint := _direction_vector(direction) * cell * 0.50
+			draw_line(Vector2(0, cell * 0.04), endpoint + Vector2(0, cell * 0.04), Color(0.14, 0.20, 0.17, 0.18), maxf(5.0, cell * 0.24), true)
+			draw_line(Vector2.ZERO, endpoint, Color("#696958"), maxf(4.0, cell * 0.21), true)
+			draw_line(Vector2.ZERO, endpoint, Color("#e2d3b3") if not fixed else Color("#c8b999"), maxf(3.0, cell * 0.145), true)
 			draw_circle(endpoint, cell * 0.072, Color("#696958"))
 			draw_circle(endpoint, cell * 0.049, Color("#e2d3b3") if not fixed else Color("#c8b999"))
-		draw_circle(center, cell * 0.115, Color("#696958"))
-		draw_circle(center, cell * 0.082, Color("#e8d9b8"))
+		draw_circle(Vector2.ZERO, cell * 0.115, Color("#696958"))
+		draw_circle(Vector2.ZERO, cell * 0.082, Color("#e8d9b8"))
 		if fixed:
-			draw_arc(center, cell * 0.095, -0.65, 0.65, 20, Color("#a67a42"), maxf(2.0, cell * 0.022), true)
-			draw_arc(center, cell * 0.095, PI - 0.65, PI + 0.65, 20, Color("#a67a42"), maxf(2.0, cell * 0.022), true)
+			draw_arc(Vector2.ZERO, cell * 0.095, -0.65, 0.65, 20, Color("#a67a42"), maxf(2.0, cell * 0.022), true)
+			draw_arc(Vector2.ZERO, cell * 0.095, PI - 0.65, PI + 0.65, 20, Color("#a67a42"), maxf(2.0, cell * 0.022), true)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _draw_water(layout: Dictionary) -> void:
@@ -298,21 +318,23 @@ func _draw_water(layout: Dictionary) -> void:
 		var piece := engine.piece_at(index)
 		var center := cell_center(int(piece.get("x", 0)), int(piece.get("y", 0)))
 		var mask := engine.connectors(index)
+		draw_set_transform(center, float(_rotation_anims.get(index, 0.0)), Vector2.ONE)
 		for direction in 4:
 			if (mask & (1 << direction)) == 0:
 				continue
 			if not engine.is_link(int(piece.x), int(piece.y), direction):
 				continue
-			var endpoint := center + _direction_vector(direction) * cell * 0.50
-			draw_line(center, endpoint, Color("#80d4d2"), maxf(2.0, cell * 0.070), true)
-			draw_line(center, endpoint, Color("#e3ffff"), maxf(1.0, cell * 0.018), true)
+			var endpoint := _direction_vector(direction) * cell * 0.50
+			draw_line(Vector2.ZERO, endpoint, Color("#80d4d2"), maxf(2.0, cell * 0.070), true)
+			draw_line(Vector2.ZERO, endpoint, Color("#e3ffff"), maxf(1.0, cell * 0.018), true)
 			for bubble_index in 2:
 				var progress := fmod(_clock * (0.42 + 0.08 * float(bubble_index)) + float(index + direction) * 0.19, 1.0)
-				var bubble := center.lerp(endpoint, progress)
+				var bubble := Vector2.ZERO.lerp(endpoint, progress)
 				draw_circle(bubble, maxf(1.5, cell * 0.018), Color(1, 1, 1, 0.72))
 		if engine.is_wet(int(piece.x), int(piece.y)):
-			draw_circle(center, cell * 0.060, Color("#57aaa9"))
-			draw_circle(center, cell * 0.035, Color("#dcffff"))
+			draw_circle(Vector2.ZERO, cell * 0.060, Color("#57aaa9"))
+			draw_circle(Vector2.ZERO, cell * 0.035, Color("#dcffff"))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _draw_piece_faces(layout: Dictionary) -> void:

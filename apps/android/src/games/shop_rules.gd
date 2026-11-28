@@ -1,7 +1,7 @@
 class_name ShopRules
 extends GameSession
 
-const SHOP_VERSION := 1
+const SHOP_VERSION := 2
 const COIN_VALUES := [1, 2, 5, 10, 20, 50]
 
 
@@ -22,6 +22,10 @@ func create_session(context: Dictionary) -> Dictionary:
 		"paid": 0,
 		"total": total,
 		"change": 0,
+		"changeCoins": [],
+		"scannedItems": [],
+		"scanIndex": 0,
+		"bagged": false,
 		"score": 0,
 		"stars": 0,
 		"hints": 0,
@@ -70,6 +74,7 @@ func restore(value: Dictionary) -> bool:
 	state.levelId = maxi(1, int(state.get("levelId", 1)))
 	state.paid = maxi(0, int(state.get("paid", 0)))
 	state.change = maxi(0, int(state.get("change", 0)))
+	state.bagged = bool(state.get("bagged", false))
 	state.score = maxi(0, int(state.get("score", 0)))
 	state.stars = clampi(int(state.get("stars", 0)), 0, 3)
 	state.hints = maxi(0, int(state.get("hints", 0)))
@@ -84,9 +89,37 @@ func restore(value: Dictionary) -> bool:
 		if amount in COIN_VALUES:
 			clean_coins.append(amount)
 	state.paidCoins = clean_coins
+	var scanned_value: Variant = state.get("scannedItems", [])
+	if not scanned_value is Array:
+		return false
+	var clean_scanned: Array = []
+	for entry in scanned_value:
+		if not entry is Dictionary:
+			return false
+		var item_id := str(entry.get("itemId", ""))
+		if not catalog.has(item_id):
+			return false
+		clean_scanned.append({
+			"itemId": item_id,
+			"name": str(entry.get("name", catalog[item_id].get("name", item_id))),
+			"price": int(entry.get("price", catalog[item_id].get("price", 0))),
+		})
+	state.scannedItems = clean_scanned
+	state.scanIndex = clampi(int(state.get("scanIndex", clean_scanned.size())), 0, clean_scanned.size())
+	var change_coins_value: Variant = state.get("changeCoins", [])
+	if not change_coins_value is Array:
+		return false
+	var clean_change: Array = []
+	for coin in change_coins_value:
+		var amount := int(coin)
+		if amount in COIN_VALUES:
+			clean_change.append(amount)
+	state.changeCoins = clean_change
 	if str(state.phase) in ["pay", "finished"] and not _basket_matches():
 		return false
 	if str(state.phase) == "finished" and state.paid < state.total:
+		return false
+	if str(state.phase) == "finished" and int(state.change) != int(state.paid) - int(state.total):
 		return false
 	state.view = str(state.get("view", "counter"))
 	return true
@@ -128,7 +161,9 @@ func handle_input(action: Dictionary) -> Dictionary:
 				state.mistakes = int(state.mistakes) + 1
 				return {"ok": false, "message": "商品和顾客清单还不能对上，再检查一下"}
 			state.phase = "pay"
-			return {"ok": true, "event": "pay", "total": int(state.total)}
+			state.scannedItems = _scanned_lines()
+			state.scanIndex = state.scannedItems.size()
+			return {"ok": true, "event": "scan", "total": int(state.total), "scanned": state.scannedItems.duplicate(true)}
 		"pay":
 			if str(state.phase) != "pay":
 				return {"ok": false}
@@ -138,6 +173,14 @@ func handle_input(action: Dictionary) -> Dictionary:
 			state.paidCoins.append(coin)
 			state.paid = int(state.paid) + coin
 			return {"ok": true, "event": "pay", "paid": int(state.paid)}
+		"remove_last_coin":
+			if str(state.phase) != "pay":
+				return {"ok": false}
+			if state.paidCoins.is_empty():
+				return {"ok": false, "message": "钱盒里还没有硬币"}
+			var removed := int(state.paidCoins.pop_back())
+			state.paid = maxi(0, int(state.paid) - removed)
+			return {"ok": true, "event": "pay", "paid": int(state.paid), "removed": removed}
 		"confirm_payment":
 			if str(state.phase) != "pay":
 				return {"ok": false}
@@ -145,6 +188,7 @@ func handle_input(action: Dictionary) -> Dictionary:
 				state.mistakes = int(state.mistakes) + 1
 				return {"ok": false, "message": "还差 %s 元，再数一数" % (int(state.total) - int(state.paid))}
 			state.change = int(state.paid) - int(state.total)
+			state.changeCoins = change_breakdown(int(state.change))
 			state.phase = "finished"
 			state.score = maxi(1, 10 - int(state.hints) - int(state.mistakes))
 			state.stars = _calculate_stars()
@@ -156,6 +200,7 @@ func handle_input(action: Dictionary) -> Dictionary:
 			state.paid = 0
 			state.paidCoins = []
 			state.change = 0
+			state.changeCoins = []
 			return {"ok": true, "event": "basket"}
 		"hint":
 			if int(state.hints) >= int(state.hintsMax):
@@ -201,6 +246,38 @@ func item(item_id: String) -> Dictionary:
 	return state.get("catalog", {}).get(item_id, {})
 
 
+func checkout_stage() -> String:
+	match str(state.get("phase", "")):
+		"basket":
+			return "checkout"
+		"pay":
+			return "scan" if int(state.get("paid", 0)) == 0 else "change"
+		"finished":
+			return "done"
+	return "counter"
+
+
+func scanned_lines() -> Array:
+	return state.get("scannedItems", []).duplicate(true)
+
+
+func change_lines() -> Array[String]:
+	var result: Array[String] = []
+	for coin in state.get("changeCoins", []):
+		result.append("%s 元" % int(coin))
+	return result
+
+
+static func change_breakdown(amount_value: int) -> Array:
+	var remaining := maxi(0, amount_value)
+	var result: Array = []
+	for coin in [50, 20, 10, 5, 2, 1]:
+		while remaining >= coin:
+			result.append(coin)
+			remaining -= coin
+	return result
+
+
 func result() -> Dictionary:
 	if str(state.get("phase", "")) != "finished":
 		return {}
@@ -239,6 +316,20 @@ func _basket_matches() -> bool:
 		if int(state.basket.get(item_id, 0)) != int(requirements[item_id]):
 			return false
 	return true
+
+
+func _scanned_lines() -> Array:
+	var result: Array = []
+	for requirement in state.get("order", {}).get("items", []):
+		var item_id := str(requirement.get("item", ""))
+		var item_data: Dictionary = state.get("catalog", {}).get(item_id, {})
+		for _quantity in int(requirement.get("qty", 0)):
+			result.append({
+				"itemId": item_id,
+				"name": str(item_data.get("name", item_id)),
+				"price": int(item_data.get("price", 0)),
+			})
+	return result
 
 
 func _calculate_stars() -> int:

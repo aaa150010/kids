@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "title": "矿场小钩手",
+  "config": {
+    "roundSeconds": 60,
+    "stageSeconds": 12,
+    "swingSpeed": 0.92,
+    "swingLimit": 1.02,
+    "extendSpeed": 1.15,
+    "retractSpeed": 1.2,
+    "maxLength": 1.02,
+    "grabPadding": 0.025,
+    "objectsPerStage": 9,
+    "comboWindow": 2.4,
+    "columns": 4,
+    "rows": [0.20, 0.37, 0.55, 0.74]
+  },
+  "objects": [
+    {"kind":"gem_small","name":"小宝石","color":"#64c3a0","value":20,"radius":0.032,"weight":28},
+    {"kind":"gem_large","name":"大宝石","color":"#e1b741","value":60,"radius":0.047,"weight":13},
+    {"kind":"rock","name":"石头","color":"#8f949b","value":4,"radius":0.052,"weight":24},
+    {"kind":"chest","name":"宝箱","color":"#b36c3e","value":120,"radius":0.044,"weight":4},
+    {"kind":"star","name":"星星","color":"#efcf5b","value":40,"radius":0.034,"weight":8}
+  ]
+}

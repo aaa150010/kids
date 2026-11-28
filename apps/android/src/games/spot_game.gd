@@ -301,7 +301,11 @@ func _refresh(wrong_at: Vector2 = Vector2(-1, -1)) -> void:
 		hint_label.text = "提示 %s / %s" % [int(engine.state.get("hints", 0)), int(engine.state.get("hintsMax", 3))]
 	var remaining := engine.total() - engine.found_count()
 	var prefix := "%s一起找 · " % _player_names() if mode_id == "classic" else ""
-	status.text = "%s还剩 %s 处不同。" % [prefix, remaining] if remaining > 0 else "%s全部找到啦！" % prefix
+	var turn_copy := ""
+	if mode_id == "classic" and players.size() > 1:
+		var turn_index := clampi(int(engine.state.get("currentPlayer", 0)), 0, players.size() - 1)
+		turn_copy = "轮到 %s。" % str(players[turn_index].get("name", "小朋友"))
+	status.text = "%s%s还剩 %s 处不同。" % [prefix, turn_copy, remaining] if remaining > 0 else "%s全部找到啦！" % prefix
 	if engine.state.phase == "result":
 		board.stop_interaction()
 
@@ -313,10 +317,10 @@ func _player_names() -> String:
 	return " 和 ".join(names)
 
 
-func _tap(position: Vector2, touch_radius: float) -> void:
+func _tap(position: Vector2, touch_radius: float, side: String) -> void:
 	if is_input_blocked() or engine.state.phase != "playing":
 		return
-	var result := engine.handle_input({"type": "tap", "x": position.x, "y": position.y, "touchRadius": touch_radius})
+	var result := engine.handle_input({"type": "tap", "x": position.x, "y": position.y, "touchRadius": touch_radius, "side": side})
 	if not bool(result.get("ok", false)):
 		return
 	if bool(result.get("already", false)):
@@ -334,6 +338,9 @@ func _tap(position: Vector2, touch_radius: float) -> void:
 	AudioFX.play("select")
 	Speech.stop_owner("spot-hint")
 	FeedbackKit.haptic(7)
+	if mode_id == "classic" and players.size() > 1:
+		var finder := clampi(int(result.get("playerIndex", 0)), 0, players.size() - 1)
+		show_toast("%s 找到一处。" % str(players[finder].get("name", "小朋友")), 1.2)
 	_save("找到一处不同")
 	_refresh()
 	if bool(result.get("completed", false)):

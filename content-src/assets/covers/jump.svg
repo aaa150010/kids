@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="576" viewBox="0 0 1024 576">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#b25f3f"/>
+      <stop offset="1" stop-color="#693a2c"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fffaf0"/>
+      <stop offset="1" stop-color="#f5e1d7"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="576" rx="42" fill="url(#bg)"/>
+  <path d="M82 105c0-23 19-42 42-42h560c23 0 42 19 42 42v330H82z" fill="url(#paper)" stroke="#e5b9a6" stroke-width="6"/>
+  <path d="M118 390h155M320 310h185M550 390h190M760 300h150" stroke="#b25f3f" stroke-width="18" stroke-linecap="round"/>
+  <path d="M334 452c32-100 102-130 165-55 48 57 108 30 112-40 4-65-83-83-109-25-18 41 20 76 53 53" fill="none" stroke="#d88459" stroke-width="8" stroke-linecap="round"/>
+  <rect x="414" y="198" width="104" height="104" rx="18" fill="#b25f3f" stroke="#693a2c" stroke-width="8"/>
+  <circle cx="444" cy="230" r="8" fill="#fffaf0"/><circle cx="488" cy="230" r="8" fill="#fffaf0"/>
+  <path d="M447 260c12 10 24 10 36 0" fill="none" stroke="#fffaf0" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="808" cy="215" r="36" fill="#f0ce69" opacity=".8"/>
+  <text x="512" y="540" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="34" font-weight="700" fill="#fff9ed">跳跳小方块 · 蓄力跳得更远</text>
+</svg>

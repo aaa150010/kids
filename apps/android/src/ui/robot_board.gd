@@ -32,6 +32,7 @@ var _empty_program_rects: Array[Rect2] = []
 var _press: Dictionary = {}
 var _last_touch_msec := -1000
 var _clock := 0.0
+var _robot_offset := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -40,7 +41,7 @@ func _ready() -> void:
 	clip_contents = true
 	resized.connect(_layout)
 	_layout()
-	set_process(false)
+	set_process(true)
 
 
 func configure(value: Dictionary, tint: Color, soft_tint: Color) -> void:
@@ -51,12 +52,17 @@ func configure(value: Dictionary, tint: Color, soft_tint: Color) -> void:
 	interactive = true
 	auto_running = false
 	_press.clear()
+	_robot_offset = Vector2.ZERO
 	_layout()
 	queue_redraw()
 
 
 func set_state(value: Dictionary) -> void:
+	var previous_robot := _cell(Vector2i(int(state.get("robot", {}).get("x", 0)), int(state.get("robot", {}).get("y", 0)))) if not state.is_empty() else Vector2i(-1, -1)
 	state = value.duplicate(true)
+	var next_robot := _cell(Vector2i(int(state.get("robot", {}).get("x", 0)), int(state.get("robot", {}).get("y", 0))))
+	if previous_robot.x >= 0 and next_robot != previous_robot:
+		_robot_offset = Vector2(previous_robot - next_robot) * _cell_size
 	if state.get("level") is Dictionary:
 		level = state.get("level").duplicate(true)
 	_press.clear()
@@ -66,7 +72,7 @@ func set_state(value: Dictionary) -> void:
 
 func set_auto_running(value: bool) -> void:
 	auto_running = value
-	set_process(value)
+	set_process(true)
 	if not value:
 		_clock = 0.0
 	queue_redraw()
@@ -95,6 +101,8 @@ func _blocked() -> bool:
 
 func _process(delta: float) -> void:
 	_clock += delta
+	if _robot_offset.length_squared() > 0.01:
+		_robot_offset = _robot_offset.move_toward(Vector2.ZERO, delta * _cell_size * 10.0)
 	queue_redraw()
 
 
@@ -451,7 +459,7 @@ func _cell_center(cell: Vector2i) -> Vector2:
 
 
 func _draw_start(cell: Vector2i) -> void:
-	var center := _cell_center(cell)
+	var center := _cell_center(cell) + _robot_offset
 	draw_circle(center, _cell_size * 0.20, Color(accent, 0.10))
 	draw_arc(center, _cell_size * 0.20, 0, TAU, 28, Color(accent, 0.36), 2.0, true)
 	draw_line(center + Vector2(-_cell_size * 0.10, 0), center + Vector2(_cell_size * 0.10, 0), Color(accent, 0.38), 2.0, true)

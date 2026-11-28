@@ -1,7 +1,7 @@
 class_name PinballRules
 extends GameSession
 
-const VERSION := 1
+const VERSION := 2
 const LOGIC_HZ := ArcadePhysics.STEP_HZ
 const LOGIC_STEP := ArcadePhysics.STEP_DELTA
 const MAX_FRAME_STEPS := 24
@@ -63,6 +63,15 @@ func create_session(context: Dictionary) -> Dictionary:
 	var bumper_hits: Array = []
 	for _index in bumper_count:
 		bumper_hits.append(0)
+	var slingshot_hits: Array = []
+	for _index in (table.get("slingshots", []) as Array).size():
+		slingshot_hits.append(0)
+	var spinner_hits: Array = []
+	for _index in (table.get("spinners", []) as Array).size():
+		spinner_hits.append(0)
+	var saucer_hits: Array = []
+	for _index in (table.get("saucers", []) as Array).size():
+		saucer_hits.append(0)
 	var flippers: Dictionary = table.get("flippers", {})
 	var left_flipper: Dictionary = flippers.get("left", {})
 	var right_flipper: Dictionary = flippers.get("right", {})
@@ -84,6 +93,10 @@ func create_session(context: Dictionary) -> Dictionary:
 		"score": 0,
 		"targetsLit": target_lights,
 		"bumperHits": bumper_hits,
+		"slingshotHits": slingshot_hits,
+		"spinnerHits": spinner_hits,
+		"saucerHits": saucer_hits,
+		"kickbackCharges": maxi(0, _int_value((table.get("kickback", {}) as Dictionary).get("charges", 0), 0)),
 		"pendingClear": false,
 		"ballsLeft": int(table.get("balls", 3)),
 		"ballNumber": 1,
@@ -98,6 +111,8 @@ func create_session(context: Dictionary) -> Dictionary:
 			"age": 0.0,
 			"slowTime": 0.0,
 		},
+		"extraBalls": [],
+		"nextExtraBallId": 1,
 		"flippersPressed": {"left": false, "right": false},
 		"flipperAngles": {
 			"left": deg_to_rad(_float_value(left_flipper.get("restAngle", 25.0), 25.0)),
@@ -271,6 +286,7 @@ func _step(delta: float) -> void:
 	else:
 		ball.slowTime = 0.0
 	state.ball = ball
+	_step_extra_balls(delta, gravity, max_speed)
 	var drain: Dictionary = table.get("drain", {})
 	var drain_y := _float_value(drain.get("y", 0.962), 0.962)
 	var drain_left := _float_value(drain.get("left", 0.40), 0.40)
@@ -291,6 +307,48 @@ func _step(delta: float) -> void:
 		_add_event({"type": "nudge", "x": center.x, "y": center.y})
 	if _float_value(ball.get("age", 0.0), 0.0) > 45.0:
 		_drain_ball(center)
+
+
+func _step_extra_balls(delta: float, gravity: float, max_speed: float) -> void:
+	var balls_value: Variant = state.get("extraBalls", [])
+	if not balls_value is Array:
+		state.extraBalls = []
+		return
+	var balls: Array = balls_value
+	var kept: Array = []
+	var table := _table()
+	var drain: Dictionary = table.get("drain", {})
+	var drain_y := _float_value(drain.get("y", 0.962), 0.962)
+	for raw in balls:
+		if not raw is Dictionary:
+			continue
+		var ball: Dictionary = raw
+		if str(ball.get("status", "")) != "live":
+			continue
+		ball.age = _float_value(ball.get("age", 0.0), 0.0) + delta
+		var velocity := Vector2(
+			_float_value(ball.get("vx", 0.0), 0.0),
+			_float_value(ball.get("vy", 0.0), 0.0)
+		)
+		velocity.y += gravity * delta
+		velocity = velocity.limit_length(max_speed)
+		ball.vx = velocity.x
+		ball.vy = velocity.y
+		_advance_ball(ball, delta, max_speed)
+		var center := Vector2(
+			_float_value(ball.get("x", 0.5), 0.5),
+			_float_value(ball.get("y", 0.8), 0.8)
+		)
+		if center.y >= drain_y or center.x < -0.08 or center.x > 1.08 or center.y < -0.08 or center.y > 1.08:
+			_add_event({
+				"type": "extra_ball_lost",
+				"x": clampf(center.x, 0.0, 1.0),
+				"y": clampf(center.y, 0.0, drain_y),
+				"remaining": kept.size(),
+			})
+			continue
+		kept.append(ball)
+	state.extraBalls = kept
 
 
 func _update_flippers(delta: float) -> void:
@@ -391,6 +449,77 @@ func _advance_ball(ball: Dictionary, delta: float, max_speed: float) -> void:
 						state.score = int(state.get("score", 0)) + 10
 				kick = 0.06
 				restitution = 0.86
+			"slingshot":
+				var slingshot_index := _int_value(hit.get("index", -1), -1)
+				var slingshots_value: Variant = _table().get("slingshots", [])
+				var slingshots: Array = slingshots_value if slingshots_value is Array else []
+				if slingshot_index >= 0 and slingshot_index < slingshots.size() and slingshots[slingshot_index] is Dictionary:
+					var slingshot: Dictionary = slingshots[slingshot_index]
+					var sling_hits_value: Variant = state.get("slingshotHits", [])
+					var sling_hits: Array = sling_hits_value.duplicate() if sling_hits_value is Array else []
+					if slingshot_index < sling_hits.size():
+						sling_hits[slingshot_index] = int(sling_hits[slingshot_index]) + 1
+						state.slingshotHits = sling_hits
+					var sling_points := maxi(1, _int_value(slingshot.get("points", 60), 60))
+					state.score = int(state.get("score", 0)) + sling_points
+					_add_event({
+						"type": "slingshot",
+						"index": slingshot_index,
+						"x": center.x,
+						"y": center.y,
+						"points": sling_points,
+					})
+				kick = 0.32
+				restitution = 1.0
+			"spinner":
+				var spinner_index := _int_value(hit.get("index", -1), -1)
+				var spinners_value: Variant = _table().get("spinners", [])
+				var spinners: Array = spinners_value if spinners_value is Array else []
+				if spinner_index >= 0 and spinner_index < spinners.size() and spinners[spinner_index] is Dictionary:
+					var spinner: Dictionary = spinners[spinner_index]
+					var spinner_hits_value: Variant = state.get("spinnerHits", [])
+					var spinner_hits: Array = spinner_hits_value.duplicate() if spinner_hits_value is Array else []
+					if spinner_index < spinner_hits.size():
+						spinner_hits[spinner_index] = int(spinner_hits[spinner_index]) + 1
+						state.spinnerHits = spinner_hits
+					var spins := maxi(1, _int_value(spinner.get("points", 35), 35))
+					state.score = int(state.get("score", 0)) + spins
+					_add_event({
+						"type": "spinner",
+						"index": spinner_index,
+						"x": center.x,
+						"y": center.y,
+						"points": spins,
+					})
+				kick = 0.055
+				restitution = 0.82
+			"saucer":
+				var saucer_index := _int_value(hit.get("index", -1), -1)
+				var saucers_value: Variant = _table().get("saucers", [])
+				var saucers: Array = saucers_value if saucers_value is Array else []
+				if saucer_index >= 0 and saucer_index < saucers.size() and saucers[saucer_index] is Dictionary:
+					var saucer: Dictionary = saucers[saucer_index]
+					var saucer_hits_value: Variant = state.get("saucerHits", [])
+					var saucer_hits: Array = saucer_hits_value.duplicate() if saucer_hits_value is Array else []
+					if saucer_index < saucer_hits.size():
+						saucer_hits[saucer_index] = int(saucer_hits[saucer_index]) + 1
+						state.saucerHits = saucer_hits
+					var saucer_points := maxi(1, _int_value(saucer.get("points", 150), 150))
+					state.score = int(state.get("score", 0)) + saucer_points
+					var required := maxi(1, _int_value(saucer.get("hitsRequired", 1), 1))
+					var awarded := false
+					if saucer_index < saucer_hits.size() and int(saucer_hits[saucer_index]) % required == 0:
+						awarded = _spawn_extra_ball(center)
+					_add_event({
+						"type": "saucer",
+						"index": saucer_index,
+						"x": center.x,
+						"y": center.y,
+						"points": saucer_points,
+						"awarded": awarded,
+					})
+				kick = 0.42
+				restitution = 0.92
 			"flipper":
 				var side := str(hit.get("side", ""))
 				var pressed_value: Variant = state.get("flippersPressed", {})
@@ -510,6 +639,66 @@ func _earliest_collision(center: Vector2, velocity: Vector2, radius: float, max_
 			target_hit.index = index
 			target_hit.order = 110 + index
 			hits.append(target_hit)
+	var slingshots_value: Variant = table.get("slingshots", [])
+	var slingshots: Array = slingshots_value if slingshots_value is Array else []
+	for index in slingshots.size():
+		if not slingshots[index] is Dictionary:
+			continue
+		var slingshot: Dictionary = slingshots[index]
+		var slingshot_hit := ArcadePhysics.sweep_circle_circle(
+			center,
+			velocity,
+			radius,
+			Vector2(_float_value(slingshot.get("x", 0.5), 0.5), _float_value(slingshot.get("y", 0.7), 0.7)),
+			Vector2.ZERO,
+			maxf(0.012, _float_value(slingshot.get("radius", 0.035), 0.035)),
+			max_time
+		)
+		if bool(slingshot_hit.get("hit", false)):
+			slingshot_hit.type = "slingshot"
+			slingshot_hit.index = index
+			slingshot_hit.order = 90 + index
+			hits.append(slingshot_hit)
+	var spinners_value: Variant = table.get("spinners", [])
+	var spinners: Array = spinners_value if spinners_value is Array else []
+	for index in spinners.size():
+		if not spinners[index] is Dictionary:
+			continue
+		var spinner: Dictionary = spinners[index]
+		var spinner_hit := ArcadePhysics.sweep_circle_circle(
+			center,
+			velocity,
+			radius,
+			Vector2(_float_value(spinner.get("x", 0.5), 0.5), _float_value(spinner.get("y", 0.4), 0.4)),
+			Vector2.ZERO,
+			maxf(0.008, _float_value(spinner.get("radius", 0.018), 0.018)),
+			max_time
+		)
+		if bool(spinner_hit.get("hit", false)):
+			spinner_hit.type = "spinner"
+			spinner_hit.index = index
+			spinner_hit.order = 100 + index
+			hits.append(spinner_hit)
+	var saucers_value: Variant = table.get("saucers", [])
+	var saucers: Array = saucers_value if saucers_value is Array else []
+	for index in saucers.size():
+		if not saucers[index] is Dictionary:
+			continue
+		var saucer: Dictionary = saucers[index]
+		var saucer_hit := ArcadePhysics.sweep_circle_circle(
+			center,
+			velocity,
+			radius,
+			Vector2(_float_value(saucer.get("x", 0.5), 0.5), _float_value(saucer.get("y", 0.3), 0.3)),
+			Vector2.ZERO,
+			maxf(0.012, _float_value(saucer.get("radius", 0.032), 0.032)),
+			max_time
+		)
+		if bool(saucer_hit.get("hit", false)):
+			saucer_hit.type = "saucer"
+			saucer_hit.index = index
+			saucer_hit.order = 105 + index
+			hits.append(saucer_hit)
 	var flippers_value: Variant = table.get("flippers", {})
 	var flippers: Dictionary = flippers_value if flippers_value is Dictionary else {}
 	for side in ["left", "right"]:
@@ -550,6 +739,41 @@ func _drain_ball(point: Vector2) -> void:
 	if _targets_complete():
 		_finish(true, "目标灯全部点亮，星轨完成啦")
 		return
+	var extra_value: Variant = state.get("extraBalls", [])
+	if extra_value is Array and not (extra_value as Array).is_empty():
+		var extras: Array = extra_value
+		var promoted: Dictionary = extras.pop_front()
+		state.extraBalls = extras
+		state.ball = promoted
+		_add_event({
+			"type": "ball_promoted",
+			"x": point.x,
+			"y": point.y,
+			"remaining": extras.size(),
+		})
+		return
+	var kickback := int(state.get("kickbackCharges", 0))
+	if kickback > 0:
+		state.kickbackCharges = kickback - 1
+		var launch: Dictionary = _table().get("launch", {})
+		var angle := deg_to_rad(clampf(_float_value(launch.get("angle", -12.0), -12.0), -42.0, -12.0))
+		var power := clampf(_float_value(launch.get("power", 1.0), 1.0), 0.4, 1.8) * 1.12
+		state.ball = {
+			"status": "live",
+			"x": _float_value(launch.get("x", 0.91), 0.91),
+			"y": _float_value(launch.get("y", 0.88), 0.88),
+			"vx": sin(angle) * power,
+			"vy": -cos(angle) * power,
+			"age": 0.0,
+			"slowTime": 0.0,
+		}
+		_add_event({
+			"type": "kickback",
+			"x": point.x,
+			"y": point.y,
+			"remaining": kickback - 1,
+		})
+		return
 	var saves := int(state.get("savesRemaining", 0))
 	if saves > 0:
 		state.savesRemaining = saves - 1
@@ -588,6 +812,37 @@ func _ready_ball() -> void:
 	}
 
 
+func _spawn_extra_ball(center: Vector2) -> bool:
+	var extras_value: Variant = state.get("extraBalls", [])
+	var extras: Array = extras_value if extras_value is Array else []
+	if extras.size() >= 2:
+		return false
+	var identifier := maxi(1, _int_value(state.get("nextExtraBallId", 1), 1))
+	state.nextExtraBallId = identifier + 1
+	var launch: Dictionary = _table().get("launch", {})
+	var angle := deg_to_rad(clampf(_float_value(launch.get("angle", -12.0), -12.0), -42.0, -12.0))
+	var power := clampf(_float_value(launch.get("power", 1.0), 1.0), 0.4, 1.8) * 0.92
+	var spread := -0.18 + float(extras.size()) * 0.36
+	extras.append({
+		"id": identifier,
+		"status": "live",
+		"x": _float_value(launch.get("x", 0.91), 0.91),
+		"y": _float_value(launch.get("y", 0.88), 0.88),
+		"vx": sin(angle + spread) * power,
+		"vy": -cos(angle + spread) * power,
+		"age": 0.0,
+		"slowTime": 0.0,
+	})
+	state.extraBalls = extras
+	_add_event({
+		"type": "multiball",
+		"x": center.x,
+		"y": center.y,
+		"count": extras.size() + 1,
+	})
+	return true
+
+
 func _finish(success: bool, reason: String) -> void:
 	state.phase = "finished"
 	state.success = success
@@ -603,6 +858,7 @@ func _finish(success: bool, reason: String) -> void:
 		ball.vx = 0.0
 		ball.vy = 0.0
 		state.ball = ball
+	state.extraBalls = []
 	_add_event({
 		"type": "complete",
 		"success": success,
@@ -706,6 +962,12 @@ func result() -> Dictionary:
 	var bumper_hits: Array = bumper_hits_value if bumper_hits_value is Array else []
 	for value in bumper_hits:
 		bumps += maxi(0, int(value))
+	var mechanisms := 0
+	for key in ["slingshotHits", "spinnerHits", "saucerHits"]:
+		var values: Variant = state.get(key, [])
+		if values is Array:
+			for value in values:
+				mechanisms += maxi(0, int(value))
 	return {
 		"phase": "finished",
 		"success": bool(state.get("success", false)),
@@ -717,6 +979,8 @@ func result() -> Dictionary:
 		"targetsLit": lit,
 		"targetTotal": targets.size(),
 		"bumperHits": bumps,
+		"mechanismHits": mechanisms,
+		"kickbackCharges": int(state.get("kickbackCharges", 0)),
 		"ballsLeft": int(state.get("ballsLeft", 0)),
 		"ballNumber": int(state.get("ballNumber", 1)),
 		"ballSavesUsed": int(state.get("ballSavesUsed", 0)),
@@ -790,6 +1054,21 @@ func restore(value: Dictionary) -> bool:
 			return _reject_restore()
 		clean_hits.append(count)
 	state.bumperHits = clean_hits
+	state.slingshotHits = _restore_component_hits(
+		state.get("slingshotHits", []),
+		(table.get("slingshots", []) as Array).size()
+	)
+	state.spinnerHits = _restore_component_hits(
+		state.get("spinnerHits", []),
+		(table.get("spinners", []) as Array).size()
+	)
+	state.saucerHits = _restore_component_hits(
+		state.get("saucerHits", []),
+		(table.get("saucers", []) as Array).size()
+	)
+	var kickback_definition: Dictionary = table.get("kickback", {}) if table.get("kickback") is Dictionary else {}
+	var max_kickback := maxi(0, _int_value(kickback_definition.get("charges", 0), 0))
+	state.kickbackCharges = clampi(_int_value(state.get("kickbackCharges", 0), 0), 0, max_kickback)
 	var balls := _strict_int(table.get("balls", null))
 	var saves := _strict_int(table.get("saves", null))
 	var balls_left := _strict_int(state.get("ballsLeft", null))
@@ -862,6 +1141,34 @@ func restore(value: Dictionary) -> bool:
 		"age": ball_age,
 		"slowTime": slow_time,
 	}
+	var extra_value: Variant = state.get("extraBalls", [])
+	if not extra_value is Array or (extra_value as Array).size() > 2:
+		return _reject_restore()
+	var extras: Array = []
+	for raw_extra in extra_value:
+		if not raw_extra is Dictionary:
+			return _reject_restore()
+		var extra: Dictionary = raw_extra
+		var extra_x := _finite_float(extra.get("x", -1.0))
+		var extra_y := _finite_float(extra.get("y", -1.0))
+		var extra_vx := _finite_float(extra.get("vx", 0.0))
+		var extra_vy := _finite_float(extra.get("vy", 0.0))
+		if extra_x < -0.10 or extra_x > 1.10 or extra_y < -0.10 or extra_y > 1.10:
+			return _reject_restore()
+		if Vector2(extra_vx, extra_vy).length() > MAX_BALL_SPEED + 0.1:
+			return _reject_restore()
+		extras.append({
+			"id": maxi(1, _int_value(extra.get("id", 1), 1)),
+			"status": "live",
+			"x": extra_x,
+			"y": extra_y,
+			"vx": extra_vx,
+			"vy": extra_vy,
+			"age": maxf(0.0, _finite_float(extra.get("age", 0.0))),
+			"slowTime": 0.0,
+		})
+	state.extraBalls = extras
+	state.nextExtraBallId = maxi(1, _int_value(state.get("nextExtraBallId", 1), 1))
 	state.view = "board"
 	state.events = []
 	state.physicsAccumulator = clampf(_finite_float(value.get("physicsAccumulator", 0.0)), 0.0, LOGIC_STEP)
@@ -874,6 +1181,17 @@ func _reject_restore() -> bool:
 	state = {}
 	_accumulator = 0.0
 	return false
+
+
+func _restore_component_hits(value: Variant, expected_size: int) -> Array:
+	var result: Array = []
+	for _index in expected_size:
+		result.append(0)
+	if value is Array:
+		for index in mini(expected_size, value.size()):
+			if value[index] is int or value[index] is float:
+				result[index] = clampi(int(value[index]), 0, 100000)
+	return result
 
 
 static func validate_catalog(value: Variant) -> Dictionary:
@@ -1086,6 +1404,30 @@ static func validate_table(value: Variant, expected_level: int = -1) -> Dictiona
 				issues.append("目标灯 label 重复：%s" % label)
 			else:
 				target_keys[label] = true
+	for component_name in ["slingshots", "spinners", "saucers"]:
+		var component_value: Variant = table.get(component_name, [])
+		if not component_value is Array or (component_value as Array).size() > 4:
+			issues.append("%s 必须是 0–4 个组件" % component_name)
+			continue
+		for index in (component_value as Array).size():
+			var raw_component: Variant = component_value[index]
+			if not raw_component is Dictionary:
+				issues.append("%s 第 %s 项不是对象" % [component_name, index + 1])
+				continue
+			var component: Dictionary = raw_component
+			if not _inside_unit(component.get("x", null), component.get("y", null)):
+				issues.append("%s 第 %s 项超出台面" % [component_name, index + 1])
+			if _positive_number(component.get("radius", 0.02), 0.005, 0.07) <= 0.0:
+				issues.append("%s 第 %s 项半径不合理" % [component_name, index + 1])
+			if _strict_int(component.get("points", 1)) < 1:
+				issues.append("%s 第 %s 项分数不合理" % [component_name, index + 1])
+	var kickback_value: Variant = table.get("kickback", {})
+	if not kickback_value is Dictionary:
+		issues.append("kickback 必须是对象")
+	else:
+		var charges := _strict_int((kickback_value as Dictionary).get("charges", 0))
+		if charges < 0 or charges > 2:
+			issues.append("kickback.charges 必须是 0–2")
 	if band == "easy" and min_age > 6:
 		issues.append("easy 的 minAge 不应高于 6")
 	if band == "normal" and (min_age < 7 or min_age > 9):

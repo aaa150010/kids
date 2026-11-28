@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="576" viewBox="0 0 1024 576">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#d45b78"/>
+      <stop offset="1" stop-color="#8e496e"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fffaf4"/>
+      <stop offset="1" stop-color="#f8dde5"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="576" rx="42" fill="url(#bg)"/>
+  <circle cx="120" cy="95" r="9" fill="#ffe29b"/>
+  <circle cx="907" cy="456" r="13" fill="#ffe29b" opacity=".72"/>
+  <path d="M84 98c0-28 22-50 50-50h548c28 0 50 22 50 50v334H84z" fill="url(#paper)" stroke="#7d3f62" stroke-width="7"/>
+  <g opacity=".55" stroke="#d7a2b8" stroke-width="2">
+    <path d="M112 170h520M112 244h520M112 318h520M112 392h520"/>
+    <path d="M112 170v222M180 170v222M248 170v222M316 170v222M384 170v222M452 170v222M520 170v222M588 170v222"/>
+  </g>
+  <g transform="translate(152 132)">
+    <rect width="62" height="62" rx="16" fill="#e46a7e"/>
+    <circle cx="31" cy="31" r="17" fill="#ffe1e5"/>
+    <rect x="72" width="62" height="62" rx="16" fill="#f0b84f"/>
+    <path d="M103 12l8 16 18 2-13 12 3 18-16-9-16 9 3-18-13-12 18-2z" fill="#fff1bc"/>
+    <rect x="144" width="62" height="62" rx="16" fill="#78b96b"/>
+    <circle cx="175" cy="31" r="16" fill="#e2f1d8"/>
+    <rect y="74" width="62" height="62" rx="16" fill="#a67ad1"/>
+    <path d="M31 86l8 16 18 2-13 12 3 18-16-9-16 9 3-18-13-12 18-2z" fill="#eddefa"/>
+    <rect x="72" y="74" width="62" height="62" rx="16" fill="#6aa7d8"/>
+    <circle cx="103" cy="105" r="16" fill="#dcecf5"/>
+    <rect x="144" y="74" width="62" height="62" rx="16" fill="#e78a55"/>
+    <circle cx="175" cy="105" r="16" fill="#ffe3d1"/>
+  </g>
+  <g transform="translate(662 122) rotate(8)">
+    <rect width="252" height="324" rx="26" fill="#fffdf8" stroke="#b86a83" stroke-width="6"/>
+    <text x="126" y="58" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="26" font-weight="700" fill="#a94e70">彩糖花园</text>
+    <circle cx="74" cy="142" r="30" fill="#e46a7e"/>
+    <circle cx="74" cy="142" r="17" fill="#ffe1e5"/>
+    <path d="M178 112l11 23 25 3-18 17 5 25-23-13-23 13 5-25-18-17 25-3z" fill="#f0b84f"/>
+    <circle cx="74" cy="236" r="30" fill="#78b96b"/>
+    <circle cx="74" cy="236" r="17" fill="#e2f1d8"/>
+    <path d="M178 206l11 23 25 3-18 17 5 25-23-13-23 13 5-25-18-17 25-3z" fill="#a67ad1"/>
+    <text x="126" y="300" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="20" font-weight="600" fill="#8b6a78">交换 · 连成三颗</text>
+  </g>
+  <text x="512" y="535" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="34" font-weight="700" fill="#fff9ed">彩糖花园 · 交换出闪亮连锁</text>
+</svg>

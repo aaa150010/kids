@@ -24,6 +24,12 @@ var _cell_size := 1.0
 var _dpad_rects: Dictionary = {}
 var _press: Dictionary = {}
 var _last_touch_msec := -1000
+var _player_offset := Vector2.ZERO
+var _held_direction := ""
+var _hold_delay := 0.0
+var _hold_timer := 0.0
+var _patrol_offsets: Array[Vector2] = []
+var _clock := 0.0
 
 
 func _ready() -> void:
@@ -41,14 +47,38 @@ func configure(value: Dictionary, tint: Color, soft_tint: Color) -> void:
 	state = {}
 	interactive = true
 	_press.clear()
+	_held_direction = ""
+	_player_offset = Vector2.ZERO
+	_patrol_offsets.clear()
 	_layout()
 	queue_redraw()
 
 
 func set_state(value: Dictionary) -> void:
+	var previous_player: Vector2i = _point(state.get("player", {})) if not state.is_empty() else Vector2i(-1, -1)
+	var previous_patrols: Array = state.get("patrols", []) if not state.is_empty() else []
 	state = value.duplicate(true)
+	var next_player: Vector2i = _point(state.get("player", {}))
+	if previous_player.x >= 0 and next_player != previous_player:
+		_player_offset = Vector2(previous_player - next_player) * _cell_size
 	if state.get("level") is Dictionary:
 		level = state.level.duplicate(true)
+	var sources: Array = level.get("patrols", [])
+	if _patrol_offsets.size() != sources.size():
+		_patrol_offsets.resize(sources.size())
+		_patrol_offsets.fill(Vector2.ZERO)
+	var runtime: Array = state.get("patrols", [])
+	for index in mini(runtime.size(), sources.size()):
+		if index >= previous_patrols.size():
+			continue
+		var old_index := int(previous_patrols[index].get("index", -1)) if previous_patrols[index] is Dictionary else -1
+		var new_index := int(runtime[index].get("index", -1)) if runtime[index] is Dictionary else -1
+		if old_index < 0 or new_index < 0 or old_index == new_index:
+			continue
+		var path: Array = sources[index].get("path", [])
+		if old_index >= path.size() or new_index >= path.size():
+			continue
+		_patrol_offsets[index] = Vector2(_point(path[old_index]) - _point(path[new_index])) * _cell_size
 	_layout()
 	queue_redraw()
 
@@ -57,17 +87,41 @@ func set_interaction_enabled(value: bool) -> void:
 	interactive = value
 	if not value:
 		_press.clear()
+		_held_direction = ""
 	queue_redraw()
 
 
 func cancel_gesture() -> void:
 	_press.clear()
+	_held_direction = ""
 	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	_clock += delta
+	if _player_offset.length_squared() > 0.01:
+		_player_offset = _player_offset.move_toward(Vector2.ZERO, delta * _cell_size * 10.0)
+		queue_redraw()
+	for index in _patrol_offsets.size():
+		if _patrol_offsets[index].length_squared() <= 0.01:
+			continue
+		_patrol_offsets[index] = _patrol_offsets[index].move_toward(Vector2.ZERO, delta * _cell_size * 10.0)
+		queue_redraw()
+	if _held_direction.is_empty() or not interactive or _blocked():
+		return
+	if _hold_delay > 0.0:
+		_hold_delay = maxf(0.0, _hold_delay - delta)
+		return
+	_hold_timer -= delta
+	if _hold_timer <= 0.0:
+		_hold_timer = 0.13
+		direction_selected.emit(_held_direction)
 
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST]:
 		_press.clear()
+		_held_direction = ""
 
 
 func _blocked() -> bool:
@@ -249,8 +303,14 @@ func _draw_patrols() -> void:
 		var path_index := int(runtime[index].get("index", 0))
 		if path_index < 0 or path_index >= path.size():
 			continue
+		var next_index := (path_index + 1) % path.size()
+		var warning_rect := _cell_rect(_point(path[next_index]))
+		var pulse := 0.5 + 0.5 * sin(_clock * 5.0 + float(index))
+		draw_circle(warning_rect.get_center(), warning_rect.size.x * (0.28 + pulse * 0.06), Color("#d47a3e", 0.10 + pulse * 0.06))
+		draw_arc(warning_rect.get_center(), warning_rect.size.x * 0.34, 0, TAU, 26, Color("#b65a43", 0.38 + pulse * 0.22), 2.0, true)
 		var rect := _cell_rect(_point(path[path_index]))
-		var center := rect.get_center()
+		var offset: Vector2 = _patrol_offsets[index] if index < _patrol_offsets.size() else Vector2.ZERO
+		var center := rect.get_center() + offset
 		draw_circle(center, rect.size.x * 0.33, Color("#f4c95d"))
 		draw_circle(center, rect.size.x * 0.25, Color("#e58e43"))
 		draw_circle(center + Vector2(-rect.size.x * 0.07, -rect.size.y * 0.04), maxf(1.5, rect.size.x * 0.035), Color("#5f3f25"))
@@ -261,7 +321,7 @@ func _draw_patrols() -> void:
 func _draw_player() -> void:
 	var cell := _point(state.get("player", {}))
 	var rect := _cell_rect(cell)
-	var center := rect.get_center()
+	var center := rect.get_center() + _player_offset
 	_draw_soft_ellipse(center + Vector2(0, rect.size.y * 0.28), Vector2(rect.size.x * 0.27, rect.size.y * 0.10), Color(0.2, 0.18, 0.12, 0.20))
 	draw_circle(center + Vector2(0, rect.size.y * 0.10), rect.size.x * 0.22, Color("#79a6c7"))
 	draw_circle(center + Vector2(0, -rect.size.y * 0.08), rect.size.x * 0.21, Color("#f0c89e"))
@@ -319,6 +379,9 @@ func _gui_input(event: InputEvent) -> void:
 			_press = _target_at(event.position)
 			_press["screenIndex"] = event.index
 			_press["start"] = event.position
+			if str(_press.get("kind", "")) == "dpad":
+				_start_hold(str(_press.get("dpad", "")))
+				_press["emitted"] = true
 		else:
 			_release(event.position, event.index)
 		accept_event()
@@ -328,6 +391,7 @@ func _gui_input(event: InputEvent) -> void:
 			var start: Vector2 = _press.get("start", event.position)
 			if start.distance_to(event.position) > 26.0:
 				_press = {"kind": "swipe", "screenIndex": event.index, "start": start}
+				_held_direction = ""
 		accept_event()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if Time.get_ticks_msec() - _last_touch_msec < 500:
@@ -336,6 +400,9 @@ func _gui_input(event: InputEvent) -> void:
 			_press = _target_at(event.position)
 			_press["screenIndex"] = 0
 			_press["start"] = event.position
+			if str(_press.get("kind", "")) == "dpad":
+				_start_hold(str(_press.get("dpad", "")))
+				_press["emitted"] = true
 		else:
 			_release(event.position, 0)
 		accept_event()
@@ -343,6 +410,7 @@ func _gui_input(event: InputEvent) -> void:
 		var start: Vector2 = _press.get("start", event.position)
 		if start.distance_to(event.position) > 26.0:
 			_press = {"kind": "swipe", "screenIndex": 0, "start": start}
+			_held_direction = ""
 		accept_event()
 
 
@@ -367,6 +435,8 @@ func _release(point: Vector2, screen_index: int) -> void:
 		return
 	var press := _press
 	_press.clear()
+	var was_held := not _held_direction.is_empty()
+	_held_direction = ""
 	if str(press.get("kind", "")) == "swipe":
 		var start: Vector2 = press.get("start", point)
 		var delta := point - start
@@ -382,7 +452,8 @@ func _release(point: Vector2, screen_index: int) -> void:
 		queue_redraw()
 		return
 	if str(target.get("kind", "")) == "dpad" and str(target.get("dpad", "")) == str(press.get("dpad", "")):
-		direction_selected.emit(str(target.get("dpad", "")))
+		if not bool(press.get("emitted", false)) and not was_held:
+			direction_selected.emit(str(target.get("dpad", "")))
 	elif str(target.get("kind", "")) == "cell":
 		var player := _point(state.get("player", {}))
 		var cell: Vector2i = target.get("cell", player)
@@ -399,6 +470,16 @@ func _release(point: Vector2, screen_index: int) -> void:
 				direction = "down"
 			direction_selected.emit(direction)
 	queue_redraw()
+
+
+func _start_hold(direction: String) -> void:
+	if not direction in DIRECTIONS:
+		return
+	_held_direction = direction
+	_hold_delay = 0.28
+	_hold_timer = 0.13
+	_press["emitted"] = true
+	direction_selected.emit(direction)
 
 
 func _star(center: Vector2, radius: float, fill: Color, outline: Color) -> void:

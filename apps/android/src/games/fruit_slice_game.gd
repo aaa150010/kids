@@ -60,7 +60,7 @@ func _build_field() -> void:
 			_tick_accum = 0.0
 			_save_clock = 0.0
 		elif not is_paused and str(engine.state.get("phase", "")) == "ready":
-			Speech.speak("轻点开始，用手指划过水果。", "fruit-slice-ready")
+			Speech.speak("轻点开始。水果会从左右下角和底部多点飞进屏幕，用手指划过它们。", "fruit-slice-ready")
 	)
 	set_content(field)
 
@@ -105,7 +105,7 @@ func _announce_ready() -> void:
 		return
 	if str(engine.state.get("phase", "")) != "ready":
 		return
-	Speech.speak("水果切切乐。轻点开始，用手指划过水果。", "fruit-slice-ready")
+	Speech.speak("水果切切乐。轻点开始。水果会从左右下角和底部多点飞进屏幕，用手指划过它们。", "fruit-slice-ready")
 
 
 func _show_result() -> void:
@@ -140,6 +140,17 @@ func _show_result() -> void:
 		600,
 		true
 	))
+	content.add_child(PlaygroundUI.label(
+		"%s难度 · 同屏上限 %s 个 · 本局生成 %s 个" % [
+			GameTuning.label(str(engine.state.get("difficulty", "normal"))),
+			int(engine.state.get("config", {}).get("maxFruits", 0)),
+			int(engine.state.get("spawned", 0)),
+		],
+		17,
+		PlaygroundUI.INK_SOFT,
+		500,
+		true
+	))
 	if str(engine.state.get("modeId", "")) == "challenge":
 		var record_text := ("新纪录！最高纪录 %s 分" % best) if score > previous_best else ("最高纪录 %s 分" % best)
 		content.add_child(PlaygroundUI.label(record_text, 19, accent, 700, true))
@@ -171,9 +182,9 @@ func begin_lesson(force: bool = false) -> void:
 		_open_pause_tools()
 	lesson_actions = ["slice", "star", "pause"]
 	lesson_texts = [
-		"水果飞起来时，用手指快速划过它。轻轻点一下，也能切到最近的一颗水果。",
-		"连续切中水果会亮起连击环。金色水果会拖出金色光轨，分数更多。",
-		"挑战里遇到炸弹要绕开。切到炸弹只扣 5 分并打断连击，不会马上结束。",
+		"水果会从左右下角和底部不同位置抛出，弧线会穿过屏幕中上部。按住手指划过水果即可切开。",
+		"同屏水果会连续补充，连续切中会亮起连击环。金色水果拖出金色光轨，分数更多。",
+		"年龄难度会调整同屏数量、水果大小、飞行速度和炸弹比例；最后几秒会进入不刷炸弹的收尾冲刺。",
 	]
 	_lesson_icons = ["play", "star", "pause"]
 	_show_lesson_page(0)

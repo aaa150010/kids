@@ -7,14 +7,17 @@ var items: Array = []
 var basket: Dictionary = {}
 var accent := Color("#7c7a2d")
 var enabled := true
+var stage := "checkout"
 var _pressed_index := -1
 var _last_touch_msec := -1000
+var _clock := 0.0
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size = Vector2(540, 440)
 	resized.connect(queue_redraw)
+	set_process(true)
 
 
 func configure(values: Array, tint: Color) -> void:
@@ -33,6 +36,17 @@ func set_enabled(value: bool) -> void:
 	if not enabled:
 		_pressed_index = -1
 	queue_redraw()
+
+
+func set_stage(value: String) -> void:
+	stage = value if value in ["checkout", "scan", "change", "bag_items", "done"] else "checkout"
+	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	_clock += delta
+	if stage in ["scan", "change", "bag_items"] or not enabled:
+		queue_redraw()
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -97,7 +111,8 @@ func _layout() -> Dictionary:
 	var gap := 12.0
 	var margin := 14.0
 	var row_count := ceili(float(items.size()) / float(maxi(1, columns)))
-	var available := Vector2(maxf(1.0, size.x - margin * 2.0), maxf(1.0, size.y - 52.0 - margin))
+	var lane_height := 112.0
+	var available := Vector2(maxf(1.0, size.x - margin * 2.0), maxf(1.0, size.y - 52.0 - margin - lane_height))
 	var cell := Vector2(
 		maxf(1.0, (available.x - gap * float(columns - 1)) / float(columns)),
 		maxf(1.0, (available.y - gap * float(maxi(0, row_count - 1))) / float(maxi(1, row_count)))
@@ -109,8 +124,16 @@ func _draw() -> void:
 	var font := PlaygroundUI.font()
 	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(accent, Color.WHITE, 0.92), 24, PlaygroundUI.mix(accent, Color.WHITE, 0.48), 2, 5, Color(0, 0, 0, 0.10)), Rect2(Vector2.ZERO, size))
 	draw_string(font, Vector2(18, 29), "小商店货架", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, accent)
-	draw_string(font, Vector2(size.x - 190, 29), "点商品放进购物篮", HORIZONTAL_ALIGNMENT_LEFT, 170, 14, PlaygroundUI.INK_SOFT)
+	var stage_name: String = {
+		"checkout": "把商品送到收银台",
+		"scan": "收银台正在扫码",
+		"change": "数清找零再交付",
+		"bag_items": "把商品装进纸袋",
+		"done": "顾客已经把商品带走",
+	}.get(stage, "点商品放进购物篮")
+	draw_string(font, Vector2(size.x - 260, 29), str(stage_name), HORIZONTAL_ALIGNMENT_RIGHT, 240, 14, PlaygroundUI.INK_SOFT)
 	if items.is_empty():
+		_draw_checkout_lane(font)
 		return
 	var layout := _layout()
 	var columns := int(layout.columns)
@@ -142,6 +165,71 @@ func _draw() -> void:
 			draw_string(font, rect.position + Vector2(rect.size.x - 25, 23), str(count), HORIZONTAL_ALIGNMENT_LEFT, 20, 15, Color.WHITE)
 	if not enabled:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, 0.18))
+	_draw_checkout_lane(font)
+
+
+func _draw_checkout_lane(font: Font) -> void:
+	var lane := Rect2(Vector2(14.0, size.y - 116.0), Vector2(maxf(1.0, size.x - 28.0), 102.0))
+	draw_style_box(PlaygroundUI.style(Color("#f4ead8"), 18, PlaygroundUI.mix(accent, Color.WHITE, 0.55), 1), lane)
+	var pulse := 0.5 + sin(_clock * 5.0) * 0.5
+	var stage_index := ["checkout", "scan", "change", "bag_items", "done"].find(stage)
+	var slot_width := (lane.size.x - 26.0) / 5.0
+	for index in 5:
+		var rect := Rect2(lane.position + Vector2(10.0 + float(index) * slot_width, 10.0), Vector2(slot_width - 6.0, 82.0))
+		var active := index == stage_index
+		var completed := stage_index >= 0 and index < stage_index
+		draw_style_box(
+			PlaygroundUI.style(
+				PlaygroundUI.mix(accent, Color.WHITE, 0.84 if not active else 0.68),
+				13,
+				Color(accent, 0.78) if active else PlaygroundUI.mix(accent, Color.WHITE, 0.45),
+				3 if active else 1,
+				4 if active else 1,
+				Color(accent, 0.12 + pulse * 0.10) if active else Color(0, 0, 0, 0.04)
+			),
+			rect
+		)
+		var center := rect.position + Vector2(rect.size.x * 0.5, 29.0)
+		_draw_station_icon(index, center, 17.0, accent)
+		var labels := ["购物篮", "扫码枪", "现金桌", "纸袋", "交付"]
+		draw_string(font, rect.position + Vector2(4.0, 60.0), labels[index], HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 8.0, 14, PlaygroundUI.INK if active or completed else PlaygroundUI.INK_SOFT)
+		if completed:
+			draw_circle(rect.position + Vector2(rect.size.x - 14.0, 14.0), 9.0, Color("#6f9b69"))
+			draw_line(rect.position + Vector2(rect.size.x - 18.0, 14.0), rect.position + Vector2(rect.size.x - 14.5, 17.0), Color.WHITE, 2.0, true)
+			draw_line(rect.position + Vector2(rect.size.x - 14.5, 17.0), rect.position + Vector2(rect.size.x - 9.5, 10.0), Color.WHITE, 2.0, true)
+	var payoff := Rect2(lane.position + Vector2(lane.size.x - 4.0, 16.0), Vector2(2.0, 70.0))
+	draw_rect(payoff, Color(accent, 0.0))
+
+
+func _draw_station_icon(index: int, center: Vector2, radius: float, tint: Color) -> void:
+	match index:
+		0:
+			draw_arc(center + Vector2(0, 3), radius * 0.72, PI, TAU, 18, tint, 3.0, true)
+			draw_arc(center + Vector2(0, -1), radius * 0.44, PI, TAU, 16, tint, 2.5, true)
+			draw_line(center + Vector2(-radius * 0.84, 2), center + Vector2(radius * 0.84, 2), Color(tint, 0.72), 2.0, true)
+		1:
+			draw_line(center + Vector2(-radius * 0.64, radius * 0.44), center + Vector2(radius * 0.34, -radius * 0.46), tint, 5.0, true)
+			draw_rect(Rect2(center + Vector2(radius * 0.18, -radius * 0.68), Vector2(radius * 0.46, radius * 0.32)), tint)
+			draw_line(center + Vector2(-radius * 0.58, radius * 0.38), center + Vector2(radius * 0.12, radius * 0.38), Color("#f4ead8"), 2.0, true)
+		2:
+			draw_rect(Rect2(center + Vector2(-radius * 0.72, -radius * 0.20), Vector2(radius * 1.44, radius * 0.72)), Color(tint, 0.22))
+			draw_rect(Rect2(center + Vector2(-radius * 0.72, -radius * 0.20), Vector2(radius * 1.44, radius * 0.10)), tint)
+			draw_circle(center + Vector2(-radius * 0.24, radius * 0.22), radius * 0.20, Color("#d9a733"))
+			draw_circle(center + Vector2(radius * 0.30, radius * 0.22), radius * 0.20, Color("#d9a733"))
+		3:
+			draw_colored_polygon(PackedVector2Array([
+				center + Vector2(-radius * 0.66, -radius * 0.44),
+				center + Vector2(radius * 0.66, -radius * 0.44),
+				center + Vector2(radius * 0.48, radius * 0.64),
+				center + Vector2(-radius * 0.48, radius * 0.64),
+			]), Color(tint, 0.28))
+			draw_line(center + Vector2(-radius * 0.58, -radius * 0.42), center + Vector2(-radius * 0.92, -radius * 0.78), tint, 3.0, true)
+			draw_line(center + Vector2(radius * 0.58, -radius * 0.42), center + Vector2(radius * 0.92, -radius * 0.78), tint, 3.0, true)
+		4:
+			draw_circle(center + Vector2(0, -radius * 0.24), radius * 0.34, Color(tint, 0.34))
+			draw_arc(center + Vector2(0, radius * 0.08), radius * 0.60, 0, PI, 18, tint, 3.0, true)
+			draw_circle(center + Vector2(-radius * 0.24, -radius * 0.34), radius * 0.08, tint)
+			draw_circle(center + Vector2(radius * 0.24, -radius * 0.34), radius * 0.08, tint)
 
 
 func _draw_item_icon(item_id: String, center: Vector2, icon_size: float) -> void:

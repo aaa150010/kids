@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "title": "云朵飞行队",
+  "config": {
+    "difficulty": {
+      "easy": {
+        "fireInterval": 0.20,
+        "bulletSpeed": 1.30,
+        "enemyBulletSpeed": 0.38,
+        "enemySpeed": 0.82,
+        "enemyDensity": 0.82,
+        "fireRate": 0.78,
+        "waveGap": 1.65
+      },
+      "normal": {
+        "fireInterval": 0.16,
+        "bulletSpeed": 1.45,
+        "enemyBulletSpeed": 0.47,
+        "enemySpeed": 1.00,
+        "enemyDensity": 1.00,
+        "fireRate": 1.00,
+        "waveGap": 1.30
+      },
+      "challenge": {
+        "fireInterval": 0.13,
+        "bulletSpeed": 1.62,
+        "enemyBulletSpeed": 0.58,
+        "enemySpeed": 1.22,
+        "enemyDensity": 1.20,
+        "fireRate": 1.25,
+        "waveGap": 1.02
+      }
+    },
+    "waves": [
+      {
+        "name": "三朵云",
+        "enemies": [
+          {"x": 0.24, "delay": 0.0, "pattern": "sine", "speed": 0.10, "hp": 1, "shoot": 1.7},
+          {"x": 0.50, "delay": 0.35, "pattern": "straight", "speed": 0.12, "hp": 1, "shoot": 1.9},
+          {"x": 0.76, "delay": 0.70, "pattern": "sine", "speed": 0.10, "hp": 1, "shoot": 1.7}
+        ]
+      },
+      {
+        "name": "双翼",
+        "enemies": [
+          {"x": 0.18, "delay": 0.0, "pattern": "left_dive", "speed": 0.12, "hp": 1, "shoot": 1.8},
+          {"x": 0.82, "delay": 0.0, "pattern": "right_dive", "speed": 0.12, "hp": 1, "shoot": 1.8},
+          {"x": 0.35, "delay": 0.55, "pattern": "straight", "speed": 0.14, "hp": 2, "shoot": 2.2},
+          {"x": 0.65, "delay": 0.55, "pattern": "straight", "speed": 0.14, "hp": 2, "shoot": 2.2}
+        ]
+      },
+      {
+        "name": "波浪",
+        "enemies": [
+          {"x": 0.16, "delay": 0.0, "pattern": "sine", "speed": 0.12, "hp": 1, "shoot": 1.5},
+          {"x": 0.32, "delay": 0.22, "pattern": "sine", "speed": 0.12, "hp": 1, "shoot": 1.5},
+          {"x": 0.50, "delay": 0.44, "pattern": "sine", "speed": 0.12, "hp": 1, "shoot": 1.5},
+          {"x": 0.68, "delay": 0.66, "pattern": "sine", "speed": 0.12, "hp": 1, "shoot": 1.5},
+          {"x": 0.84, "delay": 0.88, "pattern": "sine", "speed": 0.12, "hp": 1, "shoot": 1.5}
+        ]
+      },
+      {
+        "name": "守卫",
+        "enemies": [
+          {"x": 0.20, "delay": 0.0, "pattern": "straight", "speed": 0.09, "hp": 2, "shoot": 1.3},
+          {"x": 0.80, "delay": 0.0, "pattern": "straight", "speed": 0.09, "hp": 2, "shoot": 1.3},
+          {"x": 0.50, "delay": 0.9, "pattern": "left_dive", "speed": 0.13, "hp": 2, "shoot": 2.0}
+        ]
+      }
+    ]
+  }
+}

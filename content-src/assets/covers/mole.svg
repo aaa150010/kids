@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="576" viewBox="0 0 1024 576">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#a96b3f"/>
+      <stop offset="1" stop-color="#6e4b32"/>
+    </linearGradient>
+    <linearGradient id="grass" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#b8d783"/>
+      <stop offset="1" stop-color="#7bab61"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="576" rx="42" fill="url(#bg)"/>
+  <circle cx="108" cy="92" r="10" fill="#f5d98c" opacity=".8"/>
+  <circle cx="922" cy="86" r="7" fill="#fff4c1" opacity=".62"/>
+  <rect x="72" y="92" width="880" height="360" rx="44" fill="#fff4df" stroke="#7e5a3b" stroke-width="6"/>
+  <path d="M72 326h880v126H72z" fill="url(#grass)"/>
+  <g fill="#5e3b2a" opacity=".32">
+    <ellipse cx="250" cy="408" rx="110" ry="30"/>
+    <ellipse cx="512" cy="408" rx="110" ry="30"/>
+    <ellipse cx="774" cy="408" rx="110" ry="30"/>
+  </g>
+  <g stroke="#7d5836" stroke-width="7">
+    <path d="M140 408h220M402 408h220M664 408h220" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(512 300)">
+    <circle cx="0" cy="12" r="118" fill="#c98750" stroke="#70432d" stroke-width="9"/>
+    <circle cx="-46" cy="-12" r="13" fill="#4f3124"/>
+    <circle cx="46" cy="-12" r="13" fill="#4f3124"/>
+    <path d="M-38 44q38 36 76 0" fill="none" stroke="#4f3124" stroke-width="9" stroke-linecap="round"/>
+    <path d="M-96-58h192l-44-48h-104z" fill="#d7a94e" stroke="#70432d" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M-126-58h252" stroke="#70432d" stroke-width="12" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(748 210)">
+    <circle cx="0" cy="0" r="42" fill="#34363b" stroke="#25262a" stroke-width="7"/>
+    <path d="M19-31l22-28" stroke="#e2b657" stroke-width="8" stroke-linecap="round"/>
+    <circle cx="43" cy="-62" r="11" fill="#f3cf65"/>
+  </g>
+  <g transform="translate(280 204)">
+    <circle cx="0" cy="0" r="34" fill="#e6b947" stroke="#8c641a" stroke-width="6"/>
+    <circle cx="-11" cy="-5" r="5" fill="#4f3124"/>
+    <circle cx="11" cy="-5" r="5" fill="#4f3124"/>
+    <path d="M-14 11q14 13 28 0" fill="none" stroke="#4f3124" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <text x="512" y="532" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="34" font-weight="700" fill="#fff9ed">草帽地鼠 · 点得准，连得快</text>
+</svg>

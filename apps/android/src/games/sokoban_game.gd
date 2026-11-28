@@ -29,6 +29,7 @@ var soft_accent := Color(FALLBACK_SOFT)
 var _levels_cache: Array = []
 var _catalog_issues: Array[String] = []
 var _result_visible := false
+var _blocked_repeat_guard := 0.0
 
 
 func _ready() -> void:
@@ -215,11 +216,11 @@ func _show_map() -> void:
 func _map_subtitle() -> String:
 	if mode_id == "classic":
 		if players.size() >= 2:
-			return "%s 和 %s 轮流移动一格，共用同一间仓库的进度。" % [
+			return "%s 和 %s 各有自己的整理员位置，轮流移动、共用木箱和目标。" % [
 				str(players[0].get("name", "小朋友")),
 				str(players[1].get("name", "小伙伴")),
 			]
-		return "两个人轮流移动一格，共用同一间仓库的进度，不比较输赢。"
+		return "两位整理员各有自己的位置，轮流移动、共用木箱和目标，不比较输赢。"
 	var name := str(players[0].get("name", "小整理员")) if not players.is_empty() else "小整理员"
 	return "%s 一个人慢慢整理，把每只木箱都送到圆点。" % name
 
@@ -293,7 +294,7 @@ func _build_board() -> void:
 		title_box = VBoxContainer.new()
 		title_box.add_theme_constant_override("separation", 1)
 		title_box.add_child(PlaygroundUI.label("第 %s 间 · %s" % [level_id, engine.level_title()], 20, accent, 700, true))
-		title_box.add_child(PlaygroundUI.label("轮流移动一格，共用仓库，不比较输赢", 13, PlaygroundUI.INK_SOFT, 500, true))
+		title_box.add_child(PlaygroundUI.label("两位整理员各有位置，轮流移动，共用木箱和目标", 13, PlaygroundUI.INK_SOFT, 500, true))
 		middle.add_child(title_box)
 		game_header.add_child(middle)
 		game_header.add_child(_player_badge(1))
@@ -373,6 +374,11 @@ func _on_pause_changed(paused_value: bool) -> void:
 		board.cancel_gesture()
 
 
+func _process(delta: float) -> void:
+	super._process(delta)
+	_blocked_repeat_guard = maxf(0.0, _blocked_repeat_guard - delta)
+
+
 func _status_text() -> String:
 	if engine.state.is_empty():
 		return "先选一间仓库。"
@@ -418,12 +424,19 @@ func _refresh() -> void:
 func _move(direction: String) -> void:
 	if is_input_blocked() or _result_visible or engine.state.is_empty():
 		return
-	var result: Dictionary = engine.handle_input({"type": "move", "direction": direction})
+	var result: Dictionary = engine.handle_input({
+		"type": "move",
+		"direction": direction,
+		"seat": engine.current_player_index(),
+	})
 	if not bool(result.get("ok", false)):
-		SfxMap.play(&"error")
-		FeedbackKit.haptic(8)
-		show_toast(str(result.get("message", "这个方向走不过去")))
+		if _blocked_repeat_guard <= 0.0:
+			_blocked_repeat_guard = 0.28
+			SfxMap.play(&"error")
+			FeedbackKit.haptic(8)
+			show_toast(str(result.get("message", "这个方向走不过去")))
 		return
+	_blocked_repeat_guard = 0.0
 	var finished := str(result.get("event", "")) == "finished"
 	var deadlocked := bool(result.get("deadlocked", false))
 	if finished:
@@ -558,10 +571,11 @@ func show_help() -> void:
 		_open_pause_tools()
 	Speech.stop()
 	var lines := [
-		"每次移动一格。点右边的大方向键，或在棋盘上朝一个方向滑动。",
+		"点住方向键可以连续移动，也可以在棋盘上朝一个方向滑动；每次只走一格。",
 		"走到木箱旁边继续向前，就能把木箱推走；木箱不能被拉，也不能和另一只木箱重叠。",
 		"把每一只木箱都推到小圆点上。箱子进入墙角时，先点撤销，保留局面再换路。",
-		"提示会显示下一步；完成后至少一颗星。标准步数内且不看提示、不撤销可拿三颗星。",
+		"双人协作时，两位整理员各有自己的位置，轮流行动；提示会说明轮到谁、向哪边。",
+		"完成后至少一颗星。标准步数内且不看提示、不撤销可拿三颗星。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 12)
@@ -603,11 +617,11 @@ func begin_lesson(force: bool = false) -> void:
 func _show_rules() -> void:
 	var lines := [
 		"纯网格推箱子，没有倒计时，也没有会自己移动的木箱。",
-		"一次移动一格；木箱只能被向前推，不能被拉，也不能与另一只木箱重叠。",
+		"一次移动一格；可以按住方向连续走。木箱只能被向前推，不能被拉，也不能与另一只木箱重叠。",
 		"所有木箱都在圆点上就完成。单人成功记为赢，双人协作只记为一起玩过。",
 		"三星：步数不超过标准步数，且不用提示、不撤销。",
 		"两星：步数不超过标准加四步，提示不超过一次，撤销不超过三次。",
-		"完成至少一星；双人轮流移动一格，撤销会把轮次也退回上一位。",
+		"完成至少一星；双人各有独立站位并轮流移动，撤销会把两位位置和轮次一起退回。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)

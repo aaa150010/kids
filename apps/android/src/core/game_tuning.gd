@@ -38,6 +38,17 @@ const FALLBACK := {
 	"military": {"kind":"board","hintSeconds":{"easy":10,"normal":18,"challenge":0},"hints":{"easy":3,"normal":2,"challenge":1},"undos":{"easy":99,"normal":3,"challenge":1}},
 	"poetry": {"kind":"poetry","difficultyEnabled":false},
 	"stories": {"kind":"stories","difficultyEnabled":false},
+	"gold_hook": {"kind":"arcade","swingSpeed":{"easy":0.78,"normal":0.92,"challenge":1.08},"objectsPerStage":{"easy":7,"normal":9,"challenge":11}},
+	"mole": {"kind":"arcade","spawnDelay":{"easy":0.92,"normal":0.72,"challenge":0.54},"lifeSeconds":{"easy":1.55,"normal":1.25,"challenge":0.95},"maxActive":{"easy":2,"normal":2,"challenge":3},"bombChance":{"easy":0.04,"normal":0.10,"challenge":0.16}},
+	"match3": {"kind":"arcade","colors":{"easy":4,"normal":5,"challenge":6},"runSeconds":{"easy":80,"normal":65,"challenge":55}},
+	"link": {"kind":"arcade","runSeconds":{"easy":95,"normal":80,"challenge":65},"iconTypes":{"easy":6,"normal":8,"challenge":10}},
+	"tetris": {"kind":"arcade","easy":{"baseFallSeconds":1.02,"fallStepSeconds":0.055,"minimumFallSeconds":0.14,"linesPerLevel":8},"normal":{"baseFallSeconds":0.82,"fallStepSeconds":0.065,"minimumFallSeconds":0.11,"linesPerLevel":10},"challenge":{"baseFallSeconds":0.64,"fallStepSeconds":0.075,"minimumFallSeconds":0.08,"linesPerLevel":10}},
+	"merge2048": {"kind":"arcade","easy":{"fourChance":0.04},"normal":{"fourChance":0.10},"challenge":{"fourChance":0.18}},
+	"shooter": {"kind":"arcade","difficultyEnabled":true},
+	"runner": {"kind":"arcade","difficultyEnabled":true},
+	"snake": {"kind":"arcade","stepSeconds":{"easy":0.22,"normal":0.17,"challenge":0.13},"minStepSeconds":{"easy":0.11,"normal":0.08,"challenge":0.06}},
+	"jump": {"kind":"arcade","gapMin":{"easy":0.10,"normal":0.13,"challenge":0.16},"gapMax":{"easy":0.20,"normal":0.25,"challenge":0.30},"chargeSeconds":{"easy":0.82,"normal":0.72,"challenge":0.62},"perfectWindow":{"easy":0.065,"normal":0.045,"challenge":0.03}},
+	"rope_candy": {"kind":"arcade","gravity":{"easy":1.02,"normal":1.18,"challenge":1.34},"starRadius":{"easy":0.082,"normal":0.065,"challenge":0.052}},
 }
 
 

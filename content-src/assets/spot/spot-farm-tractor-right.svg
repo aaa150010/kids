@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420" role="img" aria-label="拖拉机来了 变化图">
+  
+    <defs>
+      <linearGradient id="sky-farm-right" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#e7f7d1"/>
+        <stop offset="1" stop-color="#fff5d7"/>
+      </linearGradient>
+      <filter id="soft-farm-right" x="-30%" y="-30%" width="160%" height="160%">
+        <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#2f271f" flood-opacity="0.18"/>
+      </filter>
+    </defs>
+    <rect width="640" height="420" fill="url(#sky-farm-right)"/>
+    <path d="M0 292 Q95 212 205 290 Q330 194 470 291 Q555 227 640 282 V320 H0 Z" fill="#9bbd5f" opacity="0.62"/><path d="M0 306 Q120 260 240 305 Q380 252 520 302 Q585 280 640 300 V330 H0 Z" fill="#86a94f" opacity="0.72"/>
+    <rect x="0" y="292" width="640" height="128" fill="#c7d973"/><path d="M0 306 Q 160 279 320 306 T 640 302" fill="none" stroke="#ffffff" stroke-width="5" opacity="0.18"/>
+    <rect x="12" y="12" width="616" height="396" rx="22" fill="none" stroke="#ffffff" stroke-width="4" opacity="0.35"/>
+  
+  
+      <g filter="url(#soft-farm-right)" transform="translate(512.00 83.20) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <circle r="19.76" fill="#f3c750" opacity="0.20"/>
+          <circle r="12.920000000000002" fill="#f3c750"/>
+          <line x1="17.1" y1="0" x2="23.18" y2="0" stroke="#f3c750" stroke-width="2.09" stroke-linecap="round"/><line x1="12.091525958289964" y1="12.091525958289962" x2="16.39073518790417" y2="16.39073518790417" stroke="#f3c750" stroke-width="2.09" stroke-linecap="round"/><line x1="1.047073013270987e-15" y1="17.1" x2="1.4193656402117824e-15" y2="23.18" stroke="#f3c750" stroke-width="2.09" stroke-linecap="round"/><line x1="-12.091525958289962" y1="12.091525958289964" x2="-16.39073518790417" y2="16.39073518790417" stroke="#f3c750" stroke-width="2.09" stroke-linecap="round"/><line x1="-17.1" y1="2.094146026541974e-15" x2="-23.18" y2="2.8387312804235647e-15" stroke="#f3c750" stroke-width="2.09" stroke-linecap="round"/><line x1="-12.091525958289965" y1="-12.091525958289962" x2="-16.390735187904177" y2="-16.39073518790417" stroke="#f3c750" stroke-width="2.09" stroke-linecap="round"/><line x1="-3.141219039812961e-15" y1="-17.1" x2="-4.258096920635347e-15" y2="-23.18" stroke="#f3c750" stroke-width="2.09" stroke-linecap="round"/><line x1="12.09152595828996" y1="-12.091525958289965" x2="16.390735187904166" y2="-16.390735187904177" stroke="#f3c750" stroke-width="2.09" stroke-linecap="round"/>
+        </g>
+      </g>
+      <g filter="url(#soft-farm-right)" transform="translate(268.80 238.00) rotate(0.00) scale(-1 1)">
+        
+        <g>
+          <rect x="-30.400000000000002" y="-15.200000000000001" width="54.72" height="22.8" rx="5.32" fill="#d65e4f" stroke="#61793b" stroke-width="2.28"/>
+          <rect x="-13.68" y="-30.400000000000002" width="24.32" height="18.24" rx="3.8000000000000003" fill="#d65e4f" stroke="#61793b" stroke-width="2.28"/>
+          <circle cx="-18.24" cy="12.16" r="15.200000000000001" fill="#61793b"/>
+          <circle cx="18.24" cy="13.68" r="11.4" fill="#61793b"/>
+        </g>
+      </g>
+      <g filter="url(#soft-farm-right)" transform="translate(499.20 230.80) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <rect x="-20.672000000000004" y="-6.080000000000001" width="41.34400000000001" height="27.968000000000004" rx="3.0400000000000005" fill="#b981cb" stroke="#61793b" stroke-width="1.824"/>
+          <polygon points="-26.144000000000002,-4.864000000000001 0,-27.968000000000004 26.144000000000002,-4.864000000000001" fill="#61793b"/>
+          <rect x="-4.864000000000001" y="7.296" width="9.728000000000002" height="14.592" rx="1.824" fill="#61793b"/>
+          <rect x="8.512000000000002" y="-0.6080000000000001" width="8.512000000000002" height="8.512000000000002" rx="1.2160000000000002" fill="#dff4fa" stroke="#61793b" stroke-width="1.2160000000000002"/>
+        </g>
+      </g>
+      <g filter="url(#soft-farm-right)" transform="translate(76.80 238.00) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <rect x="-4.256000000000001" y="-2.4320000000000004" width="8.512000000000002" height="32.83200000000001" rx="2.4320000000000004" fill="#61793b"/>
+          <circle cx="-12.160000000000002" cy="-12.160000000000002" r="16.416000000000004" fill="#5c9b58"/>
+          <circle cx="10.944" cy="-10.944" r="15.200000000000001" fill="#5c9b58"/>
+          <circle cx="0" cy="-21.888" r="18.240000000000002" fill="#5c9b58"/>
+          <circle cx="-6.080000000000001" cy="-25.536" r="6.080000000000001" fill="#ffffff" opacity="0.22"/>
+        </g>
+      </g>
+      <g filter="url(#soft-farm-right)" transform="translate(416.00 144.40) rotate(0.00) scale(1 1)">
+        
+        <g fill="none" stroke="#d68465" stroke-width="1.6720000000000002" stroke-linecap="round">
+          <path d="M -10.336000000000002 0 Q -4.864000000000001 -7.6000000000000005 0 0 Q 4.864000000000001 -7.6000000000000005 10.336000000000002 0"/>
+        </g>
+      </g>
+      <g filter="url(#soft-farm-right)" transform="translate(352.00 324.40) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <polygon points="-12.54,-9.196 12.54,-9.196 9.196,15.883999999999999 -9.196,15.883999999999999" fill="#d68a50" stroke="#61793b" stroke-width="1.2539999999999998"/>
+          <path d="M -11.704 -8.36 Q 0 -24.243999999999996 11.704 -8.36" fill="none" stroke="#61793b" stroke-width="1.672"/>
+        </g>
+      </g>
+      <g filter="url(#soft-farm-right)" transform="translate(563.20 302.80) rotate(0.00) scale(1 1)">
+        <polygon points="6.701267284934316e-16,-10.943999999999999 2.6803007504536778,-3.6891174943497607 10.40836251433416,-3.381881986439424 4.336817714305901,1.4091174943497602 6.432721801088825,8.853881986439424 2.7921947020559655e-16,4.5600000000000005 -6.4327218010888245,8.853881986439424 -4.336817714305901,1.4091174943497609 -10.408362514334161,-3.381881986439423 -2.680300750453678,-3.68911749434976" fill="#e7c54f" stroke="#61793b" stroke-width="0.5700000000000001"/>
+      </g>
+</svg>

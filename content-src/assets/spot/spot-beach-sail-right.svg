@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420" role="img" aria-label="帆船出发 变化图">
+  
+    <defs>
+      <linearGradient id="sky-beach-right" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#d7f3ff"/>
+        <stop offset="1" stop-color="#fff7df"/>
+      </linearGradient>
+      <filter id="soft-beach-right" x="-30%" y="-30%" width="160%" height="160%">
+        <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#2f271f" flood-opacity="0.18"/>
+      </filter>
+    </defs>
+    <rect width="640" height="420" fill="url(#sky-beach-right)"/>
+    
+    <rect x="0" y="272" width="640" height="55" fill="#77c7df"/><rect x="0" y="320" width="640" height="100" fill="#efd19b"/><path d="M0 320 Q 120 303 240 320 T 480 320 T 720 320" fill="none" stroke="#fff8e5" stroke-width="6" opacity="0.8"/>
+    <rect x="12" y="12" width="616" height="396" rx="22" fill="none" stroke="#ffffff" stroke-width="4" opacity="0.35"/>
+  
+  
+      <g filter="url(#soft-beach-right)" transform="translate(512.00 79.60) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <circle r="19.76" fill="#f4c750" opacity="0.20"/>
+          <circle r="12.920000000000002" fill="#f4c750"/>
+          <line x1="17.1" y1="0" x2="23.18" y2="0" stroke="#f4c750" stroke-width="2.09" stroke-linecap="round"/><line x1="12.091525958289964" y1="12.091525958289962" x2="16.39073518790417" y2="16.39073518790417" stroke="#f4c750" stroke-width="2.09" stroke-linecap="round"/><line x1="1.047073013270987e-15" y1="17.1" x2="1.4193656402117824e-15" y2="23.18" stroke="#f4c750" stroke-width="2.09" stroke-linecap="round"/><line x1="-12.091525958289962" y1="12.091525958289964" x2="-16.39073518790417" y2="16.39073518790417" stroke="#f4c750" stroke-width="2.09" stroke-linecap="round"/><line x1="-17.1" y1="2.094146026541974e-15" x2="-23.18" y2="2.8387312804235647e-15" stroke="#f4c750" stroke-width="2.09" stroke-linecap="round"/><line x1="-12.091525958289965" y1="-12.091525958289962" x2="-16.390735187904177" y2="-16.39073518790417" stroke="#f4c750" stroke-width="2.09" stroke-linecap="round"/><line x1="-3.141219039812961e-15" y1="-17.1" x2="-4.258096920635347e-15" y2="-23.18" stroke="#f4c750" stroke-width="2.09" stroke-linecap="round"/><line x1="12.09152595828996" y1="-12.091525958289965" x2="16.390735187904166" y2="-16.390735187904177" stroke="#f4c750" stroke-width="2.09" stroke-linecap="round"/>
+        </g>
+      </g>
+      <g filter="url(#soft-beach-right)" transform="translate(339.20 230.80) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <path d="M -27.132 6.460000000000001 H 27.132 L 17.442000000000004 21.964000000000006 H -18.088000000000005 Z" fill="#d65f4e" stroke="#2f859c" stroke-width="1.9380000000000002"/>
+          <line x1="0" y1="-28.424000000000003" x2="0" y2="5.168000000000001" stroke="#2f859c" stroke-width="2.5840000000000005"/>
+          <polygon points="0,-25.840000000000003 20.672000000000004,1.2920000000000003 0,1.2920000000000003" fill="#fff6de" stroke="#2f859c" stroke-width="1.2920000000000003"/>
+        </g>
+      </g>
+      <g filter="url(#soft-beach-right)" transform="translate(147.20 108.40) rotate(0.00) scale(-1 1)">
+        
+        <g fill="none" stroke="#5e8db7" stroke-width="1.8809999999999998" stroke-linecap="round">
+          <path d="M -11.628 0 Q -5.4719999999999995 -8.549999999999999 0 0 Q 5.4719999999999995 -8.549999999999999 11.628 0"/>
+        </g>
+      </g>
+      <g filter="url(#soft-beach-right)" transform="translate(160.00 79.60) rotate(0.00) scale(1 1)">
+        
+        <g fill="#fffdf2" opacity="0.94">
+          <circle cx="-11.4" cy="1.52" r="7.6000000000000005"/>
+          <circle cx="-2.28" cy="-3.04" r="9.88"/>
+          <circle cx="8.36" cy="0.76" r="7.9799999999999995"/>
+          <rect x="-14.44" y="0" width="27.36" height="6.84" rx="3.42"/>
+        </g>
+      </g>
+      <g filter="url(#soft-beach-right)" transform="translate(486.40 310.00) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <ellipse rx="9.728000000000002" ry="5.472" fill="#e8a34b" stroke="#2f859c" stroke-width="0.7600000000000001"/>
+          <polygon points="8.512000000000002,0 15.200000000000001,-5.472 15.200000000000001,5.472" fill="#e8a34b" stroke="#2f859c" stroke-width="0.7600000000000001"/>
+          <circle cx="-4.864000000000001" cy="-0.912" r="0.912" fill="#2f859c"/>
+        </g>
+      </g>
+      <g filter="url(#soft-beach-right)" transform="translate(339.20 166.00) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <line x1="-11.856000000000002" y1="-21.887999999999998" x2="-11.856000000000002" y2="17.328" stroke="#2f859c" stroke-width="2.052"/>
+          <polygon points="-10.943999999999999,-20.064 18.240000000000002,-12.768000000000002 -10.943999999999999,-2.2800000000000002" fill="#65a2cf"/>
+        </g>
+      </g>
+      <g filter="url(#soft-beach-right)" transform="translate(76.80 324.40) rotate(0.00) scale(1 1)">
+        <polygon points="-19.152,10.943999999999999 -10.488000000000001,-10.032 1.824,-17.328 17.328,-4.5600000000000005 20.976000000000003,11.4" fill="#9a998f" stroke="#2f859c" stroke-width="1.3679999999999999"/>
+      </g>
+      <g filter="url(#soft-beach-right)" transform="translate(576.00 328.00) rotate(0.00) scale(1 1)">
+        
+        <g fill="#d7a5d8" stroke="#2f859c" stroke-width="0.665">
+          <path d="M 0 7.98 L -10.108 -4.256 Q 0 -12.768 10.108 -4.256 Z"/>
+          <path d="M 0 6.916 L -4.788 -4.522 M 0 6.916 L 0 -9.044 M 0 6.916 L 4.788 -4.522" fill="none"/>
+        </g>
+      </g>
+</svg>

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420" role="img" aria-label="火箭发射台 原图">
+  
+    <defs>
+      <linearGradient id="sky-space-left" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#101936"/>
+        <stop offset="1" stop-color="#433a70"/>
+      </linearGradient>
+      <filter id="soft-space-left" x="-30%" y="-30%" width="160%" height="160%">
+        <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#2f271f" flood-opacity="0.18"/>
+      </filter>
+    </defs>
+    <rect width="640" height="420" fill="url(#sky-space-left)"/>
+    <circle cx="37" cy="19" r="1.1" fill="#fff7d6" opacity="0.38"/><circle cx="120" cy="66" r="1.6500000000000001" fill="#fff7d6" opacity="0.48"/><circle cx="203" cy="113" r="2.2" fill="#fff7d6" opacity="0.5800000000000001"/><circle cx="286" cy="160" r="1.1" fill="#fff7d6" opacity="0.68"/><circle cx="369" cy="207" r="1.6500000000000001" fill="#fff7d6" opacity="0.38"/><circle cx="452" cy="4" r="2.2" fill="#fff7d6" opacity="0.48"/><circle cx="535" cy="51" r="1.1" fill="#fff7d6" opacity="0.5800000000000001"/><circle cx="618" cy="98" r="1.6500000000000001" fill="#fff7d6" opacity="0.68"/><circle cx="61" cy="145" r="2.2" fill="#fff7d6" opacity="0.38"/><circle cx="144" cy="192" r="1.1" fill="#fff7d6" opacity="0.48"/><circle cx="227" cy="239" r="1.6500000000000001" fill="#fff7d6" opacity="0.5800000000000001"/><circle cx="310" cy="36" r="2.2" fill="#fff7d6" opacity="0.68"/><circle cx="393" cy="83" r="1.1" fill="#fff7d6" opacity="0.38"/><circle cx="476" cy="130" r="1.6500000000000001" fill="#fff7d6" opacity="0.48"/><circle cx="559" cy="177" r="2.2" fill="#fff7d6" opacity="0.5800000000000001"/><circle cx="2" cy="224" r="1.1" fill="#fff7d6" opacity="0.68"/><circle cx="85" cy="21" r="1.6500000000000001" fill="#fff7d6" opacity="0.38"/><circle cx="168" cy="68" r="2.2" fill="#fff7d6" opacity="0.48"/><circle cx="251" cy="115" r="1.1" fill="#fff7d6" opacity="0.5800000000000001"/><circle cx="334" cy="162" r="1.6500000000000001" fill="#fff7d6" opacity="0.68"/><circle cx="417" cy="209" r="2.2" fill="#fff7d6" opacity="0.38"/><circle cx="500" cy="6" r="1.1" fill="#fff7d6" opacity="0.48"/><circle cx="583" cy="53" r="1.6500000000000001" fill="#fff7d6" opacity="0.5800000000000001"/><circle cx="26" cy="100" r="2.2" fill="#fff7d6" opacity="0.68"/><circle cx="109" cy="147" r="1.1" fill="#fff7d6" opacity="0.38"/><circle cx="192" cy="194" r="1.6500000000000001" fill="#fff7d6" opacity="0.48"/><circle cx="275" cy="241" r="2.2" fill="#fff7d6" opacity="0.5800000000000001"/><circle cx="358" cy="38" r="1.1" fill="#fff7d6" opacity="0.68"/><circle cx="441" cy="85" r="1.6500000000000001" fill="#fff7d6" opacity="0.38"/><circle cx="524" cy="132" r="2.2" fill="#fff7d6" opacity="0.48"/><circle cx="607" cy="179" r="1.1" fill="#fff7d6" opacity="0.5800000000000001"/><circle cx="50" cy="226" r="1.6500000000000001" fill="#fff7d6" opacity="0.68"/><circle cx="133" cy="23" r="2.2" fill="#fff7d6" opacity="0.38"/><circle cx="216" cy="70" r="1.1" fill="#fff7d6" opacity="0.48"/>
+    <rect x="0" y="292" width="640" height="128" fill="#2b3159"/><path d="M0 306 Q 160 279 320 306 T 640 302" fill="none" stroke="#ffffff" stroke-width="5" opacity="0.18"/>
+    <rect x="12" y="12" width="616" height="396" rx="22" fill="none" stroke="#ffffff" stroke-width="4" opacity="0.35"/>
+  
+  
+      <g filter="url(#soft-space-left)" transform="translate(524.80 94.00) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <ellipse rx="29.639999999999997" ry="8.892" fill="none" stroke="#f0ce74" stroke-width="2.47" transform="rotate(-18)"/>
+          <circle r="15.808" fill="#da8c66"/>
+          <circle cx="-4.94" cy="-2.964" r="3.458" fill="#ffffff" opacity="0.18"/>
+        </g>
+      </g>
+      <g filter="url(#soft-space-left)" transform="translate(320.00 212.80) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <path d="M 0 -40.12799999999999 Q 18.392 -13.376 15.047999999999998 23.408 H -15.047999999999998 Q -18.392 -13.376 0 -40.12799999999999 Z" fill="#e4e1dc" stroke="#f0ce74" stroke-width="2.5079999999999996"/>
+          <polygon points="-15.047999999999998,11.704 -33.44,31.767999999999997 -14.212,26.752" fill="#f0ce74"/>
+          <polygon points="15.047999999999998,11.704 33.44,31.767999999999997 14.212,26.752" fill="#f0ce74"/>
+          <circle cy="-10.031999999999998" r="6.688" fill="#e4f7ff" stroke="#f0ce74" stroke-width="1.672"/>
+          <path d="M -8.36 25.915999999999997 Q 0 50.16 8.36 25.915999999999997" fill="#f0a549" opacity="0.80"/>
+        </g>
+      </g>
+      <g filter="url(#soft-space-left)" transform="translate(108.80 112.00) rotate(0.00) scale(1 1)">
+        <polygon points="8.935023046579089e-16,-14.592 3.573734333938237,-4.918823325799681 13.87781668577888,-4.509175981919233 5.782423619074534,1.8788233257996805 8.576962401451768,11.805175981919234 3.7229262694079544e-16,6.080000000000001 -8.576962401451766,11.805175981919234 -5.782423619074534,1.8788233257996811 -13.877816685778882,-4.509175981919231 -3.573734333938238,-4.91882332579968" fill="#f4d75d" stroke="#f0ce74" stroke-width="0.7600000000000001"/>
+      </g>
+      <g filter="url(#soft-space-left)" transform="translate(467.20 281.20) rotate(0.00) scale(1 1)">
+        <polygon points="7.818145165756703e-16,-12.768 3.1270175421959574,-4.3039704100747205 12.143089600056522,-3.9455289841793286 5.0596206666902175,1.6439704100747203 7.504842101270297,10.32952898417933 3.2575604857319597e-16,5.32 -7.504842101270296,10.32952898417933 -5.0596206666902175,1.6439704100747208 -12.143089600056522,-3.9455289841793273 -3.127017542195958,-4.3039704100747205" fill="#f4d75d" stroke="#f0ce74" stroke-width="0.665"/>
+      </g>
+      <g filter="url(#soft-space-left)" transform="translate(121.60 295.60) rotate(0.00) scale(1 1)">
+        
+        <g fill="#b7c1cc" stroke="#f0ce74" stroke-width="1.1400000000000001">
+          <rect x="-10.943999999999999" y="-13.68" width="21.887999999999998" height="14.592" rx="3.648"/>
+          <rect x="-13.68" y="2.2800000000000002" width="27.36" height="17.328" rx="4.5600000000000005"/>
+          <line x1="0" y1="-13.68" x2="0" y2="-22.8" stroke="#f0ce74" stroke-width="1.824"/>
+          <circle cy="-23.712000000000003" r="3.1920000000000006"/>
+        </g>
+        <circle cx="-4.5600000000000005" cy="-7.296" r="2.052" fill="#f0ce74"/>
+        <circle cx="4.5600000000000005" cy="-7.296" r="2.052" fill="#f0ce74"/>
+      </g>
+      <g filter="url(#soft-space-left)" transform="translate(556.80 281.20) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <circle r="22.8" fill="#dcd3a2" opacity="0.18"/>
+          <circle r="15.504000000000001" fill="#dcd3a2"/>
+          <circle cx="-4.5600000000000005" cy="-3.648" r="2.508" fill="#f0ce74" opacity="0.20"/>
+          <circle cx="5.4719999999999995" cy="3.648" r="1.824" fill="#f0ce74" opacity="0.18"/>
+        </g>
+      </g>
+      <g filter="url(#soft-space-left)" transform="translate(320.00 108.40) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <line x1="-9.88" y1="-18.24" x2="-9.88" y2="14.44" stroke="#f0ce74" stroke-width="1.71"/>
+          <polygon points="-9.12,-16.72 15.200000000000001,-10.64 -9.12,-1.9000000000000001" fill="#e45e52"/>
+        </g>
+      </g>
+      <g filter="url(#soft-space-left)" transform="translate(224.00 310.00) rotate(0.00) scale(1 1)">
+        <polygon points="-15.959999999999999,9.12 -8.74,-8.36 1.52,-14.44 14.44,-3.8000000000000003 17.48,9.5" fill="#81859b" stroke="#f0ce74" stroke-width="1.14"/>
+      </g>
+</svg>

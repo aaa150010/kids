@@ -1,14 +1,14 @@
 class_name BreakoutRules
 extends GameSession
 
-const VERSION := 1
+const VERSION := 2
 const LOGIC_HZ := ArcadePhysics.STEP_HZ
 const LOGIC_STEP := ArcadePhysics.STEP_DELTA
 const MAX_FRAME_STEPS := 24
 const MAX_EVENTS := 64
 const MODES := ["adventure", "classic"]
 const BANDS := ["easy", "normal", "challenge"]
-const POWERUPS := ["wide", "slow", "heart"]
+const POWERUPS := ["wide", "slow", "heart", "multiball", "laser"]
 const FIELD_LEFT := 0.035
 const FIELD_RIGHT := 0.965
 const FIELD_TOP := 0.055
@@ -22,6 +22,7 @@ const PADDLE_SPEED := 1.85
 const MAX_BALL_SPEED := 1.15
 const MAX_POWERUPS := 10
 const MAX_BRICKS := 120
+const MAX_BALLS := 8
 const MAX_LIVES := 8
 const INVALID_INT := -2147483648
 
@@ -91,9 +92,14 @@ func create_session(context: Dictionary) -> Dictionary:
 		"bricksDamaged": 0,
 		"paddles": paddles,
 		"balls": [],
+		"motionClock": 0.0,
 		"powerups": [],
 		"nextBallId": 1,
 		"nextPowerupId": 1,
+		"laserTimer": 0.0,
+		"laserCooldown": 0.0,
+		"nextLaserId": 1,
+		"laserShots": [],
 		"serveTimer": 0.8,
 		"slowTimer": 0.0,
 		"combo": 0,
@@ -285,7 +291,7 @@ func restore(value: Dictionary) -> bool:
 		})
 	state.paddles = paddles
 	var balls_value: Variant = state.get("balls", null)
-	if not balls_value is Array or balls_value.size() > 1:
+	if not balls_value is Array or balls_value.size() > MAX_BALLS:
 		return _reject_restore()
 	var balls: Array = []
 	for raw in balls_value:
@@ -314,6 +320,7 @@ func restore(value: Dictionary) -> bool:
 			"radius": BALL_RADIUS,
 		})
 	state.balls = balls
+	state.motionClock = maxf(0.0, _finite_float(state.get("motionClock", 0.0)))
 	var powerups_value: Variant = state.get("powerups", null)
 	if not powerups_value is Array or powerups_value.size() > MAX_POWERUPS:
 		return _reject_restore()
@@ -336,6 +343,10 @@ func restore(value: Dictionary) -> bool:
 		return _reject_restore()
 	state.slowTimer = slow_timer
 	state.serveTimer = serve_timer
+	state.laserTimer = clampf(_finite_float(state.get("laserTimer", 0.0)), 0.0, 12.0)
+	state.laserCooldown = clampf(_finite_float(state.get("laserCooldown", 0.0)), 0.0, 1.0)
+	state.nextLaserId = maxi(1, _strict_int(state.get("nextLaserId", 1)))
+	state.laserShots = []
 	state.bestCombo = maxi(0, _strict_int(state.get("bestCombo", 0)))
 	state.combo = clampi(_strict_int(state.get("combo", 0)), 0, 200)
 	state.hintsUsed = maxi(0, _strict_int(state.get("hintsUsed", 0)))
@@ -403,9 +414,12 @@ func drain_events() -> Array:
 
 
 func _step(step: float) -> void:
+	state.motionClock = _finite_float(state.get("motionClock", 0.0)) + step
 	var slow_timer := maxf(0.0, _finite_float(state.get("slowTimer", 0.0)) - step)
 	state.slowTimer = slow_timer
 	_update_paddles(step)
+	_update_moving_bricks()
+	_update_laser(step)
 	var serve_timer := maxf(0.0, _finite_float(state.get("serveTimer", 0.0)) - step)
 	state.serveTimer = serve_timer
 	var balls_value: Variant = state.get("balls", [])
@@ -445,6 +459,73 @@ func _update_paddles(step: float) -> void:
 		paddle.x = x + delta
 		paddles[index] = paddle
 	state.paddles = paddles
+
+
+func _update_moving_bricks() -> void:
+	var bricks_value: Variant = state.get("bricks", [])
+	if not bricks_value is Array:
+		return
+	var bricks: Array = bricks_value
+	var clock := _finite_float(state.get("motionClock", 0.0))
+	var changed := false
+	for index in bricks.size():
+		if not bricks[index] is Dictionary:
+			continue
+		var brick: Dictionary = bricks[index]
+		if not brick.has("motion"):
+			continue
+		var motion_value: Variant = brick.get("motion")
+		if not motion_value is Dictionary:
+			continue
+		var motion: Dictionary = motion_value
+		var origin := _float_value(motion.get("originX", brick.get("x", 0.0)), 0.0)
+		var amplitude := clampf(_float_value(motion.get("amplitude", 0.0), 0.0), 0.0, 0.08)
+		var period := maxf(1.0, _float_value(motion.get("period", 4.0), 4.0))
+		var phase := _float_value(motion.get("phase", 0.0), 0.0)
+		brick.x = origin + sin(clock * TAU / period + phase) * amplitude
+		bricks[index] = brick
+		changed = true
+	if changed:
+		state.bricks = bricks
+
+
+func _update_laser(step: float) -> void:
+	var timer := maxf(0.0, _finite_float(state.get("laserTimer", 0.0)) - step)
+	state.laserTimer = timer
+	if timer <= 0.0:
+		state.laserCooldown = 0.0
+		return
+	var cooldown := maxf(0.0, _finite_float(state.get("laserCooldown", 0.0)) - step)
+	if cooldown > 0.0:
+		state.laserCooldown = cooldown
+		return
+	var bricks_value: Variant = state.get("bricks", [])
+	if not bricks_value is Array or (bricks_value as Array).is_empty():
+		return
+	var bricks: Array = bricks_value
+	var candidates: Array = []
+	for index in bricks.size():
+		if bricks[index] is Dictionary:
+			candidates.append(index)
+	if candidates.is_empty():
+		return
+	var chosen := int(candidates[random.generator.randi_range(0, candidates.size() - 1)])
+	var brick: Dictionary = bricks[chosen]
+	var point := Vector2(
+		_float_value(brick.get("x", FIELD_LEFT), FIELD_LEFT) + _float_value(brick.get("w", 0.0), 0.0) * 0.5,
+		_float_value(brick.get("y", FIELD_TOP), FIELD_TOP) + _float_value(brick.get("h", 0.0), 0.0) * 0.5
+	)
+	var laser_id := int(state.get("nextLaserId", 1))
+	state.nextLaserId = laser_id + 1
+	_add_event({
+		"type": "laser",
+		"id": laser_id,
+		"x": point.x,
+		"y": point.y,
+		"color": "#68d7e8",
+	})
+	_hit_brick({"brick": brick, "point": point})
+	state.laserCooldown = 0.58
 
 
 func _serve_ball() -> void:
@@ -502,7 +583,7 @@ func _advance_ball(ball: Dictionary, step: float) -> bool:
 		x += velocity.x * travel
 		y += velocity.y * travel
 		remaining -= travel
-		velocity = _resolve_hit(hit, velocity, speed)
+		velocity = _resolve_hit(hit, velocity, speed, int(ball.get("id", -1)))
 		collisions += 1
 		if remaining <= 0.0000001:
 			break
@@ -587,7 +668,7 @@ func _earliest_hit(center: Vector2, velocity: Vector2, max_time: float) -> Dicti
 	return earliest
 
 
-func _resolve_hit(hit: Dictionary, velocity: Vector2, speed: float) -> Vector2:
+func _resolve_hit(hit: Dictionary, velocity: Vector2, speed: float, ball_id: int = -1) -> Vector2:
 	var kind := str(hit.get("kind", ""))
 	var normal := Vector2(hit.get("normal", Vector2.UP))
 	var point := Vector2(hit.get("point", Vector2.ZERO))
@@ -622,10 +703,12 @@ func _resolve_hit(hit: Dictionary, velocity: Vector2, speed: float) -> Vector2:
 	var balls_value: Variant = state.get("balls", [])
 	if balls_value is Array:
 		var balls: Array = balls_value
-		if not balls.is_empty() and balls[0] is Dictionary:
-			balls[0].x = post.x
-			balls[0].y = post.y
-			state.balls = balls
+		for index in balls.size():
+			if balls[index] is Dictionary and int(balls[index].get("id", -1)) == ball_id:
+				balls[index].x = post.x
+				balls[index].y = post.y
+				state.balls = balls
+				break
 	if new_velocity.length_squared() > 0.0000001:
 		new_velocity = new_velocity.normalized() * speed
 	return new_velocity
@@ -780,6 +863,63 @@ func _apply_powerup(kind: String, paddle: Dictionary) -> void:
 			if seat >= 0 and seat < paddles_value.size():
 				paddles_value[seat] = paddle
 				state.paddles = paddles_value
+		"multiball":
+			_split_balls()
+		"laser":
+			state.laserTimer = 10.0
+			state.laserCooldown = 0.12
+			_add_event({
+				"type": "laser_ready",
+				"x": _float_value(paddle.get("x", 0.5), 0.5),
+				"y": PADDLE_Y - 0.05,
+			})
+
+
+func _split_balls() -> void:
+	var balls_value: Variant = state.get("balls", [])
+	if not balls_value is Array:
+		return
+	var balls: Array = balls_value
+	if balls.is_empty():
+		return
+	var sources := balls.duplicate(true)
+	var offset := 0.42
+	for raw in sources:
+		if balls.size() >= MAX_BALLS:
+			break
+		if not raw is Dictionary:
+			continue
+		var source: Dictionary = raw
+		var speed := _float_value(source.get("speed", 0.5), 0.5)
+		var velocity := Vector2(
+			_float_value(source.get("vx", 0.0), 0.0),
+			_float_value(source.get("vy", -1.0), -1.0)
+		)
+		if velocity.length_squared() <= 0.0000001:
+			velocity = Vector2.UP
+		var base_angle := velocity.angle()
+		for sign_value in [-1.0, 1.0]:
+			if balls.size() >= MAX_BALLS:
+				break
+			var direction := Vector2.from_angle(base_angle + offset * sign_value) * speed
+			var ball_id := int(state.get("nextBallId", 1))
+			state.nextBallId = ball_id + 1
+			balls.append({
+				"id": ball_id,
+				"x": clampf(_float_value(source.get("x", 0.5), 0.5), FIELD_LEFT + BALL_RADIUS, FIELD_RIGHT - BALL_RADIUS),
+				"y": _float_value(source.get("y", PADDLE_Y - 0.05), PADDLE_Y - 0.05),
+				"vx": direction.x,
+				"vy": direction.y,
+				"speed": speed,
+				"radius": BALL_RADIUS,
+			})
+	state.balls = balls
+	_add_event({
+		"type": "multiball",
+		"x": 0.5,
+		"y": PADDLE_Y - 0.09,
+		"count": balls.size(),
+	})
 
 
 func _lose_ball() -> void:
@@ -853,6 +993,10 @@ func _build_bricks(level: Dictionary) -> Array:
 	var palette_value: Variant = level.get("palette", {})
 	var palette: Dictionary = palette_value if palette_value is Dictionary else {}
 	var armor: Array = level.get("armor", [])
+	var moving_rows: Dictionary = {}
+	for raw_motion in level.get("movingRows", []) if level.get("movingRows") is Array else []:
+		if raw_motion is Dictionary:
+			moving_rows[str(_int_value(raw_motion.get("row", -1), -1))] = raw_motion
 	var result: Array = []
 	for row in rows.size():
 		if not rows[row] is String:
@@ -867,18 +1011,28 @@ func _build_bricks(level: Dictionary) -> Array:
 			if not Color.html_is_valid(color):
 				color = "#e7b73c"
 			var max_hp := 2 if key in armor else 1
-			result.append({
+			var origin_x := FIELD_LEFT + float(column) * width + BRICK_GAP * 0.5
+			var brick := {
 				"id": "%s:%s" % [row, column],
 				"row": row,
 				"col": column,
-				"x": FIELD_LEFT + float(column) * width + BRICK_GAP * 0.5,
+				"x": origin_x,
 				"y": top + float(row) * (height + BRICK_GAP),
 				"w": maxf(0.012, width - BRICK_GAP),
 				"h": height,
 				"hp": max_hp,
 				"maxHp": max_hp,
 				"color": color,
-			})
+			}
+			if moving_rows.has(str(row)):
+				var spec: Dictionary = moving_rows[str(row)]
+				brick.motion = {
+					"originX": origin_x,
+					"amplitude": clampf(_float_value(spec.get("amplitude", 0.012), 0.012), 0.0, 0.08),
+					"period": clampf(_float_value(spec.get("period", 4.2), 4.2), 1.0, 12.0),
+					"phase": _float_value(spec.get("phase", 0.0), 0.0),
+				}
+			result.append(brick)
 	return result
 
 
@@ -920,6 +1074,19 @@ func _normalize_level(value: Variant) -> Dictionary:
 	if armor_value is Array:
 		for key in armor_value:
 			armor.append(str(key))
+	var moving_rows: Array = []
+	var moving_value: Variant = source.get("movingRows", [])
+	if moving_value is Array:
+		for raw in moving_value:
+			if not raw is Dictionary:
+				continue
+			var motion: Dictionary = raw
+			moving_rows.append({
+				"row": clampi(_int_value(motion.get("row", -1), -1), -1, 7),
+				"amplitude": clampf(_finite_float(motion.get("amplitude", 0.012)), 0.0, 0.08),
+				"period": clampf(_finite_float(motion.get("period", 4.2)), 1.0, 12.0),
+				"phase": _finite_float(motion.get("phase", 0.0)),
+			})
 	var powerups_value: Variant = source.get("powerups", POWERUPS)
 	var powerups: Array = []
 	if powerups_value is Array:
@@ -937,6 +1104,7 @@ func _normalize_level(value: Variant) -> Dictionary:
 		"columns": _int_value(source.get("columns", 10), 10),
 		"palette": palette,
 		"armor": armor,
+		"movingRows": moving_rows,
 		"lives": _int_value(source.get("lives", 3), 3),
 		"ballSpeed": _finite_float(source.get("ballSpeed", 0.55)),
 		"paddleWidth": _finite_float(source.get("paddleWidth", 0.18)),
@@ -1091,6 +1259,21 @@ static func validate_level(value: Variant) -> Dictionary:
 	var height := _value_float(level.get("brickHeight", 0.034))
 	if top < FIELD_TOP or top + float(rows.size()) * (height + BRICK_GAP) > PADDLE_Y - 0.12:
 		issues.append("砖块区域超出场地")
+	var moving_value: Variant = level.get("movingRows", [])
+	if moving_value is Array:
+		for raw in moving_value:
+			if not raw is Dictionary:
+				issues.append("movingRows 含有非对象项")
+				continue
+			var row := _value_int(raw.get("row", -1), -1)
+			if row < 0 or row >= rows.size():
+				issues.append("movingRows 的行号越界")
+			var amplitude := _value_float(raw.get("amplitude", 0.012), 0.012)
+			if amplitude < 0.0 or amplitude > 0.08:
+				issues.append("movingRows amplitude 超出范围")
+			var period := _value_float(raw.get("period", 4.2), 4.2)
+			if period < 1.0 or period > 12.0:
+				issues.append("movingRows period 超出范围")
 	return {"ok": issues.is_empty(), "issues": issues}
 
 

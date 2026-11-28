@@ -35,6 +35,17 @@ const GAME_SCRIPTS := {
 	"military": "res://src/games/military_game.gd",
 	"workbook": "res://src/games/quiz_game.gd",
 	"stories": "res://src/games/story_game.gd",
+	"gold_hook": "res://src/games/gold_hook_game.gd",
+	"mole": "res://src/games/mole_game.gd",
+	"match3": "res://src/games/match3_game.gd",
+	"link": "res://src/games/link_game.gd",
+	"tetris": "res://src/games/tetris_game.gd",
+	"merge2048": "res://src/games/merge2048_game.gd",
+	"shooter": "res://src/games/shooter_game.gd",
+	"runner": "res://src/games/runner_game.gd",
+	"snake": "res://src/games/snake_game.gd",
+	"jump": "res://src/games/jump_game.gd",
+	"rope_candy": "res://src/games/rope_candy_game.gd",
 }
 const MUSIC_THEMES := {
 	"jungle": "forest",
@@ -71,6 +82,17 @@ const MUSIC_THEMES := {
 	"military": "night",
 	"workbook": "math",
 	"stories": "poetry",
+	"gold_hook": "water",
+	"mole": "rainbow",
+	"match3": "rainbow",
+	"link": "night",
+	"tetris": "math",
+	"merge2048": "math",
+	"shooter": "night",
+	"runner": "forest",
+	"snake": "rainbow",
+	"jump": "rainbow",
+	"rope_candy": "rainbow",
 }
 const AVATARS := ["🦊", "🐼", "🐯", "🐰", "🐻", "🦁", "🐧", "🐨", "🦉", "🐬"]
 const PROFILE_COLORS := ["#d56c29", "#2878c8", "#64a244", "#8657a7", "#c05b8f", "#167d74", "#5b63b2", "#b69014"]
@@ -89,6 +111,7 @@ var _game_order: Array[String] = []
 var _screen_game := ""
 var _pending_update: Dictionary = {}
 var _manual_check := false
+var _external_restore_checked := false
 var _launch_modes: Dictionary = {}
 var _preparation: Dictionary = {}
 var _lobby_scroll_offset := 0
@@ -165,7 +188,49 @@ func _on_intro_finished() -> void:
 	intro_sequence = null
 	AudioFX.start_music("lobby")
 	if SaveStore.profiles().is_empty():
+		if _maybe_offer_external_restore():
+			return
 		_show_profile_manager()
+
+
+func _maybe_offer_external_restore() -> bool:
+	if _external_restore_checked:
+		return false
+	_external_restore_checked = true
+	var info := SaveStore.external_backup_info()
+	if info.is_empty() or int(info.get("profiles", 0)) <= 0:
+		return false
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 10)
+	content.add_child(PlaygroundUI.label("发现上一次的儿童档案备份", 22, PlaygroundUI.INK, 700))
+	var created_at := int(info.get("createdAt", 0))
+	var date_text := ""
+	if created_at > 0:
+		var date := Time.get_datetime_dict_from_unix_time(created_at)
+		date_text = " · %04d-%02d-%02d" % [int(date.year), int(date.month), int(date.day)]
+	content.add_child(PlaygroundUI.label(
+		"系统下载目录里有 %s 位儿童档案%s。恢复后会继续使用原来的成长记录和设置。" % [int(info.get("profiles", 0)), date_text],
+		17,
+		PlaygroundUI.INK_SOFT,
+		500,
+		true
+	))
+	content.add_child(PlaygroundUI.label("以后更新请直接覆盖安装，不要卸载旧版。", 15, PlaygroundUI.INK_SOFT, 500, true))
+	_open_modal("恢复儿童档案", content, [
+		{"text": "先建立新档案", "kind": "soft", "callback": func(): _close_top_modal(); _show_profile_manager()},
+		{"text": "恢复备份", "kind": "primary", "callback": Callable(self, "_restore_external_backup_from_dialog")},
+	], "档案安全")
+	return true
+
+
+func _restore_external_backup_from_dialog() -> void:
+	if SaveStore.restore_external_backup():
+		_close_top_modal()
+		_rebuild_lobby()
+		show_toast("儿童档案和本机进度已恢复")
+		AudioFX.play("confirm")
+	else:
+		show_toast("备份无法读取，请保留原文件后再试")
 
 
 func _notification(what: int) -> void:
@@ -1465,7 +1530,7 @@ func _show_update_dialog() -> void:
 	content.add_child(PlaygroundUI.label("新版本 %s（%s）" % [apk.get("versionName", ""), apk.get("versionCode", "")], 24, PlaygroundUI.INK, 700))
 	if not str(apk.get("notes", "")).is_empty():
 		content.add_child(PlaygroundUI.label(str(apk.get("notes", "")), 15, PlaygroundUI.INK_SOFT, 500, true))
-	content.add_child(PlaygroundUI.label("更新会保留全部儿童档案与游戏进度。可以现在安装，也可以稍后回大厅处理。", 15, PlaygroundUI.INK_SOFT, 500, true))
+	content.add_child(PlaygroundUI.label("请选择“更新”覆盖安装，不要卸载旧版。卸载会删除本机儿童档案；应用会额外保存一份系统下载目录备份。", 15, PlaygroundUI.INK_SOFT, 500, true))
 	var actions := [
 		{"text": "稍后更新", "kind": "soft", "callback": func(): _close_top_modal()},
 	]

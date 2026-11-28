@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="576" viewBox="0 0 1024 576">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#dff4fb"/>
+      <stop offset="1" stop-color="#9fc9e9"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="576" rx="42" fill="url(#sky)"/>
+  <g fill="#ffffff" opacity=".66">
+    <circle cx="170" cy="140" r="58"/><circle cx="230" cy="120" r="42"/><circle cx="110" cy="165" r="36"/>
+    <circle cx="800" cy="100" r="62"/><circle cx="870" cy="75" r="44"/><circle cx="900" cy="130" r="34"/>
+  </g>
+  <g fill="#f7ca54">
+    <circle cx="150" cy="300" r="5"/><circle cx="330" cy="210" r="4"/><circle cx="520" cy="175" r="5"/>
+    <circle cx="720" cy="260" r="4"/><circle cx="860" cy="330" r="5"/>
+  </g>
+  <g transform="translate(512 336)">
+    <path d="M0-104l42 74 20-15 20 68-82 61-82-61 20-68 20 15z" fill="#456fa3" stroke="#263e66" stroke-width="12"/>
+    <path d="M0-58l24 42h-48z" fill="#f6e7b1"/>
+    <circle cx="0" cy="12" r="20" fill="#dff4fb" stroke="#263e66" stroke-width="8"/>
+    <path d="M-68 60l-34 38M68 60l34 38" stroke="#263e66" stroke-width="12" stroke-linecap="round"/>
+  </g>
+  <g fill="#6f9fc3" stroke="#385c7f" stroke-width="8">
+    <circle cx="300" cy="155" r="43"/><circle cx="730" cy="205" r="55"/>
+  </g>
+  <g fill="#fff6c9">
+    <circle cx="300" cy="155" r="8"/><circle cx="730" cy="205" r="9"/>
+  </g>
+  <text x="512" y="535" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="34" font-weight="700" fill="#263e66">云朵飞行队 · 穿越一波波云层</text>
+</svg>

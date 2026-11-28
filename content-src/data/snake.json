@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "title": "彩带小蛇",
+  "config": {
+    "width": 22,
+    "height": 14,
+    "stepSeconds": 0.15,
+    "minStepSeconds": 0.06,
+    "foodScore": 10
+  }
+}

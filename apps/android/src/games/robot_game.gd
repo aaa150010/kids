@@ -25,6 +25,13 @@ var _catalog_issues: Array[String] = []
 var _result_visible := false
 var _auto_running := false
 var _auto_timer: Timer
+var speed_button: Button
+var _speed_index := 1
+const RUN_SPEEDS := [
+	{"name": "慢速", "seconds": 0.58},
+	{"name": "标准", "seconds": 0.34},
+	{"name": "快速", "seconds": 0.18},
+]
 
 
 func _ready() -> void:
@@ -90,7 +97,7 @@ func _load_levels() -> void:
 func _setup_auto_timer() -> void:
 	_auto_timer = Timer.new()
 	_auto_timer.one_shot = true
-	_auto_timer.wait_time = 0.34
+	_auto_timer.wait_time = float(RUN_SPEEDS[_speed_index].seconds)
 	_auto_timer.timeout.connect(_on_auto_timeout)
 	add_child(_auto_timer)
 
@@ -314,10 +321,23 @@ func _build_tools() -> Control:
 	tools.add_theme_constant_override("v_separation", 6)
 	tools.add_child(PlaygroundUI.semantic_icon_button("next", "走一步", accent, _step_once, "primary", 18))
 	tools.add_child(PlaygroundUI.semantic_icon_button("play", "走完这串", accent, _run_all, "soft", 18))
+	speed_button = PlaygroundUI.button("速度：标准", accent, _cycle_speed, "soft")
+	speed_button.custom_minimum_size = Vector2(128, 48)
+	tools.add_child(speed_button)
 	tools.add_child(PlaygroundUI.semantic_icon_button("hint", "提示", accent, _show_hint, "soft", 18))
 	tools.add_child(PlaygroundUI.semantic_icon_button("restart", "重开", accent, _confirm_restart, "ghost", 18))
 	tools.add_child(PlaygroundUI.semantic_icon_button("back", "关卡地图", accent, _show_map, "ghost", 18))
 	return tools
+
+
+func _cycle_speed() -> void:
+	_speed_index = (_speed_index + 1) % RUN_SPEEDS.size()
+	var speed: Dictionary = RUN_SPEEDS[_speed_index]
+	_auto_timer.wait_time = float(speed.seconds)
+	if speed_button != null and is_instance_valid(speed_button):
+		speed_button.text = "速度：%s" % str(speed.name)
+	SfxMap.play(&"tap")
+	show_toast("机器人运行速度：%s" % str(speed.name), 1.2)
 
 
 func _player_badge(index: int) -> Control:

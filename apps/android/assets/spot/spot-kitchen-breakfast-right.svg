@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420" role="img" aria-label="早餐时间 变化图">
+  
+    <defs>
+      <linearGradient id="sky-kitchen-right" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#fff1d8"/>
+        <stop offset="1" stop-color="#ffe0bd"/>
+      </linearGradient>
+      <filter id="soft-kitchen-right" x="-30%" y="-30%" width="160%" height="160%">
+        <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#2f271f" flood-opacity="0.18"/>
+      </filter>
+    </defs>
+    <rect width="640" height="420" fill="url(#sky-kitchen-right)"/>
+    <g opacity="0.35"><rect x="50" y="56" width="120" height="90" rx="10" fill="#fff7e6" stroke="#d8b58b" stroke-width="4"/><rect x="470" y="52" width="112" height="94" rx="10" fill="#fff7e6" stroke="#d8b58b" stroke-width="4"/><line x1="110" y1="60" x2="110" y2="142" stroke="#c59668" stroke-width="3"/><line x1="526" y1="56" x2="526" y2="142" stroke="#c59668" stroke-width="3"/></g>
+    <rect x="0" y="292" width="640" height="128" fill="#cf9a64"/><rect x="22" y="302" width="596" height="100" rx="13" fill="#e8bd8c" opacity="0.55"/>
+    <rect x="12" y="12" width="616" height="396" rx="22" fill="none" stroke="#ffffff" stroke-width="4" opacity="0.35"/>
+  
+  
+      <g filter="url(#soft-kitchen-right)" transform="translate(524.80 86.80) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <circle r="19.76" fill="#f3c451" opacity="0.20"/>
+          <circle r="12.920000000000002" fill="#f3c451"/>
+          <line x1="17.1" y1="0" x2="23.18" y2="0" stroke="#f3c451" stroke-width="2.09" stroke-linecap="round"/><line x1="12.091525958289964" y1="12.091525958289962" x2="16.39073518790417" y2="16.39073518790417" stroke="#f3c451" stroke-width="2.09" stroke-linecap="round"/><line x1="1.047073013270987e-15" y1="17.1" x2="1.4193656402117824e-15" y2="23.18" stroke="#f3c451" stroke-width="2.09" stroke-linecap="round"/><line x1="-12.091525958289962" y1="12.091525958289964" x2="-16.39073518790417" y2="16.39073518790417" stroke="#f3c451" stroke-width="2.09" stroke-linecap="round"/><line x1="-17.1" y1="2.094146026541974e-15" x2="-23.18" y2="2.8387312804235647e-15" stroke="#f3c451" stroke-width="2.09" stroke-linecap="round"/><line x1="-12.091525958289965" y1="-12.091525958289962" x2="-16.390735187904177" y2="-16.39073518790417" stroke="#f3c451" stroke-width="2.09" stroke-linecap="round"/><line x1="-3.141219039812961e-15" y1="-17.1" x2="-4.258096920635347e-15" y2="-23.18" stroke="#f3c451" stroke-width="2.09" stroke-linecap="round"/><line x1="12.09152595828996" y1="-12.091525958289965" x2="16.390735187904166" y2="-16.390735187904177" stroke="#f3c451" stroke-width="2.09" stroke-linecap="round"/>
+        </g>
+      </g>
+      <g filter="url(#soft-kitchen-right)" transform="translate(172.80 259.60) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <path d="M -12.54 -5.852 H 10.45 L 8.36 14.212 H -10.031999999999998 Z" fill="#5ba2c0" stroke="#925a35" stroke-width="1.2539999999999998"/>
+          <path d="M 8.777999999999999 -1.2539999999999998 Q 19.227999999999998 -0.836 16.302 7.523999999999999" fill="none" stroke="#925a35" stroke-width="2.09"/>
+          <path d="M -5.434 -10.45 Q -10.031999999999998 -19.227999999999998 -0.836 -24.243999999999996" fill="none" stroke="#ffffff" stroke-width="1.672" opacity="0.58"/>
+        </g>
+      </g>
+      <g filter="url(#soft-kitchen-right)" transform="translate(275.20 281.20) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <circle r="11.4" fill="#de5c50"/>
+          <circle cx="-3.8000000000000003" cy="-3.42" r="2.66" fill="#ffffff" opacity="0.22"/>
+          <line x1="0" y1="-10.260000000000002" x2="1.52" y2="-16.72" stroke="#925a35" stroke-width="1.52" stroke-linecap="round"/>
+          <ellipse cx="4.94" cy="-14.06" rx="4.94" ry="2.47" fill="#925a35" transform="rotate(-22 4.94 -14.06)"/>
+        </g>
+      </g>
+      <g filter="url(#soft-kitchen-right)" transform="translate(448.00 284.80) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <rect x="-23.104000000000003" y="-17.024000000000004" width="21.888" height="34.04800000000001" rx="2.4320000000000004" fill="#bc8a5d" stroke="#925a35" stroke-width="1.5200000000000002"/>
+          <rect x="1.2160000000000002" y="-17.024000000000004" width="21.888" height="34.04800000000001" rx="2.4320000000000004" fill="#bc8a5d" stroke="#925a35" stroke-width="1.5200000000000002"/>
+          <line x1="0" y1="-14.592" x2="0" y2="15.200000000000001" stroke="#925a35" stroke-width="1.5200000000000002"/>
+        </g>
+      </g>
+      <g filter="url(#soft-kitchen-right)" transform="translate(89.60 198.40) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <circle cy="-13.832" r="14.819999999999999" fill="#e2b95d" opacity="0.12"/>
+          <polygon points="-12.35,-10.868 12.35,-10.868 7.904,-23.712 -7.904,-23.712" fill="#e2b95d" stroke="#925a35" stroke-width="1.482"/>
+          <line x1="0" y1="-9.88" x2="0" y2="16.796" stroke="#925a35" stroke-width="2.964"/>
+          <rect x="-10.868" y="14.819999999999999" width="21.736" height="4.94" rx="2.47" fill="#925a35"/>
+        </g>
+      </g>
+      <g filter="url(#soft-kitchen-right)" transform="translate(339.20 155.20) rotate(0.00) scale(1 1)">
+        
+        <g fill="#987ec5" stroke="#925a35" stroke-width="0.9500000000000001">
+          <ellipse cy="6.84" rx="9.5" ry="7.6000000000000005"/>
+          <circle cy="-3.8000000000000003" r="8.36"/>
+          <polygon points="-6.84,-8.36 -2.28,-16.72 0.76,-8.36"/>
+          <polygon points="6.84,-8.36 2.28,-16.72 -0.76,-8.36"/>
+        </g>
+        <circle cx="-2.66" cy="-4.56" r="0.9500000000000001" fill="#925a35"/>
+        <circle cx="2.66" cy="-4.56" r="0.9500000000000001" fill="#925a35"/>
+      </g>
+      <g filter="url(#soft-kitchen-right)" transform="translate(396.80 331.60) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <path d="M -9.120000000000001 -4.256000000000001 H 7.6000000000000005 L 6.080000000000001 10.336000000000002 H -7.296 Z" fill="#d48d54" stroke="#925a35" stroke-width="0.912"/>
+          <path d="M 6.384 -0.912 Q 13.984000000000002 -0.6080000000000001 11.856000000000002 5.472" fill="none" stroke="#925a35" stroke-width="1.5200000000000002"/>
+          <path d="M -3.9520000000000004 -7.6000000000000005 Q -7.296 -13.984000000000002 -0.6080000000000001 -17.632" fill="none" stroke="#ffffff" stroke-width="1.2160000000000002" opacity="0.58"/>
+        </g>
+      </g>
+</svg>

@@ -234,22 +234,25 @@ func _draw() -> void:
 func _draw_target() -> void:
 	var targets: Array = level.get("targetPieces", [])
 	var unit := minf(_board_rect.size.x, _board_rect.size.y)
+	var silhouette := PlaygroundUI.mix(accent, Color("#f8ead1"), 0.58)
 	for index in targets.size():
 		var target: Dictionary = targets[index]
 		var center := _board_point(float(target.get("x", 0.5)), float(target.get("y", 0.5)))
-		var color := PlaygroundUI.mix(accent, Color.WHITE, 0.74)
-		if index == hint_slot:
-			var pulse := 1.0 + sin(_clock * 5.0) * 0.08
-			draw_circle(center, unit * 0.19 * pulse, Color(accent, 0.18))
-			draw_arc(center, unit * 0.19 * pulse, 0, TAU, 40, Color(accent, 0.72), 4.0, true)
 		var target_points := _piece_polygon(str(target.get("kind", "square")), center, unit, int(target.get("rotation", 0)), bool(target.get("mirror", false)))
-		draw_colored_polygon(target_points, color)
+		var shadow_points := _shift_points(target_points, Vector2(0, 5))
+		draw_colored_polygon(shadow_points, Color(0.20, 0.13, 0.08, 0.09))
+		draw_colored_polygon(target_points, silhouette)
 		var target_outline := target_points.duplicate()
 		target_outline.append(target_points[0])
-		draw_polyline(target_outline, Color(accent, 0.22), 1.5, true)
+		draw_polyline(target_outline, Color(accent, 0.12), 1.0, true)
+		if index == hint_slot:
+			var pulse := 1.0 + sin(_clock * 5.0) * 0.08
+			draw_circle(center, unit * 0.19 * pulse, Color(accent, 0.13))
+			draw_arc(center, unit * 0.19 * pulse, 0, TAU, 40, Color(accent, 0.72), 4.0, true)
 	var title := str(level.get("title", "七巧板"))
 	var font := PlaygroundUI.font()
 	draw_string(font, _board_rect.position + Vector2(18, 27), "轮廓：" + title, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, PlaygroundUI.mix(accent, PlaygroundUI.INK_SOFT, 0.25))
+	draw_string(font, _board_rect.position + Vector2(18, 49), "七块积木可以自由移动、旋转和翻面", HORIZONTAL_ALIGNMENT_LEFT, _board_rect.size.x - 36, 13, PlaygroundUI.INK_SOFT)
 	if targets.is_empty():
 		draw_string(font, _board_rect.position + Vector2(18, 62), "这一关还没有内容", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, PlaygroundUI.INK_SOFT)
 
@@ -263,12 +266,16 @@ func _draw_placed() -> void:
 		var center := _board_point(float(entry.get("x", 0.5)), float(entry.get("y", 0.5)))
 		var color: Color = PIECE_COLORS[index % PIECE_COLORS.size()]
 		var points := _piece_polygon(str(entry.get("kind", "square")), center, unit, int(entry.get("rotation", 0)), bool(entry.get("mirror", false)))
+		draw_colored_polygon(_shift_points(points, Vector2(0, 5)), Color(0.12, 0.08, 0.04, 0.18))
 		draw_colored_polygon(points, color)
+		var highlight := _shift_points(points, Vector2(-2, -3))
+		draw_colored_polygon(highlight, Color(1, 1, 1, 0.10))
 		var outline := points.duplicate()
 		outline.append(points[0])
-		draw_polyline(outline, Color(1, 1, 1, 0.72), 2.0, true)
+		draw_polyline(outline, Color(1, 1, 1, 0.82), 2.0, true)
 		if index == selected:
 			draw_polyline(outline, Color("#fff1a8"), 5.0, true)
+			draw_arc(center, unit * 0.17, 0, TAU, 36, Color(accent, 0.56), 2.0, true)
 
 
 func _draw_tray() -> void:
@@ -315,6 +322,14 @@ func _draw_ghost() -> void:
 	var outline := points.duplicate()
 	outline.append(points[0])
 	draw_polyline(outline, Color(accent, 0.65), 2.0, true)
+	var nearest := _nearest_target_to(_drag_pos)
+	if nearest >= 0:
+		var target: Dictionary = level.get("targetPieces", [])[nearest]
+		var target_center := _board_point(float(target.get("x", 0.5)), float(target.get("y", 0.5)))
+		var distance := target_center.distance_to(_drag_pos)
+		var strength := clampf(1.0 - distance / maxf(1.0, unit * 0.22), 0.0, 1.0)
+		if strength > 0.0:
+			draw_arc(target_center, unit * (0.10 + 0.025 * strength), 0, TAU, 32, Color(accent, 0.28 + strength * 0.38), 3.0, true)
 
 
 func _draw_text_hints() -> void:
@@ -327,6 +342,29 @@ func _piece(index: int) -> Dictionary:
 	if index < 0 or index >= values.size() or not values[index] is Dictionary:
 		return {}
 	return values[index]
+
+
+func _nearest_target_to(point: Vector2) -> int:
+	var targets: Array = level.get("targetPieces", [])
+	var best := -1
+	var best_distance := INF
+	for index in targets.size():
+		if not targets[index] is Dictionary:
+			continue
+		var target: Dictionary = targets[index]
+		var center := _board_point(float(target.get("x", 0.5)), float(target.get("y", 0.5)))
+		var distance := center.distance_to(point)
+		if distance < best_distance:
+			best = index
+			best_distance = distance
+	return best
+
+
+func _shift_points(points: PackedVector2Array, offset: Vector2) -> PackedVector2Array:
+	var shifted := PackedVector2Array()
+	for point in points:
+		shifted.append(point + offset)
+	return shifted
 
 
 func _piece_polygon(kind: String, center: Vector2, scale: float, rotation: int, mirror: bool) -> PackedVector2Array:

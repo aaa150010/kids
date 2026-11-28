@@ -278,6 +278,17 @@ func consume_events(events: Array) -> void:
 					fx.emit_burst(point, Color("#f4cf69"), 14, {"speed": 70.0, "life": 0.48, "kind": "star"})
 					fx.popup(_powerup_name(str(event.get("kind", ""))), point + Vector2(0, -22), Color("#9a6521"), 20, 0.7)
 				AudioFX.play("collect")
+			"laser", "laser_ready":
+				if is_instance_valid(fx):
+					fx.ring(point, Color("#7de7f2"), 18.0, 0.26, 2.0)
+					fx.emit_burst(point, Color("#7de7f2"), 8, {"speed": 56.0, "life": 0.3, "size": 2.4})
+				AudioFX.play("select" if kind == "laser_ready" else "whoosh")
+			"multiball":
+				if is_instance_valid(fx):
+					fx.ring(point, Color("#f5d36f"), 42.0, 0.5, 4.0)
+					fx.emit_burst(point, Color("#f5d36f"), 18, {"speed": 82.0, "life": 0.5, "size": 3.0, "kind": "star"})
+					fx.popup("多球！", point + Vector2(0, -20), Color("#9a6521"), 21, 0.7)
+				AudioFX.play("collect")
 			"heart_lost":
 				if is_instance_valid(fx):
 					fx.emit_burst(point, Color("#e26f62"), 16, {"speed": 78.0, "life": 0.52, "kind": "heart"})
@@ -313,6 +324,10 @@ func _powerup_name(kind: String) -> String:
 			return "慢球"
 		"heart":
 			return "爱心 +1"
+		"multiball":
+			return "多球"
+		"laser":
+			return "激光"
 	return "小道具"
 
 
@@ -438,6 +453,13 @@ func _draw_powerup_symbol(center: Vector2, radius: float, kind: String, color: C
 			draw_circle(center, radius * 0.12, color)
 		"heart":
 			_draw_heart(center, radius * 0.50, color)
+		"multiball":
+			draw_circle(center - Vector2(radius * 0.26, radius * 0.10), radius * 0.24, color)
+			draw_circle(center + Vector2(radius * 0.26, radius * 0.10), radius * 0.24, color)
+			draw_circle(center, radius * 0.20, color)
+		"laser":
+			draw_line(center - Vector2(radius * 0.50, radius * 0.10), center + Vector2(radius * 0.50, radius * 0.10), color, maxf(2.0, radius * 0.12), true)
+			draw_line(center - Vector2(radius * 0.10, radius * 0.10), center + Vector2(radius * 0.18, -radius * 0.48), color, maxf(2.0, radius * 0.10), true)
 		_:
 			draw_circle(center, radius * 0.20, color)
 
@@ -598,6 +620,10 @@ func _powerup_color(kind: String) -> Color:
 			return Color("#5b9bd8")
 		"wide":
 			return Color("#e7b73c")
+		"multiball":
+			return Color("#9871c8")
+		"laser":
+			return Color("#2f9fb2")
 	return accent
 
 

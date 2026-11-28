@@ -248,6 +248,10 @@ func _apply_events(events: Array) -> void:
 				_add_ring(0.5, 0.36, 0.04, 0.65, Color("#fff0a0"))
 				_text_popup("第 %s 波" % int(event.get("wave", 2)), 0.5, 0.36, Color("#fff6bd"), 30)
 				AudioFX.play("turn")
+			"closing":
+				_add_ring(0.5, 0.40, 0.05, 0.72, Color("#ffd45f"))
+				_text_popup("最后冲刺！", 0.5, 0.38, Color("#fff0a8"), 32)
+				AudioFX.play("turn")
 
 
 func _on_slice_event(event: Dictionary) -> void:
@@ -776,14 +780,22 @@ func _draw_hud() -> void:
 		return
 	var score := int(engine.state.get("score", 0))
 	var mode := str(engine.state.get("modeId", "practice"))
+	var difficulty := str(engine.state.get("difficulty", "normal"))
+	var difficulty_text: String = str({"easy":"轻松", "normal":"标准", "challenge":"挑战"}.get(difficulty, "标准"))
+	var active_count := (engine.state.get("fruits", []) as Array).size()
+	var max_active := int(engine.state.get("config", {}).get("maxFruits", 7))
 	var left_text := "得分 %s" % score
 	var right_text := ""
 	if mode == "challenge":
-		right_text = "%02d 秒" % ceili(float(engine.state.get("remaining", 0.0)))
+		right_text = "%s · %02d 秒" % [difficulty_text, ceili(float(engine.state.get("remaining", 0.0)))]
+		if bool(engine.state.get("closing", false)):
+			right_text = "%s · 收尾 %02d" % [difficulty_text, ceili(float(engine.state.get("remaining", 0.0)))]
 	else:
-		right_text = "第 %s / %s 波" % [int(engine.state.get("wave", 1)), int(engine.state.config.get("practiceWaves", 3))]
-	_draw_hud_pill(Rect2(24, 22, 190, 52), left_text, Color("#fff9ec"))
-	_draw_hud_pill(Rect2(size.x - 214, 22, 190, 52), right_text, Color("#fff9ec"))
+		right_text = "%s · 第 %s/%s 波" % [difficulty_text, int(engine.state.get("wave", 1)), int(engine.state.config.get("practiceWaves", 3))]
+	_draw_hud_pill(Rect2(24, 22, 196, 52), left_text, Color("#fff9ec"))
+	_draw_hud_pill(Rect2(size.x - 246, 22, 222, 52), right_text, Color("#fff9ec"))
+	var active_text := "同屏 %s / %s" % [active_count, max_active]
+	_draw_hud_pill(Rect2((size.x - 160.0) * 0.5, 22, 160, 40), active_text, Color(1, 0.96, 0.84, 0.88), 15)
 	if int(engine.state.get("combo", 0)) >= 2:
 		var combo := int(engine.state.combo)
 		var combo_text := "连击 x%s" % combo
@@ -792,9 +804,9 @@ func _draw_hud() -> void:
 		draw_string(font, Vector2((size.x - text_size.x) * 0.5, 88), combo_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#fff4b5"))
 
 
-func _draw_hud_pill(rect: Rect2, text: String, paper: Color) -> void:
+func _draw_hud_pill(rect: Rect2, text: String, paper: Color, font_size: int = 23) -> void:
 	draw_style_box(PlaygroundUI.style(Color(0.12, 0.14, 0.12, 0.72), 18, Color(1, 1, 1, 0.18), 1), rect)
-	draw_string(PlaygroundUI.font(), rect.position + Vector2(18, rect.size.y * 0.66), text, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 34, 23, paper)
+	draw_string(PlaygroundUI.font(), rect.position + Vector2(16, rect.size.y * 0.66), text, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 30, font_size, paper)
 
 
 func _draw_ready() -> void:
@@ -803,14 +815,16 @@ func _draw_ready() -> void:
 	draw_style_box(PlaygroundUI.style(Color(1, 1, 1, 0.91), 30, Color(accent, 0.65), 3, 10, Color(0, 0, 0, 0.16)), panel)
 	var title := "水果切切乐"
 	var challenge := str(engine.state.get("modeId", "practice")) == "challenge"
-	var subtitle := "60 秒挑战" if challenge else "果园练习 · 三波慢速水果"
+	var difficulty := str(engine.state.get("difficulty", "normal"))
+	var difficulty_text: String = str({"easy":"轻松", "normal":"标准", "challenge":"挑战"}.get(difficulty, "标准"))
+	var subtitle := "%s · 60 秒挑战" % difficulty_text if challenge else "果园练习 · 三波慢速水果 · %s" % difficulty_text
 	_draw_centered_text(title, panel.position.y + 66, panel.size.x, accent, 34)
 	_draw_centered_text(subtitle, panel.position.y + 108, panel.size.x, PlaygroundUI.INK_SOFT, 20)
 	if challenge:
 		var record_text := ("最高纪录 %s 分" % high_score) if high_score > 0 else "第一次挑战，先试试连击吧"
 		_draw_centered_text(record_text, panel.position.y + 146, panel.size.x, PlaygroundUI.INK_SOFT, 17)
 	else:
-		_draw_centered_text("没有炸弹，慢慢熟悉刀光", panel.position.y + 146, panel.size.x, PlaygroundUI.INK_SOFT, 17)
+		_draw_centered_text("没有炸弹；左右下角和底部会连续抛出水果", panel.position.y + 146, panel.size.x, PlaygroundUI.INK_SOFT, 17)
 	var prompt := "轻点开始 · 用手指划过水果"
 	var prompt_y := panel.position.y + panel.size.y - 42
 	_draw_centered_text(prompt, prompt_y, panel.size.x, accent, 18)

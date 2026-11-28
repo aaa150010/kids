@@ -1,7 +1,7 @@
 class_name KitchenRules
 extends GameSession
 
-const KITCHEN_VERSION := 1
+const KITCHEN_VERSION := 2
 
 
 func create_session(context: Dictionary) -> Dictionary:
@@ -20,6 +20,10 @@ func create_session(context: Dictionary) -> Dictionary:
 		"toolCatalog": tools,
 		"stepsData": steps,
 		"currentStepIndex": 0,
+		"heldItem": "",
+		"heldStage": "",
+		"preparedItems": {},
+		"plated": false,
 		"doneSteps": [],
 		"feedback": {},
 		"currentPlayer": 0,
@@ -113,6 +117,23 @@ func restore(value: Dictionary) -> bool:
 		if done_steps.size() != steps.size() or current_step < steps.size():
 			return false
 	state.currentPlayer = clampi(_integer(state.get("currentPlayer", 0)), 0, state.players.size() - 1)
+	var held_item := str(state.get("heldItem", ""))
+	if not held_item.is_empty() and not ingredient_id_exists(held_item):
+		return false
+	var held_stage := str(state.get("heldStage", ""))
+	if not held_stage in ["", "fresh", "wash", "cut", "mix", "cook", "steam", "bake", "plated"]:
+		return false
+	state.heldItem = held_item
+	state.heldStage = held_stage
+	var prepared_value: Variant = state.get("preparedItems", {})
+	if not prepared_value is Dictionary:
+		return false
+	var clean_prepared := {}
+	for ingredient_key in prepared_value:
+		if ingredient_id_exists(str(ingredient_key)) and prepared_value[ingredient_key] is Dictionary:
+			clean_prepared[str(ingredient_key)] = prepared_value[ingredient_key].duplicate(true)
+	state.preparedItems = clean_prepared
+	state.plated = bool(state.get("plated", false))
 	state.currentStepIndex = current_step
 	state.doneSteps = done_steps
 	state.score = maxi(0, _integer(state.get("score", 0)))
@@ -123,7 +144,7 @@ func restore(value: Dictionary) -> bool:
 	state.feedback = _clean_feedback(state.get("feedback", {}), steps, state.ingredientCatalog, state.toolCatalog)
 	if phase == "feedback" and state.feedback.is_empty():
 		return false
-	if phase != "feedback":
+	if phase == "finished":
 		state.feedback = {}
 	state.stars = _stars(int(state.mistakes)) if phase == "finished" else 0
 	state.reported = bool(state.get("reported", false))
@@ -159,6 +180,8 @@ func handle_input(action: Dictionary) -> Dictionary:
 			var tool_id := str(action.get("toolId", ""))
 			target_ok = tool_id == str(step.get("tool", ""))
 			target_label = _tool(tool_id).get("name", "加工")
+			if str(state.get("heldItem", "")).is_empty():
+				return _wrong(step, "先把食材拿到工作台，再加工。")
 			if not target_ok:
 				return _wrong(step, "加工方式和菜谱下一格不一样。")
 		"plate":
@@ -166,11 +189,29 @@ func handle_input(action: Dictionary) -> Dictionary:
 				return _wrong(step, "菜已经做好了，先装进小盘子。")
 			target_ok = true
 			target_label = "装盘"
+			if str(state.get("heldItem", "")).is_empty():
+				return _wrong(step, "还没有可以装盘的食材。")
 		_:
 			return {"ok": false}
 	if not target_ok:
 		return _wrong(step, "再对照一下菜谱。")
 	var player_index := int(state.get("currentPlayer", 0))
+	if str(step.get("kind", "")) == "grab":
+		state.heldItem = str(step.get("ingredient", ""))
+		state.heldStage = "fresh"
+	elif str(step.get("kind", "")) == "process":
+		state.heldStage = str(step.get("tool", ""))
+	elif str(step.get("kind", "")) == "plate":
+		state.heldStage = "plated"
+		state.plated = true
+	if not str(state.get("heldItem", "")).is_empty():
+		var prepared: Dictionary = state.get("preparedItems", {})
+		prepared[str(state.heldItem)] = {
+			"itemId": str(state.heldItem),
+			"stage": str(state.get("heldStage", "fresh")),
+			"playerIndex": player_index,
+		}
+		state.preparedItems = prepared
 	var done: Array = state.get("doneSteps", [])
 	done.append({
 		"stepIndex": int(state.get("currentStepIndex", 0)),
@@ -183,19 +224,28 @@ func handle_input(action: Dictionary) -> Dictionary:
 	state.combo = int(state.get("combo", 0)) + 1
 	state.maxCombo = maxi(int(state.get("maxCombo", 0)), int(state.combo))
 	state.score = int(state.get("score", 0)) + 100 + mini(int(state.combo), 12) * 8
+	var step_index := int(state.get("currentStepIndex", 0))
 	state.feedback = {
-		"stepIndex": int(state.get("currentStepIndex", 0)),
+		"stepIndex": step_index,
 		"kind": str(step.get("kind", "")),
 		"title": str(step.get("label", "做好一步")),
 		"explanation": str(step.get("explanation", "")),
 		"playerIndex": player_index,
 		"target": target_label,
+		"heldItem": str(state.get("heldItem", "")),
+		"heldStage": str(state.get("heldStage", "")),
 	}
-	state.phase = "feedback"
+	state.currentStepIndex = step_index + 1
+	if state.currentStepIndex >= int(state.get("stepsData", []).size()):
+		state.phase = "finished"
+		state.stars = _stars(int(state.get("mistakes", 0)))
+	else:
+		state.phase = "cooking"
 	return {
 		"ok": true,
 		"correct": true,
-		"event": "step",
+		"event": "finished" if str(state.phase) == "finished" else "step",
+		"finished": str(state.phase) == "finished",
 		"feedback": state.feedback.duplicate(true),
 	}
 
@@ -285,6 +335,10 @@ func _next() -> Dictionary:
 		state.stars = _stars(int(state.get("mistakes", 0)))
 		return {"ok": true, "finished": true}
 	state.phase = "cooking"
+	if str(steps[next_index].get("kind", "")) == "grab":
+		state.heldItem = ""
+		state.heldStage = ""
+		state.plated = false
 	return {"ok": true, "finished": false}
 
 
@@ -312,6 +366,32 @@ func _tool(tool_id: String) -> Dictionary:
 		if value is Dictionary and str(value.get("id", "")) == tool_id:
 			return value
 	return {}
+
+
+func ingredient_id_exists(ingredient_id: String) -> bool:
+	return not _ingredient(ingredient_id).is_empty()
+
+
+func held_item() -> Dictionary:
+	var value := _ingredient(str(state.get("heldItem", "")))
+	if value.is_empty():
+		return {}
+	var result := value.duplicate(true)
+	result.stage = str(state.get("heldStage", "fresh"))
+	result.plated = bool(state.get("plated", false))
+	return result
+
+
+func station_for_current_step() -> String:
+	var step := current_step()
+	match str(step.get("kind", "")):
+		"grab":
+			return "shelf"
+		"process":
+			return "cook" if str(step.get("tool", "")) in ["cook", "steam", "bake"] else "prep"
+		"plate":
+			return "plate"
+	return "workbench"
 
 
 static func validate_catalog(data: Dictionary) -> Dictionary:
@@ -569,9 +649,6 @@ static func verify_level(level: Dictionary, ingredients: Array, tools: Array) ->
 		var acted: Dictionary = sim.handle_input(action)
 		if not bool(acted.get("ok", false)) or not bool(acted.get("correct", false)):
 			return {"ok": false, "message": "固定菜谱中有一  步没有按顺序完成"}
-		var next: Dictionary = sim.handle_input({"type": "next"})
-		if not bool(next.get("ok", false)):
-			return {"ok": false, "message": "固定菜谱无法继续"}
 	if str(sim.state.get("phase", "")) != "finished":
 		return {"ok": false, "message": "固定菜谱完成后仍未结束"}
 	var summary: Dictionary = sim.result()

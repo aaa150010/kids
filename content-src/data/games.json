@@ -820,7 +820,7 @@
   {
     "id": "tank",
     "title": "坦克小卫士",
-    "subtitle": "泡泡弹、纸箱迷宫和小旗",
+    "subtitle": "守住基地，打退敌车波次",
     "icon": "🛡️",
     "category": "动作策略",
     "accent": "#34465a",
@@ -829,25 +829,25 @@
     "group": "games",
     "players": "1–2 人",
     "player_range": [1, 2],
-    "features": ["🚜 四向行进", "🫧 泡沫弹", "🤝 双人开路"],
-    "searchTerms": ["坦克", "坦克大战", "泡泡弹", "迷宫", "射击", "动作", "机关"],
+    "features": ["🚜 基地防守", "🧱 砖墙破坏", "🤝 双人守路"],
+    "searchTerms": ["坦克", "坦克大战", "基地", "敌车", "波次", "射击", "动作"],
     "guide": [
-      "方向键让坦克一格一格前进，按住开火键发射泡沫弹。",
-      "打中信号靶会打开闸门，收集星徽后再开到小旗。",
-      "双人时两个人分别操作左右控制区，一起完成红蓝目标和两个终点。"
+      "按住方向键移动坦克，开火键沿炮口方向打出泡泡弹。",
+      "打碎砖墙、击退按固定路线前进的敌车，别让敌方泡泡弹打中下方基地。",
+      "清空全部敌车波次且基地仍在就过关；双人共享基地和波次，可分头守路。"
     ],
     "modes": [
       {
         "id": "adventure",
-        "name": "泡泡闯关",
+        "name": "基地防守",
         "player_range": [1, 1],
-        "description": "24 个固定迷宫，打靶开闸、收集星徽并抵达终点"
+        "description": "24 个单人基地防守关，固定敌车路线、波次、砖墙和补给"
       },
       {
         "id": "classic",
-        "name": "双人开路",
+        "name": "双人守路",
         "player_range": [2, 2],
-        "description": "两人同时操作左右控制区，合作完成红蓝目标和双终点"
+        "description": "6 张双人合作图，共享基地并一起清空全部敌车波次"
       }
     ]
   },
@@ -1432,6 +1432,303 @@
           1
         ],
         "description": "选故事，自己看或系统朗读"
+      }
+    ]
+  },
+  {
+    "id": "gold_hook",
+    "title": "矿场小钩手",
+    "subtitle": "摆好钩子，抓宝石和宝箱",
+    "icon": "💎",
+    "category": "单人街机",
+    "accent": "#b0782a",
+    "soft": "#f3e5c6",
+    "cover": "res://assets/covers/gold_hook.svg",
+    "group": "games",
+    "players": "1 人",
+    "player_range": [1, 1],
+    "features": ["摆动钩爪", "连击抓宝"],
+    "guide": [
+      "看钩子摆动，点一下把钩子放下去。",
+      "抓宝石和宝箱得分，抓石头会慢一点。",
+      "每一轮速度会变快，尽可能拿高分。"
+    ],
+    "modes": [
+      {
+        "id": "arcade",
+        "name": "街机挑战",
+        "player_range": [1, 1],
+        "description": "单人无尽抓宝，记录最高分和当前局进度"
+      }
+    ]
+  },
+  {
+    "id": "mole",
+    "title": "草帽地鼠",
+    "subtitle": "看准洞位，点中地鼠躲开炸弹",
+    "icon": "🕳️",
+    "category": "单人街机",
+    "accent": "#a96b3f",
+    "soft": "#f4e4d4",
+    "cover": "res://assets/covers/mole.svg",
+    "group": "games",
+    "players": "1 人",
+    "player_range": [1, 1],
+    "features": ["九洞反应", "连击躲炸弹"],
+    "guide": [
+      "地鼠从洞里探头时，点它的洞位。",
+      "金色地鼠分数更高，炸弹不要点。",
+      "连击会让你得到更多分，波次会逐渐加快。"
+    ],
+    "modes": [
+      {
+        "id": "arcade",
+        "name": "街机挑战",
+        "player_range": [1, 1],
+        "description": "单人无尽打地鼠，记录最高分和当前局进度"
+      }
+    ]
+  },
+  {
+    "id": "match3",
+    "title": "彩糖花园",
+    "subtitle": "交换彩糖，连成三个再消掉",
+    "icon": "🍬",
+    "category": "单人街机",
+    "accent": "#d45b78",
+    "soft": "#f8dde5",
+    "cover": "res://assets/covers/match3.svg",
+    "group": "games",
+    "players": "1 人",
+    "player_range": [1, 1],
+    "features": ["三消连锁", "自动补糖"],
+    "guide": [
+      "点两颗相邻彩糖，交换位置试试看。",
+      "三个或更多同色彩糖连在一起就会消掉。",
+      "连锁会加分；没有可走步时，花园会自动洗牌。"
+    ],
+    "modes": [
+      {
+        "id": "arcade",
+        "name": "街机挑战",
+        "player_range": [1, 1],
+        "description": "单人无尽三消，挑战连续得分和最高分"
+      }
+    ]
+  },
+  {
+    "id": "link",
+    "title": "图案连连看",
+    "subtitle": "找到成对图案，用最多两个拐角连起来",
+    "icon": "🧩",
+    "category": "单人街机",
+    "accent": "#7b5b9d",
+    "soft": "#ece4f5",
+    "cover": "res://assets/covers/link.svg",
+    "group": "games",
+    "players": "1 人",
+    "player_range": [1, 1],
+    "features": ["两拐角配对", "提示洗牌"],
+    "guide": [
+      "先点一张图案，再点另一个相同的图案。",
+      "连线最多拐两个弯，中间的格子要空出来。",
+      "倒计时里尽量多配对，卡住时可以提示或洗牌。"
+    ],
+    "modes": [
+      {
+        "id": "arcade",
+        "name": "街机挑战",
+        "player_range": [1, 1],
+        "description": "单人限时连连看，连续补牌并记录最高分"
+      }
+    ]
+  },
+  {
+    "id": "tetris",
+    "title": "积木落落乐",
+    "subtitle": "转一转、放一放，别让积木堆到顶",
+    "icon": "🧱",
+    "category": "单人街机",
+    "accent": "#4d6f91",
+    "soft": "#e4ecf5",
+    "cover": "res://assets/covers/tetris.svg",
+    "group": "games",
+    "players": "1 人",
+    "player_range": [1, 1],
+    "features": ["七种积木", "消行加速"],
+    "guide": [
+      "点方向按钮移动积木，点旋转改变方向。",
+      "横着挤满一整行就会消掉并得分。",
+      "消行越多，积木落得越快；堆到顶端就结束。"
+    ],
+    "modes": [
+      {
+        "id": "arcade",
+        "name": "街机挑战",
+        "player_range": [1, 1],
+        "description": "单人无尽积木，挑战等级、消行和最高分"
+      }
+    ]
+  },
+  {
+    "id": "merge2048",
+    "title": "数字合并岛",
+    "subtitle": "相同数字碰在一起，就会合成更大的数",
+    "icon": "🔢",
+    "category": "单人街机",
+    "accent": "#3f7f72",
+    "soft": "#dff0eb",
+    "cover": "res://assets/covers/merge2048.svg",
+    "group": "games",
+    "players": "1 人",
+    "player_range": [1, 1],
+    "features": ["4×4 合并", "自动补数字"],
+    "guide": [
+      "向上下左右滑动，所有数字会一起移动。",
+      "两个相同数字碰在一起就会合并并得分。",
+      "没有空位可走时会结算；可以撤销刚刚的一步。"
+    ],
+    "modes": [
+      {
+        "id": "arcade",
+        "name": "街机挑战",
+        "player_range": [1, 1],
+        "description": "单人数字合并，挑战最高数字和最高分"
+      }
+    ]
+  },
+  {
+    "id": "shooter",
+    "title": "云朵飞行队",
+    "subtitle": "躲开弹丸，穿过一波又一波云朵",
+    "icon": "☁️",
+    "category": "单人街机",
+    "accent": "#456fa3",
+    "soft": "#e0eaf7",
+    "cover": "res://assets/covers/shooter.svg",
+    "group": "games",
+    "players": "1 人",
+    "player_range": [1, 1],
+    "features": ["自动开火", "固定波次"],
+    "guide": [
+      "拖动云朵飞机左右移动，飞机会自动开火。",
+      "躲开红色弹丸和敌机，收集补给可以恢复生命。",
+      "飞过一波又一波敌机，尽可能拿高分。"
+    ],
+    "modes": [
+      {
+        "id": "arcade",
+        "name": "街机挑战",
+        "player_range": [1, 1],
+        "description": "单人纵版飞行无尽波次，记录最高分和当前局进度"
+      }
+    ]
+  },
+  {
+    "id": "runner",
+    "title": "森林小飞跑",
+    "subtitle": "跳过木桩，滑过树枝，越跑越快",
+    "icon": "🏃",
+    "category": "单人街机",
+    "accent": "#5d743c",
+    "soft": "#e8f0da",
+    "cover": "res://assets/covers/runner.svg",
+    "group": "games",
+    "players": "1 人",
+    "player_range": [1, 1],
+    "features": ["跳跃滑铲", "金币连跑"],
+    "guide": [
+      "点跳起来越过木桩，点滑过去穿过低树枝。",
+      "金币会加分，撞到障碍会减少生命。",
+      "跑得越久速度越快，看看你能跑多远。"
+    ],
+    "modes": [
+      {
+        "id": "arcade",
+        "name": "街机挑战",
+        "player_range": [1, 1],
+        "description": "单人横版跑酷，记录最高分和当前局进度"
+      }
+    ]
+  },
+  {
+    "id": "snake",
+    "title": "彩带小蛇",
+    "subtitle": "吃掉彩点变长，别撞到自己",
+    "icon": "🐍",
+    "category": "单人街机",
+    "accent": "#4f8f59",
+    "soft": "#e2f1dc",
+    "cover": "res://assets/covers/snake.svg",
+    "group": "games",
+    "players": "1 人",
+    "player_range": [1, 1],
+    "features": ["网格贪吃蛇", "速度递进"],
+    "guide": [
+      "用方向键或滑动改变小蛇方向。",
+      "吃掉食物会变长并得分，撞墙或撞到自己就结束。",
+      "吃得越多速度越快，尽量让彩带保持更长。"
+    ],
+    "modes": [
+      {
+        "id": "arcade",
+        "name": "街机挑战",
+        "player_range": [1, 1],
+        "description": "单人无尽贪吃蛇，记录最高分和当前局进度"
+      }
+    ]
+  },
+  {
+    "id": "jump",
+    "title": "跳跳小方块",
+    "subtitle": "按住蓄力，松手跳到下一块平台",
+    "icon": "🟧",
+    "category": "单人街机",
+    "accent": "#b25f3f",
+    "soft": "#f5e1d7",
+    "cover": "res://assets/covers/jump.svg",
+    "group": "games",
+    "players": "1 人",
+    "player_range": [1, 1],
+    "features": ["蓄力跳远", "完美落点"],
+    "guide": [
+      "按住屏幕蓄力，松开让小方块跳出去。",
+      "落在平台中央会得到完美连击。",
+      "平台距离会变化，掉下去就结束这一局。"
+    ],
+    "modes": [
+      {
+        "id": "arcade",
+        "name": "街机挑战",
+        "player_range": [1, 1],
+        "description": "单人无尽蓄力跳跃，记录最高分和当前局进度"
+      }
+    ]
+  },
+  {
+    "id": "rope_candy",
+    "title": "糖果吊绳",
+    "subtitle": "剪断绳子，让糖果收集星星并落到篮子里",
+    "icon": "🍬",
+    "category": "单人街机",
+    "accent": "#9b5a7e",
+    "soft": "#f4e2ec",
+    "cover": "res://assets/covers/rope_candy.svg",
+    "group": "games",
+    "players": "1 人",
+    "player_range": [1, 1],
+    "features": ["剪绳物理", "星星收集"],
+    "guide": [
+      "糖果被两根绳子吊着时，点绳子把它剪断。",
+      "让糖果碰到星星，再落进下方篮子。",
+      "掉出篮子会损失一颗心，连续完成房间会加分。"
+    ],
+    "modes": [
+      {
+        "id": "arcade",
+        "name": "街机挑战",
+        "player_range": [1, 1],
+        "description": "单人糖果物理解谜，记录最高分和当前局进度"
       }
     ]
   }

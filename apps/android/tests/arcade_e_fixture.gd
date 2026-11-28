@@ -1,0 +1,114 @@
+extends Node
+
+const PLAYER := {
+	"id": "arcade-e-player",
+	"name": "小鹿",
+	"age": 8,
+	"avatar": "🦌",
+	"color": "#4f8f59",
+}
+
+var failures: Array[String] = []
+
+
+func _ready() -> void:
+	var project_root := ProjectSettings.globalize_path("res://").path_join("../..").simplify_path()
+	_test_snake(_json(project_root.path_join("content-src/data/snake.json")))
+	_test_jump(_json(project_root.path_join("content-src/data/jump.json")))
+	_test_rope(_json(project_root.path_join("content-src/data/rope_candy.json")))
+	if failures.is_empty():
+		print("ARCADE_E_FIXTURE_OK")
+		get_tree().quit(0)
+	else:
+		for failure in failures:
+			push_error(failure)
+		get_tree().quit(1)
+
+
+func _json(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var value: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return value if value is Dictionary else {}
+
+
+func check(condition: bool, message: String) -> void:
+	if not condition:
+		failures.append(message)
+
+
+func _test_snake(content: Dictionary) -> void:
+	var rules = SnakeRules.new()
+	rules.create_session({
+		"gameId": "snake",
+		"modeId": "arcade",
+		"players": [PLAYER],
+		"difficulty": "normal",
+		"seed": 9101,
+		"content": content,
+	})
+	check(str(rules.state.get("phase", "")) == "ready", "snake starts ready")
+	check(rules.state.get("food", {}).size() == 2, "snake starts with one food")
+	rules.handle_input({"type": "turn", "direction": "right"})
+	check(str(rules.state.get("phase", "")) == "playing", "snake starts on first direction")
+	for _step in 8:
+		rules.tick(0.1)
+	var snapshot: Dictionary = rules.snapshot()
+	var restored = SnakeRules.new()
+	check(restored.restore(snapshot), "snake snapshot restores")
+	check(restored.body_cells().size() == rules.body_cells().size(), "snake restore keeps body")
+	check(restored.state.get("food") == rules.state.get("food"), "snake restore keeps food")
+	for _step in 30:
+		rules.tick(0.1)
+	check(str(rules.state.get("phase", "")) in ["playing", "result"], "snake remains playable or settles")
+
+
+func _test_jump(content: Dictionary) -> void:
+	var rules = JumpRules.new()
+	rules.create_session({
+		"gameId": "jump",
+		"modeId": "arcade",
+		"players": [PLAYER],
+		"difficulty": "normal",
+		"seed": 9102,
+		"content": content,
+	})
+	check(str(rules.state.get("phase", "")) == "ready", "jump starts ready")
+	rules.handle_input({"type": "press"})
+	for _step in 4:
+		rules.tick(0.1)
+	check(float(rules.state.get("player", {}).get("charge", 0.0)) > 0.0, "jump charges while pressed")
+	rules.handle_input({"type": "release"})
+	for _step in 14:
+		rules.tick(0.1)
+	check(str(rules.state.get("phase", "")) in ["playing", "result"], "jump advances after release")
+	var snapshot: Dictionary = rules.snapshot()
+	var restored = JumpRules.new()
+	check(restored.restore(snapshot), "jump snapshot restores")
+	check(int(restored.state.get("score", 0)) == int(rules.state.get("score", 0)), "jump restore keeps score")
+
+
+func _test_rope(content: Dictionary) -> void:
+	var rules = RopeCandyRules.new()
+	rules.create_session({
+		"gameId": "rope_candy",
+		"modeId": "arcade",
+		"players": [PLAYER],
+		"difficulty": "normal",
+		"seed": 9103,
+		"content": content,
+	})
+	check(str(rules.state.get("phase", "")) == "ready", "rope candy starts ready")
+	rules.handle_input({"type": "start"})
+	check(str(rules.state.get("phase", "")) == "playing", "rope candy starts")
+	var ropes: Array = rules.state.get("ropes", [])
+	check(ropes.size() >= 2, "rope candy has ropes")
+	rules.handle_input({"type": "cut", "index": 0})
+	check(rules.rope_cut(0), "rope candy cuts a rope")
+	for _step in 8:
+		rules.tick(0.1)
+	var snapshot: Dictionary = rules.snapshot()
+	var restored = RopeCandyRules.new()
+	check(restored.restore(snapshot), "rope candy snapshot restores")
+	check(int(restored.state.get("score", 0)) == int(rules.state.get("score", 0)), "rope candy restore keeps score")
+	check(restored.rope_cut(0), "rope candy restore keeps cut rope")

@@ -1,0 +1,198 @@
+class_name TetrisField
+extends Control
+
+signal action_requested(action: Dictionary)
+
+const COLORS := {
+	"I": Color("#56b7c9"),
+	"O": Color("#e2b84d"),
+	"T": Color("#9a70c4"),
+	"S": Color("#79ae59"),
+	"Z": Color("#d26e5d"),
+	"J": Color("#547fbf"),
+	"L": Color("#d28a4b"),
+}
+const RULES := preload("res://src/games/tetris_rules.gd")
+
+var engine
+var accent := Color("#4d6f91")
+var soft := Color("#e4ecf5")
+var interactive := true
+
+var _board_rect := Rect2()
+var _origin := Vector2.ZERO
+var _cell := 1.0
+var _pointer_start := Vector2.ZERO
+var _pointer_used := false
+var _touch_device := -1
+var _last_touch_msec := -1000
+var _mouse_down := false
+
+
+func _ready() -> void:
+	custom_minimum_size = Vector2(460, 580)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	clip_contents = true
+	resized.connect(_layout)
+	_layout()
+
+
+func bind(value) -> void:
+	engine = value
+	_layout()
+	queue_redraw()
+
+
+func set_interaction_enabled(value: bool) -> void:
+	interactive = value
+	if not value:
+		cancel_gesture()
+	queue_redraw()
+
+
+func cancel_gesture() -> void:
+	_pointer_used = false
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST]:
+		cancel_gesture()
+
+
+func _layout() -> void:
+	if size.x < 1.0 or size.y < 1.0:
+		return
+	var margin := clampf(minf(size.x, size.y) * 0.035, 12.0, 26.0)
+	var available := size - Vector2.ONE * margin * 2.0
+	_cell = minf(available.x / 10.0, available.y / 20.0)
+	var extent := Vector2(_cell * 10.0, _cell * 20.0)
+	_board_rect = Rect2((size - extent) * 0.5, extent)
+	_origin = _board_rect.position
+
+
+func _draw() -> void:
+	if engine == null or engine.state.is_empty() or _cell <= 1.0:
+		return
+	var board := _board_rect.grow(12.0)
+	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(accent, Color("#1f2e41"), 0.30), 22, PlaygroundUI.mix(accent, Color.WHITE, 0.32), 3), board)
+	draw_style_box(PlaygroundUI.style(Color("#fbfaf4"), 15, PlaygroundUI.mix(accent, Color.WHITE, 0.48), 1), _board_rect)
+	for y in 20:
+		for x in 10:
+			var value := int(engine.board_cell(x, y))
+			var rect := Rect2(_origin + Vector2(float(x), float(y)) * _cell, Vector2(_cell, _cell)).grow(-1.2)
+			_draw_cell(rect, value)
+	var active: Dictionary = engine.state.get("active", {})
+	if not active.is_empty():
+		var ghost_y := int(engine.ghost_y())
+		for cell in engine.current_cells(ghost_y):
+			if cell.y < 0 or cell.y >= 20:
+				continue
+			_draw_empty_piece(Rect2(_origin + Vector2(float(cell.x), float(cell.y)) * _cell, Vector2(_cell, _cell)).grow(-1.2))
+		for cell in engine.current_cells():
+			if cell.y < 0 or cell.y >= 20:
+				continue
+			_draw_piece(Rect2(_origin + Vector2(float(cell.x), float(cell.y)) * _cell, Vector2(_cell, _cell)).grow(-1.2), str(active.get("kind", "")))
+	_draw_next()
+
+
+func _draw_cell(rect: Rect2, value: int) -> void:
+	if value <= 0:
+		draw_style_box(PlaygroundUI.style(Color("#f1eee5"), 4, Color("#d9d7ce"), 1), rect)
+		return
+	var kind: String = str(RULES.KINDS[clampi(value - 1, 0, RULES.KINDS.size() - 1)])
+	_draw_piece(rect, kind)
+
+
+func _draw_piece(rect: Rect2, kind: String) -> void:
+	var tint: Color = COLORS.get(kind, accent)
+	draw_style_box(PlaygroundUI.style(tint.darkened(0.24), 5, tint.darkened(0.42), 1), Rect2(rect.position + Vector2(0, 3), rect.size))
+	draw_style_box(PlaygroundUI.style(tint, 5, tint.darkened(0.34), 1), rect)
+	draw_line(rect.position + Vector2(4, 4), rect.position + Vector2(rect.size.x - 4, 4), Color(1, 1, 1, 0.24), maxf(1.0, rect.size.x * 0.05), true)
+
+
+func _draw_empty_piece(rect: Rect2) -> void:
+	draw_style_box(PlaygroundUI.style(Color(1, 1, 1, 0.10), 5, Color(accent, 0.22), 1), rect)
+
+
+func _draw_next() -> void:
+	var next := str(engine.state.get("next", ""))
+	if next.is_empty():
+		return
+	var panel := Rect2(size.x - 138.0, 18.0, 118.0, 98.0)
+	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(soft, Color.WHITE, 0.18), 16, Color(accent, 0.30), 1), panel)
+	draw_string(PlaygroundUI.font(), panel.position + Vector2(12, 23), "下一块", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PlaygroundUI.INK_SOFT)
+	var cells: Array = RULES.SHAPES.get(next, [])
+	if cells.is_empty():
+		return
+	var shape: Array = cells[0]
+	var min_x := 99
+	var max_x := -99
+	var min_y := 99
+	var max_y := -99
+	for cell in shape:
+		min_x = mini(min_x, int(cell.x))
+		max_x = maxi(max_x, int(cell.x))
+		min_y = mini(min_y, int(cell.y))
+		max_y = maxi(max_y, int(cell.y))
+	var size_cell := 18.0
+	var shape_size := Vector2(float(max_x - min_x + 1) * size_cell, float(max_y - min_y + 1) * size_cell)
+	var start := panel.get_center() + Vector2(0, 8) - shape_size * 0.5
+	for cell in shape:
+		_draw_piece(Rect2(start + Vector2(float(cell.x - min_x), float(cell.y - min_y)) * size_cell, Vector2.ONE * size_cell).grow(-1.5), next)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if not interactive or engine == null or str(engine.state.get("phase", "")) != "playing":
+		return
+	if event is InputEventScreenTouch:
+		if event.device == InputEvent.DEVICE_ID_EMULATION:
+			return
+		_last_touch_msec = Time.get_ticks_msec()
+		if event.pressed:
+			_touch_device = event.index
+			_pointer_start = event.position
+			_pointer_used = false
+		elif event.index == _touch_device:
+			_release_gesture(event.position)
+			_touch_device = -1
+		accept_event()
+	elif event is InputEventScreenDrag:
+		_last_touch_msec = Time.get_ticks_msec()
+		if event.index == _touch_device:
+			_drag_gesture(event.position)
+		accept_event()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if Time.get_ticks_msec() - _last_touch_msec < 500:
+			return
+		if event.pressed:
+			_mouse_down = true
+			_pointer_start = event.position
+			_pointer_used = false
+		else:
+			var was_down := _mouse_down
+			_mouse_down = false
+			if was_down:
+				_release_gesture(event.position)
+		accept_event()
+	elif event is InputEventMouseMotion and _mouse_down:
+		_drag_gesture(event.position)
+		accept_event()
+
+
+func _drag_gesture(point: Vector2) -> void:
+	if _pointer_used:
+		return
+	var delta := point - _pointer_start
+	if delta.length() < 28.0:
+		return
+	_pointer_used = true
+	if absf(delta.x) > absf(delta.y):
+		action_requested.emit({"type": "move", "dir": "right" if delta.x > 0.0 else "left"})
+	else:
+		action_requested.emit({"type": "soft_drop"})
+
+
+func _release_gesture(point: Vector2) -> void:
+	if not _pointer_used and not _pointer_start.is_zero_approx() and point.distance_to(_pointer_start) < 24.0:
+		action_requested.emit({"type": "rotate"})
+	_pointer_used = false

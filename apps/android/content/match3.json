@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "title": "彩糖花园",
+  "config": {
+    "colors": {
+      "easy": 4,
+      "normal": 5,
+      "challenge": 6
+    },
+    "runSeconds": {
+      "easy": 80,
+      "normal": 65,
+      "challenge": 55
+    },
+    "scorePerCandy": 10
+  },
+  "palette": [
+    "#e46a7e",
+    "#f0b84f",
+    "#78b96b",
+    "#6aa7d8",
+    "#a67ad1",
+    "#e78a55"
+  ]
+}

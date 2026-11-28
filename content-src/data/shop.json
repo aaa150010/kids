@@ -1,4 +1,7 @@
 {
+  "schemaVersion": 2,
+  "version": 2,
+  "experience": "shelf-scan-change-bag",
   "items": [
     {"id":"apple","name":"苹果","price":3,"art":"苹果"},
     {"id":"banana","name":"香蕉","price":2,"art":"香蕉"},

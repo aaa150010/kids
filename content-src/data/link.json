@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "title": "图案连连看",
+  "config": {
+    "runSeconds": {
+      "easy": 95,
+      "normal": 80,
+      "challenge": 65
+    },
+    "iconTypes": {
+      "easy": 6,
+      "normal": 8,
+      "challenge": 10
+    },
+    "pairScore": 10,
+    "roundBonus": 30
+  },
+  "icons": [
+    {"id":"leaf","label":"叶","color":"#6b9e69"},
+    {"id":"star","label":"星","color":"#e0ad43"},
+    {"id":"drop","label":"滴","color":"#669dc5"},
+    {"id":"flower","label":"花","color":"#d47792"},
+    {"id":"moon","label":"月","color":"#8171ad"},
+    {"id":"sun","label":"日","color":"#e19a4b"},
+    {"id":"bug","label":"虫","color":"#7b9b4a"},
+    {"id":"shell","label":"贝","color":"#c27d62"},
+    {"id":"cloud","label":"云","color":"#7c9dac"},
+    {"id":"heart","label":"心","color":"#c86272"},
+    {"id":"leaf2","label":"芽","color":"#4c8b72"},
+    {"id":"dot","label":"点","color":"#8b6ca8"}
+  ]
+}

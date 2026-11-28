@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="576" viewBox="0 0 1024 576">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#7b5b9d"/>
+      <stop offset="1" stop-color="#453a78"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fffaf5"/>
+      <stop offset="1" stop-color="#ece4f5"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="576" rx="42" fill="url(#bg)"/>
+  <circle cx="105" cy="86" r="8" fill="#f4d27f"/>
+  <circle cx="917" cy="475" r="12" fill="#f4d27f" opacity=".7"/>
+  <path d="M76 92c0-27 22-48 48-48h560c26 0 48 21 48 48v348H76z" fill="url(#paper)" stroke="#54437e" stroke-width="7"/>
+  <g transform="translate(112 130)">
+    <rect width="62" height="62" rx="15" fill="#c9b8e7" stroke="#7b5b9d" stroke-width="4"/>
+    <text x="31" y="41" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="28" font-weight="700" fill="#5c4380">叶</text>
+    <rect x="82" width="62" height="62" rx="15" fill="#f1d08a" stroke="#b88235" stroke-width="4"/>
+    <text x="113" y="41" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="28" font-weight="700" fill="#8b5b24">星</text>
+    <rect x="164" width="62" height="62" rx="15" fill="#b8d7e9" stroke="#5689a6" stroke-width="4"/>
+    <text x="195" y="41" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="28" font-weight="700" fill="#376b86">滴</text>
+    <rect y="82" width="62" height="62" rx="15" fill="#e6b5c5" stroke="#9e5470" stroke-width="4"/>
+    <text x="31" y="123" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="28" font-weight="700" fill="#84405c">花</text>
+    <rect x="82" y="82" width="62" height="62" rx="15" fill="#c2b6df" stroke="#6b5a96" stroke-width="4"/>
+    <text x="113" y="123" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="28" font-weight="700" fill="#514479">月</text>
+    <rect x="164" y="82" width="62" height="62" rx="15" fill="#f1c184" stroke="#ac6f32" stroke-width="4"/>
+    <text x="195" y="123" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="28" font-weight="700" fill="#825327">日</text>
+    <rect y="164" width="62" height="62" rx="15" fill="#c8dfad" stroke="#66864b" stroke-width="4"/>
+    <text x="31" y="205" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="28" font-weight="700" fill="#4d6e39">芽</text>
+    <rect x="82" y="164" width="62" height="62" rx="15" fill="#d7c3e9" stroke="#76599b" stroke-width="4"/>
+    <text x="113" y="205" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="28" font-weight="700" fill="#5b407d">点</text>
+    <rect x="164" y="164" width="62" height="62" rx="15" fill="#c8d9e5" stroke="#5f8298" stroke-width="4"/>
+    <text x="195" y="205" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="28" font-weight="700" fill="#43687e">云</text>
+  </g>
+  <g transform="translate(662 128) rotate(-7)">
+    <rect width="252" height="315" rx="26" fill="#fffdf8" stroke="#6f5998" stroke-width="6"/>
+    <text x="126" y="55" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="26" font-weight="700" fill="#624b8c">图案连连看</text>
+    <rect x="32" y="88" width="76" height="76" rx="18" fill="#c9b8e7" stroke="#7b5b9d" stroke-width="4"/>
+    <text x="70" y="139" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="38" font-weight="700" fill="#5c4380">叶</text>
+    <rect x="144" y="88" width="76" height="76" rx="18" fill="#c9b8e7" stroke="#7b5b9d" stroke-width="4"/>
+    <text x="182" y="139" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="38" font-weight="700" fill="#5c4380">叶</text>
+    <path d="M110 126h32M136 126l-8-8m8 8l-8 8" stroke="#c18a32" stroke-width="7" fill="none" stroke-linecap="round"/>
+    <text x="126" y="216" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="20" font-weight="600" fill="#806d8e">最多两个拐角</text>
+    <text x="126" y="248" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="20" font-weight="600" fill="#806d8e">相同图案就能连</text>
+    <text x="126" y="288" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="18" font-weight="600" fill="#9a88a8">提示 · 洗牌 · 倒计时</text>
+  </g>
+  <text x="512" y="535" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="34" font-weight="700" fill="#fff9ed">图案连连看 · 找出成双的图案</text>
+</svg>

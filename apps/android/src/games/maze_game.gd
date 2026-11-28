@@ -434,11 +434,15 @@ func _move(direction: String) -> void:
 		return
 	var result: Dictionary = engine.handle_input({"type": "move", "direction": direction})
 	if not bool(result.get("ok", false)):
+		if field != null and is_instance_valid(field):
+			field.cancel_gesture()
 		SfxMap.play(&"error")
 		FeedbackKit.haptic(7)
 		show_toast(str(result.get("message", "这个方向走不过去")))
 		return
 	var event := str(result.get("event", "move"))
+	if event in ["finished", "goal_locked", "patrol"] and field != null and is_instance_valid(field):
+		field.cancel_gesture()
 	if event == "finished":
 		SfxMap.play(&"success")
 		FeedbackKit.haptic(14)

@@ -1,7 +1,7 @@
 class_name GarbageSortRules
 extends GameSession
 
-const GARBAGE_VERSION := 1
+const GARBAGE_VERSION := 2
 const CATEGORY_IDS := ["recyclable", "hazardous", "kitchen", "other"]
 
 
@@ -21,6 +21,8 @@ func create_session(context: Dictionary) -> Dictionary:
 		"itemCatalog": catalog,
 		"queue": queue,
 		"currentIndex": 0,
+		"picked": false,
+		"pickedAt": 0.0,
 		"placed": [],
 		"feedback": {},
 		"currentPlayer": 0,
@@ -130,6 +132,8 @@ func restore(value: Dictionary) -> bool:
 		if placed.size() != queue.size() or current_index < queue.size():
 			return false
 	state.mistakes = mistakes
+	state.picked = bool(state.get("picked", false))
+	state.pickedAt = maxf(0.0, float(state.get("pickedAt", 0.0)))
 	state.currentIndex = current_index
 	state.placed = placed
 	state.combo = maxi(0, _integer(state.get("combo", 0)))
@@ -153,10 +157,33 @@ func handle_input(action: Dictionary) -> Dictionary:
 	if phase in ["empty", "finished"]:
 		return {"ok": false, "message": "这一关已经完成啦。"}
 	match str(action.get("type", "")):
+		"pick":
+			if phase != "sorting":
+				return {"ok": false, "message": "先看完这一件的去向。"}
+			state.picked = true
+			state.pickedAt = Time.get_ticks_msec() / 1000.0
+			return {"ok": true, "event": "pick", "item": current_item()}
 		"sort":
 			if phase != "sorting":
 				return {"ok": false, "message": "先看看刚才的物品解释，再继续。"}
 			return _sort(str(action.get("binId", "")))
+		"retry":
+			if phase != "feedback":
+				return {"ok": false}
+			var feedback: Dictionary = state.get("feedback", {})
+			if bool(feedback.get("correct", false)):
+				return {"ok": false, "message": "这一件已经分对了。"}
+			var placed_value: Array = state.get("placed", [])
+			if placed_value.is_empty():
+				return {"ok": false}
+			placed_value.pop_back()
+			state.placed = placed_value
+			state.currentIndex = placed_value.size()
+			state.feedback = {}
+			state.phase = "sorting"
+			state.picked = true
+			state.pickedAt = Time.get_ticks_msec() / 1000.0
+			return {"ok": true, "event": "retry"}
 		"next":
 			if phase != "feedback":
 				return {"ok": false}
@@ -182,6 +209,35 @@ func current_item() -> Dictionary:
 	var catalog: Dictionary = state.get("itemCatalog", {})
 	var value: Variant = catalog.get(str(queue[index]), {})
 	return value.duplicate(true) if value is Dictionary else {}
+
+
+func next_items(count: int = 3) -> Array:
+	var result: Array = []
+	var queue: Array = state.get("queue", [])
+	var catalog: Dictionary = state.get("itemCatalog", {})
+	var start := clampf(float(state.get("currentIndex", 0)), 0.0, float(queue.size()))
+	for offset in maxi(0, count):
+		var index := int(start) + offset
+		if index >= queue.size():
+			break
+		var value: Variant = catalog.get(str(queue[index]), {})
+		if value is Dictionary:
+			var item: Dictionary = value.duplicate(true)
+			item.itemIndex = index
+			result.append(item)
+	return result
+
+
+func held_item() -> Dictionary:
+	var item := current_item()
+	if item.is_empty():
+		return {}
+	item.picked = bool(state.get("picked", false))
+	return item
+
+
+func sorted_count() -> int:
+	return (state.get("placed", []) as Array).size()
 
 
 func category(category_id: String) -> Dictionary:
@@ -255,7 +311,9 @@ func _sort(bin_id: String) -> Dictionary:
 		"correct": correct,
 		"explanation": str(item.get("explanation", "")),
 		"categoryName": str(category(correct_bin).get("name", "正确垃圾桶")),
+		"canRetry": not correct,
 	}
+	state.picked = false
 	state.phase = "feedback"
 	return {
 		"ok": true,
@@ -272,6 +330,7 @@ func _next() -> Dictionary:
 	var next_index := int(state.get("currentIndex", 0)) + 1
 	state.currentIndex = next_index
 	state.feedback = {}
+	state.picked = false
 	if state.players.size() > 1:
 		state.currentPlayer = (int(state.get("currentPlayer", 0)) + 1) % state.players.size()
 	if next_index >= queue_size:
@@ -552,6 +611,7 @@ static func _clean_feedback(source: Variant, catalog: Dictionary, categories: Ar
 		"correct": chosen == correct_bin,
 		"explanation": str(item.get("explanation", "")),
 		"categoryName": str(_category(categories, correct_bin).get("name", "正确垃圾桶")),
+		"canRetry": chosen != correct_bin,
 	}
 
 

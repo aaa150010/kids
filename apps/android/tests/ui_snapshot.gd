@@ -35,6 +35,17 @@ const GAME_SCRIPTS := {
 	"military": "res://src/games/military_game.gd",
 	"workbook": "res://src/games/quiz_game.gd",
 	"stories": "res://src/games/story_game.gd",
+	"gold_hook": "res://src/games/gold_hook_game.gd",
+	"mole": "res://src/games/mole_game.gd",
+	"match3": "res://src/games/match3_game.gd",
+	"link": "res://src/games/link_game.gd",
+	"tetris": "res://src/games/tetris_game.gd",
+	"merge2048": "res://src/games/merge2048_game.gd",
+	"shooter": "res://src/games/shooter_game.gd",
+	"runner": "res://src/games/runner_game.gd",
+	"snake": "res://src/games/snake_game.gd",
+	"jump": "res://src/games/jump_game.gd",
+	"rope_candy": "res://src/games/rope_candy_game.gd",
 }
 const SIZES := [
 	{"label":"3000x2120", "logical":Vector2i(1600, 1129), "physical":Vector2i(3000, 2120)},

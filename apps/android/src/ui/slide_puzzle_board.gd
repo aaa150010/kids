@@ -16,6 +16,7 @@ var _gap := 6.0
 var _press_index := -1
 var _pressed := false
 var _last_touch_msec := -1000
+var _tile_offsets: Dictionary = {}
 
 
 func _ready() -> void:
@@ -31,6 +32,7 @@ func configure(value: Dictionary, tint: Color, soft_tint: Color) -> void:
 	accent = tint
 	soft = soft_tint
 	state = {}
+	_tile_offsets.clear()
 	interactive = true
 	_press_index = -1
 	_layout()
@@ -38,10 +40,36 @@ func configure(value: Dictionary, tint: Color, soft_tint: Color) -> void:
 
 
 func set_state(value: Dictionary) -> void:
+	var previous_tiles: Array = state.get("tiles", []) if not state.is_empty() else []
 	state = value.duplicate(true)
+	var next_tiles: Array = state.get("tiles", [])
+	if not previous_tiles.is_empty() and previous_tiles.size() == next_tiles.size():
+		for index in next_tiles.size():
+			var tile_value := int(next_tiles[index])
+			if tile_value == 0:
+				continue
+			var old_index := previous_tiles.find(tile_value)
+			if old_index < 0 or old_index == index:
+				continue
+			var old_center := cell_rect(old_index).get_center()
+			var new_center := cell_rect(index).get_center()
+			_tile_offsets[tile_value] = old_center - new_center
 	if state.get("level") is Dictionary:
 		level = state.level.duplicate(true)
 	_layout()
+	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if _tile_offsets.is_empty():
+		return
+	for tile_value in _tile_offsets.keys():
+		var offset: Vector2 = _tile_offsets[tile_value]
+		var next := offset.move_toward(Vector2.ZERO, delta * (_cell_size + _gap) * 10.0)
+		if next.length_squared() <= 0.01:
+			_tile_offsets.erase(tile_value)
+		else:
+			_tile_offsets[tile_value] = next
 	queue_redraw()
 
 
@@ -50,6 +78,7 @@ func set_interaction_enabled(value: bool) -> void:
 	if not value:
 		_press_index = -1
 		_pressed = false
+		_tile_offsets.clear()
 	queue_redraw()
 
 
@@ -121,7 +150,8 @@ func _draw() -> void:
 		if value == 0:
 			_draw_blank(rect)
 			continue
-		_draw_tile(rect, value, index == hint_index, index == _press_index and _pressed)
+		var offset: Vector2 = _tile_offsets.get(value, Vector2.ZERO)
+		_draw_tile(Rect2(rect.position + offset, rect.size), value, index == hint_index, index == _press_index and _pressed)
 	if str(state.get("phase", "")) == "finished":
 		var banner := Rect2(size.x * 0.16, size.y - margin - 74.0, size.x * 0.68, 64.0)
 		draw_style_box(PlaygroundUI.style(Color("#fff9ed"), 22, accent, 3, 8, Color(0, 0, 0, 0.16)), banner)

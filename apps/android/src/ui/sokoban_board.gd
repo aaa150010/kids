@@ -17,6 +17,9 @@ const DIRECTION_ARROWS := {
 	"right": Vector2(1, 0),
 }
 const SWIPE_DISTANCE := 30.0
+const HOLD_DELAY := 0.30
+const HOLD_REPEAT := 0.13
+const MOVE_ANIMATION := 0.13
 
 var level: Dictionary = {}
 var state: Dictionary = {}
@@ -48,6 +51,14 @@ var _hint_direction := ""
 var _deadlock_box: Dictionary = {}
 var _last_move := ""
 var _last_move_at := -100.0
+var _hold_direction := ""
+var _hold_next_at := 0.0
+var _hold_fired := false
+var _anim_from_workers: Array = []
+var _anim_to_workers: Array = []
+var _anim_from_boxes: Array = []
+var _anim_to_boxes: Array = []
+var _anim_started := -100.0
 
 
 func _ready() -> void:
@@ -67,6 +78,12 @@ func configure(value: Dictionary, tint: Color, soft_tint: Color) -> void:
 	state = {}
 	_undo_preview = {}
 	_style_cache.clear()
+	_hold_direction = ""
+	_anim_from_workers = []
+	_anim_to_workers = []
+	_anim_from_boxes = []
+	_anim_to_boxes = []
+	_anim_started = -100.0
 	_layout()
 	queue_redraw()
 
@@ -74,9 +91,11 @@ func configure(value: Dictionary, tint: Color, soft_tint: Color) -> void:
 func set_state(value: Dictionary) -> void:
 	var old_width := int(level.get("width", 0))
 	var old_height := int(level.get("height", 0))
+	var previous_state := state.duplicate(true)
 	state = value
 	if state.get("level") is Dictionary:
 		level = state.get("level")
+	_prepare_move_animation(previous_state)
 	_hint_direction = str(state.get("hintDirection", ""))
 	var deadlock_value: Variant = state.get("deadlockBox", {})
 	_deadlock_box = deadlock_value.duplicate(true) if deadlock_value is Dictionary else {}
@@ -88,6 +107,28 @@ func set_state(value: Dictionary) -> void:
 	if int(level.get("width", 0)) != old_width or int(level.get("height", 0)) != old_height:
 		_layout()
 	queue_redraw()
+
+
+func _prepare_move_animation(previous_state: Dictionary) -> void:
+	if previous_state.is_empty():
+		return
+	if int(state.get("moves", 0)) <= int(previous_state.get("moves", 0)):
+		return
+	var previous_workers: Variant = previous_state.get("workerPositions", [])
+	var next_workers: Variant = state.get("workerPositions", [])
+	var previous_boxes: Variant = previous_state.get("boxes", [])
+	var next_boxes: Variant = state.get("boxes", [])
+	if not previous_workers is Array or not next_workers is Array:
+		return
+	if previous_workers.size() != next_workers.size() or not previous_boxes is Array or not next_boxes is Array:
+		return
+	if previous_boxes.size() != next_boxes.size():
+		return
+	_anim_from_workers = _cell_points(previous_workers)
+	_anim_to_workers = _cell_points(next_workers)
+	_anim_from_boxes = _cell_points(previous_boxes)
+	_anim_to_boxes = _cell_points(next_boxes)
+	_anim_started = _clock
 
 
 func set_undo_preview(value: Dictionary) -> void:
@@ -113,7 +154,13 @@ func _notification(what: int) -> void:
 
 func _process(delta: float) -> void:
 	_clock += delta
-	if not _hint_direction.is_empty() or not _deadlock_box.is_empty() or _clock - _last_move_at < 0.5 or _swipe_origin_active:
+	if _hold_direction.is_empty() == false and interactive and not _blocked():
+		if _clock >= _hold_next_at:
+			direction_selected.emit(_hold_direction)
+			_hold_fired = true
+			_hold_next_at = _clock + HOLD_REPEAT
+	var animating := _clock - _anim_started < MOVE_ANIMATION
+	if animating or not _hint_direction.is_empty() or not _deadlock_box.is_empty() or _clock - _last_move_at < 0.5 or _swipe_origin_active:
 		queue_redraw()
 
 
@@ -223,6 +270,34 @@ func _cell_center(x: int, y: int) -> Vector2:
 	return _cell_rect(x, y).get_center()
 
 
+func _cell_rect_float(cell: Vector2) -> Rect2:
+	return Rect2(
+		_grid_origin + Vector2(
+			cell.x * (_cell_size + _grid_gap),
+			cell.y * (_cell_size + _grid_gap)
+		),
+		Vector2(_cell_size, _cell_size)
+	)
+
+
+func _cell_center_float(cell: Vector2) -> Vector2:
+	return _cell_rect_float(cell).get_center()
+
+
+func _cell_points(value: Variant) -> Array:
+	var result: Array = []
+	if not value is Array:
+		return result
+	for raw in value:
+		if raw is Dictionary:
+			result.append(Vector2(float(raw.get("x", -1)), float(raw.get("y", -1))))
+		elif raw is Vector2i:
+			result.append(Vector2(raw))
+		elif raw is Vector2:
+			result.append(raw)
+	return result
+
+
 func _blocked() -> bool:
 	var owner := get_parent()
 	while owner != null:
@@ -266,6 +341,9 @@ func _begin_pointer(position: Vector2, pointer_index: int) -> void:
 	_press_index = pointer_index
 	_press_point = position
 	_pressed_direction = _dock_direction_at(position)
+	_hold_direction = _pressed_direction
+	_hold_next_at = _clock + HOLD_DELAY
+	_hold_fired = false
 	_swipe_origin_active = false
 	_swipe_consumed = false
 	if _pressed_direction.is_empty() and _board_rect.has_point(position):
@@ -278,6 +356,11 @@ func _begin_pointer(position: Vector2, pointer_index: int) -> void:
 func _move_pointer(position: Vector2, pointer_index: int) -> void:
 	if pointer_index != _press_index:
 		return
+	if not _hold_direction.is_empty():
+		var rect: Rect2 = _dock_buttons.get(_hold_direction, Rect2())
+		if not rect.has_point(position):
+			_hold_direction = ""
+			_hold_next_at = 0.0
 	_swipe_current = position
 	if _swipe_origin_active and not _swipe_consumed:
 		var delta := position - _swipe_origin
@@ -296,13 +379,15 @@ func _end_pointer(position: Vector2, pointer_index: int, canceled: bool) -> void
 	if pointer_index != _press_index:
 		return
 	var pressed_direction := _pressed_direction
+	var hold_fired := _hold_fired
 	var was_swipe := _swipe_origin_active
 	var swipe_consumed := _swipe_consumed
 	_cancel_pointer()
 	if canceled:
 		return
 	if not pressed_direction.is_empty() and _dock_direction_at(position) == pressed_direction:
-		direction_selected.emit(pressed_direction)
+		if not hold_fired:
+			direction_selected.emit(pressed_direction)
 	elif was_swipe and not swipe_consumed and _board_rect.has_point(position):
 		queue_redraw()
 
@@ -312,6 +397,9 @@ func _cancel_pointer() -> void:
 	_pressed_direction = ""
 	_swipe_origin_active = false
 	_swipe_consumed = false
+	_hold_direction = ""
+	_hold_next_at = 0.0
+	_hold_fired = false
 	queue_redraw()
 
 
@@ -366,7 +454,7 @@ func _draw_board_card(font: Font) -> void:
 	_draw_goals()
 	_draw_undo_preview()
 	_draw_boxes()
-	_draw_player()
+	_draw_workers()
 	_draw_hint_arrow()
 	_draw_swipe_trail()
 	_draw_board_footer(font)
@@ -446,7 +534,8 @@ func _draw_boxes() -> void:
 		var y := int(raw.get("y", -1))
 		if x < 0 or y < 0:
 			continue
-		var rect := _cell_rect(x, y).grow(-_cell_size * 0.14)
+		var visual_cell := _box_visual_cell(index, Vector2(x, y))
+		var rect := _cell_rect_float(visual_cell).grow(-_cell_size * 0.14)
 		var on_goal := goals.has("%s:%s" % [x, y])
 		var deadlocked := int(_deadlock_box.get("x", -1)) == x and int(_deadlock_box.get("y", -1)) == y
 		if on_goal:
@@ -489,23 +578,25 @@ func _draw_boxes() -> void:
 			draw_string(PlaygroundUI.font(), warn + Vector2(-_cell_size * 0.12, _cell_size * 0.09), "!", HORIZONTAL_ALIGNMENT_CENTER, _cell_size * 0.24, warn_size, Color("#a44f39"))
 
 
-func _draw_player() -> void:
-	var player_value: Variant = state.get("player", {})
-	if not player_value is Dictionary:
+func _draw_workers() -> void:
+	var workers := _worker_points()
+	if workers.is_empty():
 		return
-	var x := int(player_value.get("x", -1))
-	var y := int(player_value.get("y", -1))
-	if x < 0 or y < 0:
-		return
-	var center := _cell_center(x, y)
-	var tint := accent
 	var players_value: Variant = state.get("players", [])
-	if _is_coop() and players_value is Array and not players_value.is_empty():
-		var index := clampi(int(state.get("turn", 0)), 0, players_value.size() - 1)
-		if players_value[index] is Dictionary:
-			tint = PlaygroundUI.color(str(players_value[index].get("color", accent.to_html(false))))
+	var active_index := int(state.get("turn", 0)) if _is_coop() else 0
+	for seat in workers.size():
+		var center := _worker_visual_center(seat)
+		var tint := accent
+		if _is_coop() and players_value is Array and seat < players_value.size() and players_value[seat] is Dictionary:
+			tint = PlaygroundUI.color(str(players_value[seat].get("color", accent.to_html(false))))
+		_draw_worker(seat, center, tint, seat == active_index)
+
+
+func _draw_worker(seat: int, center: Vector2, tint: Color, active: bool) -> void:
 	var bob := sin(_clock * 5.0) * _cell_size * 0.014
 	center.y += bob
+	if active:
+		draw_arc(center, _cell_size * 0.39, 0, TAU, 36, Color(tint, 0.34 + 0.12 * sin(_clock * 4.0)), maxf(2.0, _cell_size * 0.035), true)
 	draw_circle(center + Vector2(0, _cell_size * 0.27), _cell_size * 0.28, Color(0.18, 0.11, 0.06, 0.16))
 	var body_size := Vector2(_cell_size * 0.52, _cell_size * 0.44)
 	var body := Rect2(center - body_size * 0.5 + Vector2(0, _cell_size * 0.03), body_size)
@@ -525,13 +616,58 @@ func _draw_player() -> void:
 	draw_circle(right_wheel, _cell_size * 0.075, Color("#5a3c27"))
 	draw_circle(left_wheel, _cell_size * 0.028, Color("#f6ead9"))
 	draw_circle(right_wheel, _cell_size * 0.028, Color("#f6ead9"))
+	if _is_coop():
+		var badge_center := center + Vector2(_cell_size * 0.21, -_cell_size * 0.29)
+		draw_circle(badge_center, _cell_size * 0.10, Color("#fffaf0"))
+		draw_circle(badge_center, _cell_size * 0.085, tint)
+		draw_string(
+			PlaygroundUI.font(),
+			badge_center + Vector2(-_cell_size * 0.07, _cell_size * 0.045),
+			str(seat + 1),
+			HORIZONTAL_ALIGNMENT_CENTER,
+			_cell_size * 0.14,
+			maxi(10, int(_cell_size * 0.12)),
+			Color.WHITE
+		)
 	var direction := str(state.get("lastMove", ""))
-	if not direction.is_empty() and _clock - _last_move_at < 0.34:
+	if active and not direction.is_empty() and _clock - _last_move_at < 0.34:
 		var arrow_dir: Vector2 = DIRECTION_ARROWS.get(direction, Vector2.ZERO)
 		var start := center + arrow_dir * _cell_size * 0.35
 		var end := center + arrow_dir * _cell_size * 0.54
 		draw_line(start, end, Color(tint, 0.74), maxf(2.0, _cell_size * 0.05), true)
 		_draw_arrow_head(end, arrow_dir, maxf(5.0, _cell_size * 0.09), Color(tint, 0.74))
+
+
+func _worker_points() -> Array:
+	var workers: Array = []
+	var worker_values: Variant = state.get("workerPositions", [])
+	if worker_values is Array and not worker_values.is_empty():
+		workers = _cell_points(worker_values)
+	else:
+		var player_value: Variant = state.get("player", {})
+		if player_value is Dictionary:
+			workers = [Vector2(float(player_value.get("x", -1)), float(player_value.get("y", -1)))]
+	return workers
+
+
+func _worker_visual_center(seat: int) -> Vector2:
+	if _clock - _anim_started >= MOVE_ANIMATION or seat < 0 or seat >= _anim_from_workers.size() or seat >= _anim_to_workers.size():
+		var points := _worker_points()
+		if seat < 0 or seat >= points.size():
+			return Vector2.ZERO
+		return _cell_center_float(Vector2(points[seat]))
+	var ratio := clampf((_clock - _anim_started) / MOVE_ANIMATION, 0.0, 1.0)
+	var eased := 1.0 - pow(1.0 - ratio, 3.0)
+	var point: Vector2 = Vector2(_anim_from_workers[seat]).lerp(Vector2(_anim_to_workers[seat]), eased)
+	return _cell_center_float(point)
+
+
+func _box_visual_cell(index: int, fallback: Vector2) -> Vector2:
+	if _clock - _anim_started >= MOVE_ANIMATION or index < 0 or index >= _anim_from_boxes.size() or index >= _anim_to_boxes.size():
+		return fallback
+	var ratio := clampf((_clock - _anim_started) / MOVE_ANIMATION, 0.0, 1.0)
+	var eased := 1.0 - pow(1.0 - ratio, 3.0)
+	return Vector2(_anim_from_boxes[index]).lerp(Vector2(_anim_to_boxes[index]), eased)
 
 
 func _draw_undo_preview() -> void:
@@ -549,13 +685,16 @@ func _draw_undo_preview() -> void:
 				continue
 			var rect := _cell_rect(int(pieces[0]), int(pieces[1])).grow(-_cell_size * 0.16)
 			_draw_dashed_rect(rect, Color(accent, 0.52), maxf(1.5, _cell_size * 0.028))
-	var previous_player_value: Variant = _undo_preview.get("player", {})
-	if previous_player_value is Dictionary:
-		var cells := Vector2i(int(previous_player_value.get("x", -1)), int(previous_player_value.get("y", -1)))
-		var current := Vector2i(int(state.get("player", {}).get("x", -1)), int(state.get("player", {}).get("y", -1)))
-		if cells.x >= 0 and cells.y >= 0 and cells != current:
-			var center := _cell_center(cells.x, cells.y)
-			_draw_dashed_circle(center, _cell_size * 0.27, Color(accent, 0.52), maxf(1.5, _cell_size * 0.028))
+	var previous_workers_value: Variant = _undo_preview.get("workerPositions", [])
+	if not previous_workers_value is Array or previous_workers_value.is_empty():
+		previous_workers_value = [_undo_preview.get("player", {})]
+	var current_workers := _worker_points()
+	var previous_workers := _cell_points(previous_workers_value)
+	for index in previous_workers.size():
+		var previous_cell: Vector2 = previous_workers[index]
+		var current_cell: Vector2 = current_workers[index] if index < current_workers.size() else previous_cell
+		if previous_cell.x >= 0.0 and previous_cell.y >= 0.0 and previous_cell != current_cell:
+			_draw_dashed_circle(_cell_center_float(previous_cell), _cell_size * 0.27, Color(accent, 0.52), maxf(1.5, _cell_size * 0.028))
 
 
 func _draw_hint_arrow() -> void:
@@ -585,7 +724,7 @@ func _draw_swipe_trail() -> void:
 
 func _draw_board_footer(font: Font) -> void:
 	var footer_y := _board_rect.position.y + _board_rect.size.y - 22.0
-	var message := "左右滑动棋盘也能选方向"
+	var message := "按住方向键可以连续走，滑动棋盘也能选方向"
 	if not _deadlock_box.is_empty():
 		message = "箱子卡住了，先撤回一步"
 	elif bool(_undo_preview.get("available", false)):
@@ -608,7 +747,7 @@ func _draw_dock(font: Font) -> void:
 	)
 	var side := _side_dock
 	draw_string(font, _dock_rect.position + Vector2(18, 31), "推一推", HORIZONTAL_ALIGNMENT_LEFT, _dock_rect.size.x - 36, 23, accent)
-	draw_string(font, _dock_rect.position + Vector2(18, 51), "点方向，或滑动棋盘", HORIZONTAL_ALIGNMENT_LEFT, _dock_rect.size.x - 36, 13, PlaygroundUI.INK_SOFT)
+	draw_string(font, _dock_rect.position + Vector2(18, 51), "点按一步，按住连续走", HORIZONTAL_ALIGNMENT_LEFT, _dock_rect.size.x - 36, 13, PlaygroundUI.INK_SOFT)
 	if side:
 		_draw_turn_badge(font, Rect2(_dock_rect.position + Vector2(16, 65), Vector2(_dock_rect.size.x - 32, 50)))
 	else:

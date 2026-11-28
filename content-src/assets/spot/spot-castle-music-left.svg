@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420" role="img" aria-label="城堡音乐盒 原图">
+  
+    <defs>
+      <linearGradient id="sky-castle-left" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#e6e3ff"/>
+        <stop offset="1" stop-color="#fff3df"/>
+      </linearGradient>
+      <filter id="soft-castle-left" x="-30%" y="-30%" width="160%" height="160%">
+        <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#2f271f" flood-opacity="0.18"/>
+      </filter>
+    </defs>
+    <rect width="640" height="420" fill="url(#sky-castle-left)"/>
+    <path d="M25 317 V205 H70 V180 H112 V205 H160 V317 Z M478 317 V206 H527 V176 H570 V206 H620 V317 Z" fill="#8c8290" stroke="#6d6376" stroke-width="4"/><rect x="286" y="54" width="68" height="92" rx="34" fill="#b9afc4" opacity="0.35"/>
+    <rect x="0" y="300" width="640" height="120" fill="#9c9289"/><path d="M0 326 H640 M0 364 H640 M0 400 H640" stroke="#716970" stroke-width="4" opacity="0.45"/>
+    <rect x="12" y="12" width="616" height="396" rx="22" fill="none" stroke="#ffffff" stroke-width="4" opacity="0.35"/>
+  
+  
+      <g filter="url(#soft-castle-left)" transform="translate(448.00 227.20) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <rect x="-25.840000000000003" y="-7.6000000000000005" width="51.68000000000001" height="34.96" rx="3.8000000000000003" fill="#b99bc9" stroke="#5f536d" stroke-width="2.28"/>
+          <polygon points="-32.68,-6.08 0,-34.96 32.68,-6.08" fill="#5f536d"/>
+          <rect x="-6.08" y="9.12" width="12.16" height="18.24" rx="2.28" fill="#5f536d"/>
+          <rect x="10.64" y="-0.76" width="10.64" height="10.64" rx="1.52" fill="#dff4fa" stroke="#5f536d" stroke-width="1.52"/>
+        </g>
+      </g>
+      <g filter="url(#soft-castle-left)" transform="translate(448.00 144.40) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <line x1="-11.856000000000002" y1="-21.887999999999998" x2="-11.856000000000002" y2="17.328" stroke="#5f536d" stroke-width="2.052"/>
+          <polygon points="-10.943999999999999,-20.064 18.240000000000002,-12.768000000000002 -10.943999999999999,-2.2800000000000002" fill="#d85c54"/>
+        </g>
+      </g>
+      <g filter="url(#soft-castle-left)" transform="translate(128.00 94.00) rotate(0.00) scale(1 1)">
+        <polygon points="8.935023046579089e-16,-14.592 3.573734333938237,-4.918823325799681 13.87781668577888,-4.509175981919233 5.782423619074534,1.8788233257996805 8.576962401451768,11.805175981919234 3.7229262694079544e-16,6.080000000000001 -8.576962401451766,11.805175981919234 -5.782423619074534,1.8788233257996811 -13.877816685778882,-4.509175981919231 -3.573734333938238,-4.91882332579968" fill="#efc94e" stroke="#5f536d" stroke-width="0.7600000000000001"/>
+      </g>
+      <g filter="url(#soft-castle-left)" transform="translate(550.40 94.00) rotate(0.00) scale(1 1)">
+        <polygon points="7.818145165756703e-16,-12.768 3.1270175421959574,-4.3039704100747205 12.143089600056522,-3.9455289841793286 5.0596206666902175,1.6439704100747203 7.504842101270297,10.32952898417933 3.2575604857319597e-16,5.32 -7.504842101270296,10.32952898417933 -5.0596206666902175,1.6439704100747208 -12.143089600056522,-3.9455289841793273 -3.127017542195958,-4.3039704100747205" fill="#efc94e" stroke="#5f536d" stroke-width="0.665"/>
+      </g>
+      <g filter="url(#soft-castle-left)" transform="translate(192.00 274.00) rotate(0.00) scale(1 1)">
+        
+        <g fill="#a8b3c5" stroke="#5f536d" stroke-width="1.235">
+          <rect x="-11.856" y="-14.819999999999999" width="23.712" height="15.808" rx="3.952"/>
+          <rect x="-14.819999999999999" y="2.47" width="29.639999999999997" height="18.772" rx="4.94"/>
+          <line x1="0" y1="-14.819999999999999" x2="0" y2="-24.7" stroke="#5f536d" stroke-width="1.976"/>
+          <circle cy="-25.688" r="3.458"/>
+        </g>
+        <circle cx="-4.94" cy="-7.904" r="2.223" fill="#5f536d"/>
+        <circle cx="4.94" cy="-7.904" r="2.223" fill="#5f536d"/>
+      </g>
+      <g filter="url(#soft-castle-left)" transform="translate(102.40 302.80) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <line x1="0" y1="12.311999999999998" x2="0" y2="2.0519999999999996" stroke="#5f536d" stroke-width="1.71" stroke-linecap="round"/>
+          <circle cx="0" cy="0" r="3.42" fill="#e6b64a"/>
+          <circle cx="4.1882920530839476e-16" cy="-6.84" r="4.788" fill="#d989b4"/><circle cx="6.505226571458849" cy="-2.1136762415246397" r="4.788" fill="#d989b4"/><circle cx="4.020451125680515" cy="5.53367624152464" r="4.788" fill="#d989b4"/><circle cx="-4.020451125680515" cy="5.53367624152464" r="4.788" fill="#d989b4"/><circle cx="-6.50522657145885" cy="-2.1136762415246393" r="4.788" fill="#d989b4"/>
+        </g>
+      </g>
+      <g filter="url(#soft-castle-left)" transform="translate(563.20 302.80) rotate(0.00) scale(1 1)">
+        <polygon points="-15.959999999999999,9.12 -8.74,-8.36 1.52,-14.44 14.44,-3.8000000000000003 17.48,9.5" fill="#918b9e" stroke="#5f536d" stroke-width="1.14"/>
+      </g>
+      <g filter="url(#soft-castle-left)" transform="translate(281.60 76.00) rotate(0.00) scale(1 1)">
+        
+        <g fill="#f7f1f8" opacity="0.94">
+          <circle cx="-10.259999999999998" cy="1.3679999999999999" r="6.84"/>
+          <circle cx="-2.0519999999999996" cy="-2.7359999999999998" r="8.892"/>
+          <circle cx="7.523999999999999" cy="0.6839999999999999" r="7.181999999999999"/>
+          <rect x="-12.995999999999999" y="0" width="24.623999999999995" height="6.155999999999999" rx="3.0779999999999994"/>
+        </g>
+      </g>
+</svg>

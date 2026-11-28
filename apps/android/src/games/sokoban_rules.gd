@@ -1,7 +1,7 @@
 class_name SokobanRules
 extends GameSession
 
-const VERSION := 1
+const VERSION := 2
 const BANDS := ["easy", "normal", "challenge"]
 const DIRECTIONS := ["up", "down", "left", "right"]
 const DIRECTION_NAMES := {
@@ -17,8 +17,9 @@ const DIRECTION_VECTORS := {
 	"right": Vector2i(1, 0),
 }
 const MAX_HISTORY := 160
+const MAX_WORKERS := 2
 const INVALID_INT := -2147483648
-const DEADLOCK_MESSAGE := "箱子卡住了，先撤回。"
+const DEADLOCK_MESSAGE := "木箱已经推不动了，先撤回一步。"
 
 var level_definition: Dictionary = {}
 
@@ -57,7 +58,8 @@ func create_session(context: Dictionary) -> Dictionary:
 			"reported": false,
 		}, true)
 		return state
-	var initial_player := _cell(level.get("player", {}))
+	var initial_workers := _workers_from_level(level, mode_id == "classic" and bool(level.get("coop", false)))
+	var initial_player := Vector2i(initial_workers[0]) if not initial_workers.is_empty() else Vector2i(-9999, -9999)
 	var initial_boxes := _boxes_from(level.get("boxes", []))
 	var initial_box_maps := _box_dicts(initial_boxes)
 	var is_coop_session: bool = (
@@ -78,8 +80,10 @@ func create_session(context: Dictionary) -> Dictionary:
 		"levelTitle": str(level.get("title", "仓库推推乐")),
 		"view": "board",
 		"player": _cell_dictionary(initial_player),
+		"workerPositions": _cell_dicts(initial_workers),
 		"boxes": initial_box_maps,
 		"initialPlayer": _cell_dictionary(initial_player),
+		"initialWorkers": _cell_dicts(initial_workers),
 		"initialBoxes": initial_box_maps.duplicate(true),
 		"moves": 0,
 		"pushes": 0,
@@ -94,7 +98,7 @@ func create_session(context: Dictionary) -> Dictionary:
 		"hintText": "",
 		"deadlockBox": {},
 		"deadlockMessage": "",
-		"stuckBoxes": [],
+		"stuckBoxes": _stuck_cell_keys(initial_boxes, initial_workers),
 		"phase": "playing",
 		"winner": -1,
 		"reason": "",
@@ -107,7 +111,7 @@ func create_session(context: Dictionary) -> Dictionary:
 func handle_input(action: Dictionary) -> Dictionary:
 	match str(action.get("type", "")):
 		"move":
-			return move(str(action.get("direction", "")))
+			return move(str(action.get("direction", "")), _integer(action.get("seat", -1)))
 		"undo":
 			return undo()
 		"hint":
@@ -117,25 +121,40 @@ func handle_input(action: Dictionary) -> Dictionary:
 	return {"ok": false, "message": "这个操作现在不能用"}
 
 
-func move(direction: String) -> Dictionary:
+func move(direction: String, seat: int = -1) -> Dictionary:
 	if str(state.get("phase", "")) == "empty":
 		return {"ok": false, "message": str(state.get("loadError", "这一关的仓库还没有准备好"))}
 	if str(state.get("phase", "")) == "finished":
 		return {"ok": false, "message": "所有木箱都已经归位啦"}
 	if not DIRECTIONS.has(direction):
 		return {"ok": false, "message": "请选择一个方向"}
-	var player := _cell(state.get("player", {}))
+	var actor := current_player_index()
+	if seat >= 0 and seat != actor:
+		return {
+			"ok": false,
+			"message": "现在轮到%s，等这一位走完再接手。" % _player_name(actor),
+			"turn": actor,
+		}
+	var workers := _workers_from_state()
+	if workers.size() <= actor:
+		return {"ok": false, "message": "这一位整理员还没有站在仓库里"}
+	var player := Vector2i(workers[actor])
 	var boxes: Array = _boxes_from(state.get("boxes", []))
 	var vector := _direction(direction)
 	var target := player + vector
 	if _is_wall(target):
 		return {"ok": false, "blocked": true, "message": "前面是仓库墙，换个方向试试"}
+	if workers.size() > 1 and target == Vector2i(workers[1 - actor]):
+		return {"ok": false, "blocked": true, "message": "另一位整理员正站在这里，等这一位先让开。"}
 	var box_index := _box_index_at(boxes, target)
 	var pushed := box_index >= 0
 	if pushed:
 		var beyond := target + vector
 		if _is_wall(beyond) or _box_index_at(boxes, beyond) >= 0:
 			return {"ok": false, "blocked": true, "message": "木箱后面没有空位，先换一条路"}
+		for other_seat in workers.size():
+			if other_seat != actor and beyond == Vector2i(workers[other_seat]):
+				return {"ok": false, "blocked": true, "message": "木箱会撞到另一位整理员，先让他让开。"}
 		_push_history()
 		boxes[box_index] = beyond
 		state.moves = int(state.get("moves", 0)) + 1
@@ -143,14 +162,16 @@ func move(direction: String) -> Dictionary:
 	else:
 		_push_history()
 		state.moves = int(state.get("moves", 0)) + 1
-	state.player = _cell_dictionary(target)
+	workers[actor] = target
+	state.workerPositions = _cell_dicts(workers)
 	state.boxes = _box_dicts(boxes)
 	state.lastMove = direction
 	state.lastPushed = pushed
 	state.hintDirection = ""
 	state.deadlockMessage = ""
 	_advance_turn()
-	var stuck := _stuck_cell_keys(boxes)
+	state.player = _cell_dictionary(_active_worker_cell(workers))
+	var stuck := _stuck_cell_keys(boxes, workers)
 	var newly_stuck: Array = stuck.filter(func(value): return not (value in state.get("stuckBoxes", [])))
 	state.stuckBoxes = stuck
 	state.deadlockBox = {}
@@ -170,7 +191,9 @@ func move(direction: String) -> Dictionary:
 			"event": "finished",
 			"direction": direction,
 			"pushed": pushed,
+			"actor": actor,
 			"player": state.player,
+			"workerPositions": state.workerPositions,
 			"boxes": state.boxes,
 			"moves": int(state.moves),
 			"pushes": int(state.pushes),
@@ -182,7 +205,9 @@ func move(direction: String) -> Dictionary:
 		"event": "pushed" if pushed else "moved",
 		"direction": direction,
 		"pushed": pushed,
+		"actor": actor,
 		"player": state.player,
+		"workerPositions": state.workerPositions,
 		"boxes": state.boxes,
 		"moves": int(state.moves),
 		"pushes": int(state.pushes),
@@ -208,7 +233,12 @@ func undo() -> Dictionary:
 		return {"ok": false, "message": "这步记录不完整，先重新开始这一关"}
 	var previous: Dictionary = previous_value
 	state.history = history
-	state.player = previous.get("player", {}).duplicate(true)
+	var previous_workers: Variant = previous.get("workerPositions", [])
+	if previous_workers is Array and not previous_workers.is_empty():
+		state.workerPositions = previous_workers.duplicate(true)
+	else:
+		state.workerPositions = [previous.get("player", {}).duplicate(true)]
+	state.player = _cell_dictionary(_active_worker_cell(_workers_from_state()))
 	state.boxes = previous.get("boxes", []).duplicate(true)
 	state.turn = int(previous.get("turn", 0))
 	state.moves = int(previous.get("moves", 0))
@@ -220,7 +250,7 @@ func undo() -> Dictionary:
 	state.hintText = ""
 	state.deadlockBox = {}
 	state.deadlockMessage = ""
-	state.stuckBoxes = _stuck_cell_keys(state.get("boxes", []))
+	state.stuckBoxes = _stuck_cell_keys(state.get("boxes", []), _workers_from_state())
 	state.phase = "playing"
 	state.reason = ""
 	state.winner = -1
@@ -229,6 +259,7 @@ func undo() -> Dictionary:
 		"ok": true,
 		"event": "undone",
 		"player": state.player,
+		"workerPositions": state.workerPositions,
 		"boxes": state.boxes,
 		"moves": int(state.moves),
 		"pushes": int(state.pushes),
@@ -248,6 +279,7 @@ func undo_preview() -> Dictionary:
 	return {
 		"available": true,
 		"player": previous.get("player", {}).duplicate(true),
+		"workerPositions": previous.get("workerPositions", []).duplicate(true),
 		"boxes": previous.get("boxes", []).duplicate(true),
 		"turn": int(previous.get("turn", 0)),
 	}
@@ -263,7 +295,8 @@ func hint() -> Dictionary:
 	if str(state.get("phase", "")) != "playing":
 		return {"ok": false, "message": "这一关还没有准备好"}
 	state.hints = int(state.get("hints", 0)) + 1
-	var next_direction := _next_solution_direction()
+	var next_step := _next_solution_direction()
+	var next_direction := str(next_step.get("direction", ""))
 	var level_hint := str(level_definition.get("hint", "先走到箱子背后，再看箱子前面有没有空位。"))
 	var message := ""
 	if next_direction.is_empty():
@@ -272,13 +305,18 @@ func hint() -> Dictionary:
 		message = "这一步离开了作者路线。先点撤销回到上一格，再照着提示试；箱子卡住时也一样。"
 	else:
 		state.hintDirection = next_direction
-		state.hintText = "下一格向%s走。%s" % [str(DIRECTION_NAMES.get(next_direction, "")), level_hint]
+		state.hintText = "轮到%s，向%s走一格。%s" % [
+			_player_name(int(next_step.get("seat", current_player_index()))),
+			str(DIRECTION_NAMES.get(next_direction, "")),
+			level_hint,
+		]
 		message = str(state.hintText)
 	return {
 		"ok": true,
 		"event": "hint",
 		"direction": str(state.hintDirection),
 		"directionName": str(DIRECTION_NAMES.get(str(state.hintDirection), "")),
+		"seat": int(next_step.get("seat", -1)),
 		"message": message,
 		"levelHint": level_hint,
 		"hints": int(state.hints),
@@ -290,6 +328,7 @@ func restart() -> Dictionary:
 		return {"ok": false, "message": "这一关还没有准备好"}
 	var restarts := int(state.get("restarts", 0)) + 1
 	state.player = state.get("initialPlayer", {}).duplicate(true)
+	state.workerPositions = state.get("initialWorkers", [state.get("initialPlayer", {})]).duplicate(true)
 	state.boxes = state.get("initialBoxes", []).duplicate(true)
 	state.moves = 0
 	state.pushes = 0
@@ -304,7 +343,7 @@ func restart() -> Dictionary:
 	state.hintText = ""
 	state.deadlockBox = {}
 	state.deadlockMessage = ""
-	state.stuckBoxes = _stuck_cell_keys(state.get("boxes", []))
+	state.stuckBoxes = _stuck_cell_keys(state.get("boxes", []), _workers_from_state())
 	state.phase = "playing"
 	state.winner = -1
 	state.reason = ""
@@ -393,24 +432,29 @@ func restore(value: Dictionary) -> bool:
 	if phase == "empty":
 		return true
 	var player_value: Variant = state.get("player", {})
+	var workers_value: Variant = state.get("workerPositions", [])
 	var boxes_value: Variant = state.get("boxes", [])
 	var initial_player_value: Variant = state.get("initialPlayer", {})
+	var initial_workers_value: Variant = state.get("initialWorkers", [])
 	var initial_boxes_value: Variant = state.get("initialBoxes", [])
-	if not player_value is Dictionary or not boxes_value is Array:
+	if not player_value is Dictionary or not workers_value is Array or not boxes_value is Array:
 		return false
-	if not initial_player_value is Dictionary or not initial_boxes_value is Array:
+	if not initial_player_value is Dictionary or not initial_workers_value is Array or not initial_boxes_value is Array:
 		return false
 	if boxes_value.size() != goal_count() or initial_boxes_value.size() != goal_count():
 		return false
 	var player := _cell(player_value)
-	var initial_player := _cell(initial_player_value)
+	var workers := _cell_list_from_dicts(workers_value)
+	var initial_workers := _cell_list_from_dicts(initial_workers_value)
+	if initial_workers.is_empty():
+		initial_workers = [_cell(initial_player_value)]
 	var initial_boxes := _boxes_from(initial_boxes_value)
-	if not _valid_state_geometry(initial_player, initial_boxes):
+	if not _valid_state_geometry(initial_workers, initial_boxes):
 		return false
 	if initial_boxes != _normalized_boxes(initial_boxes_value):
 		return false
 	var boxes := _boxes_from(boxes_value)
-	if not _valid_state_geometry(player, boxes):
+	if not _valid_state_geometry(workers, boxes):
 		return false
 	if boxes.size() != initial_boxes.size():
 		return false
@@ -428,6 +472,13 @@ func restore(value: Dictionary) -> bool:
 	if is_cooperative() and not (turn in _turn_order()):
 		return false
 	state.turn = turn
+	if workers.size() != (2 if is_cooperative() else 1):
+		return false
+	var active_index := turn if is_cooperative() else 0
+	if player != Vector2i(workers[active_index]):
+		return false
+	state.workerPositions = _cell_dicts(workers)
+	state.player = _cell_dictionary(player)
 	var history_value: Variant = state.get("history", [])
 	if not history_value is Array:
 		return false
@@ -440,13 +491,16 @@ func restore(value: Dictionary) -> bool:
 		var entry: Dictionary = raw_entry
 		var entry_boxes_value: Variant = entry.get("boxes", [])
 		var entry_player_value: Variant = entry.get("player", {})
-		if not entry_boxes_value is Array or not entry_player_value is Dictionary:
+		var entry_workers_value: Variant = entry.get("workerPositions", [])
+		if not entry_boxes_value is Array or not entry_player_value is Dictionary or not entry_workers_value is Array:
 			return false
 		if entry_boxes_value.size() != goal_count():
 			return false
 		var entry_boxes := _boxes_from(entry_boxes_value)
-		var entry_player := _cell(entry_player_value)
-		if not _valid_state_geometry(entry_player, entry_boxes):
+		var entry_workers := _cell_list_from_dicts(entry_workers_value)
+		if entry_workers.is_empty():
+			entry_workers = [_cell(entry_player_value)]
+		if not _valid_state_geometry(entry_workers, entry_boxes):
 			return false
 		if entry_boxes.size() != boxes.size():
 			return false
@@ -462,14 +516,17 @@ func restore(value: Dictionary) -> bool:
 		entry.turn = entry_turn
 		entry.moves = entry_moves
 		entry.pushes = entry_pushes
-		entry.player = _cell_dictionary(entry_player)
+		entry.workerPositions = _cell_dicts(entry_workers)
+		entry.player = _cell_dictionary(Vector2i(entry_workers[entry_turn if is_cooperative() else 0]))
 		entry.boxes = _box_dicts(entry_boxes)
 		if not entry.get("lastMove", "") is String:
 			return false
 	state.history = history
 	state.boxes = _box_dicts(boxes)
-	state.player = _cell_dictionary(player)
-	state.initialPlayer = _cell_dictionary(initial_player)
+	state.player = _cell_dictionary(Vector2i(workers[turn if is_cooperative() else 0]))
+	state.workerPositions = _cell_dicts(workers)
+	state.initialPlayer = _cell_dictionary(Vector2i(initial_workers[0]))
+	state.initialWorkers = _cell_dicts(initial_workers)
 	state.initialBoxes = _box_dicts(initial_boxes)
 	var last_move := str(state.get("lastMove", ""))
 	if not last_move.is_empty() and not DIRECTIONS.has(last_move):
@@ -488,9 +545,7 @@ func restore(value: Dictionary) -> bool:
 		return false
 	state.deadlockBox = _cell_dictionary(_cell(deadlock_value)) if not deadlock_value.is_empty() else {}
 	state.deadlockMessage = DEADLOCK_MESSAGE if not deadlock_value.is_empty() else ""
-	var stuck_value: Variant = state.get("stuckBoxes", [])
-	if not stuck_value is Array:
-		return false
+	var stuck_value := _stuck_cell_keys(boxes, workers)
 	for stuck_key in stuck_value:
 		if not stuck_key is String:
 			return false
@@ -552,6 +607,13 @@ func current_player_index() -> int:
 	if not is_cooperative() or player_count <= 0:
 		return 0
 	return clampi(int(state.get("turn", 0)), 0, player_count - 1)
+
+
+func _player_name(seat: int) -> String:
+	var players_value: Variant = state.get("players", [])
+	if players_value is Array and seat >= 0 and seat < players_value.size() and players_value[seat] is Dictionary:
+		return str(players_value[seat].get("name", "小朋友"))
+	return "小朋友"
 
 
 func is_cooperative() -> bool:
@@ -676,12 +738,33 @@ static func validate_level(raw: Variant) -> Dictionary:
 	var player := _cell(player_value)
 	if not _inside(player, width_value, height_value) or walls_seen.has(_cell_key(player)) or boxes_seen.has(_cell_key(player)):
 		return _invalid("%s 的玩家位置不合法" % level_id)
+	var workers_value: Variant = level.get("workers", [])
+	if bool(level.get("coop", false)):
+		if not workers_value is Array or workers_value.size() != 2:
+			return _invalid("%s 的协作关卡需要两个工人起点" % level_id)
+	elif workers_value is Array and not workers_value.is_empty() and workers_value.size() != 1:
+		return _invalid("%s 的单人关卡只能有一个工人起点" % level_id)
+	if workers_value is Array and not workers_value.is_empty():
+		var seen_workers := {}
+		for raw_worker in workers_value:
+			if not raw_worker is Dictionary:
+				return _invalid("%s 的工人起点格式不正确" % level_id)
+			var worker := _cell(raw_worker)
+			if not _inside(worker, width_value, height_value) or walls_seen.has(_cell_key(worker)) or boxes_seen.has(_cell_key(worker)):
+				return _invalid("%s 的工人起点不合法" % level_id)
+			if seen_workers.has(_cell_key(worker)):
+				return _invalid("%s 的两位工人不能站在同一格" % level_id)
+			seen_workers[_cell_key(worker)] = true
 	var solution_value: Variant = level.get("solution", null)
 	if not solution_value is Array or solution_value.is_empty():
 		return _invalid("%s 缺少作者解法" % level_id)
-	for direction in solution_value:
-		if not direction is String or not DIRECTIONS.has(str(direction)):
-			return _invalid("%s 的作者解法含有未知方向" % level_id)
+	var order_value: Variant = level.get("turnOrder", [0])
+	var simulated_turn := int(order_value[0]) if order_value is Array and not order_value.is_empty() else 0
+	for raw_step in solution_value:
+		var step := _normalize_solution_step(raw_step, simulated_turn)
+		if step.is_empty():
+			return _invalid("%s 的作者解法含有未知座位或方向" % level_id)
+		simulated_turn = 1 - int(step.seat) if bool(level.get("coop", false)) else 0
 	var par_moves := _strict_int(level.get("parMoves", null))
 	if par_moves != solution_value.size():
 		return _invalid("%s 的 parMoves 必须等于作者解法步数" % level_id)
@@ -722,33 +805,57 @@ static func simulate_solution(level: Dictionary) -> Dictionary:
 	var walls := _walls_set(level.get("walls", []))
 	var goals := _goals_set(level.get("goals", []))
 	var boxes: Array = _boxes_from(level.get("boxes", []))
-	var player_value: Variant = level.get("player", {})
-	if not player_value is Dictionary:
-		return {"ok": false, "message": "玩家位置不正确"}
-	var player := _cell(player_value)
+	var workers := _workers_from_level(level, bool(level.get("coop", false)))
+	if workers.is_empty():
+		return {"ok": false, "message": "工人位置不正确"}
+	var coop := bool(level.get("coop", false))
+	var order_value: Variant = level.get("turnOrder", [0])
+	var turn := int(order_value[0]) if order_value is Array and not order_value.is_empty() else 0
 	var solution_value: Variant = level.get("solution", [])
 	if not solution_value is Array:
 		return {"ok": false, "message": "作者解法不是数组"}
 	for index in solution_value.size():
-		var direction := str(solution_value[index])
+		var step := _normalize_solution_step(solution_value[index], turn)
+		if step.is_empty():
+			return {"ok": false, "message": "第 %s 步座位或方向不正确" % (index + 1)}
+		var seat := int(step.seat)
+		if seat < 0 or seat >= workers.size():
+			return {"ok": false, "message": "第 %s 步座位不存在" % (index + 1)}
+		if coop and seat != turn:
+			return {"ok": false, "message": "第 %s 步没有按顺序换手" % (index + 1)}
+		var direction := str(step.direction)
 		if not DIRECTIONS.has(direction):
 			return {"ok": false, "message": "第 %s 步方向不正确" % (index + 1)}
+		var player := Vector2i(workers[seat])
 		var target := player + _direction(direction)
 		if not _inside(target, width_value, height_value) or walls.has(_cell_key(target)):
 			return {"ok": false, "message": "第 %s 步撞墙" % (index + 1)}
+		for other_seat in workers.size():
+			if other_seat != seat and target == Vector2i(workers[other_seat]):
+				return {"ok": false, "message": "第 %s 步和另一位工人重叠" % (index + 1)}
 		var box_index := _box_index_at(boxes, target)
 		if box_index >= 0:
 			var beyond := target + _direction(direction)
 			if not _inside(beyond, width_value, height_value) or walls.has(_cell_key(beyond)) or _box_index_at(boxes, beyond) >= 0:
 				return {"ok": false, "message": "第 %s 步木箱无法推动" % (index + 1)}
+			for other_seat in workers.size():
+				if other_seat != seat and beyond == Vector2i(workers[other_seat]):
+					return {"ok": false, "message": "第 %s 步木箱会撞到另一位工人" % (index + 1)}
 			boxes[box_index] = beyond
-		player = target
+		workers[seat] = target
+		turn = 1 - seat if coop else 0
 	if boxes.size() != goals.size():
 		return {"ok": false, "message": "木箱与目标数量不一致"}
 	for box in boxes:
 		if not goals.has(_cell_key(box)):
 			return {"ok": false, "message": "作者解法结束后仍有木箱没有归位"}
-	return {"ok": true, "moves": solution_value.size(), "player": _cell_dictionary(player), "boxes": boxes}
+	return {
+		"ok": true,
+		"moves": solution_value.size(),
+		"workers": _cell_dicts(workers),
+		"turn": turn,
+		"boxes": boxes,
+	}
 
 
 static func _invalid(message: String) -> Dictionary:
@@ -784,6 +891,59 @@ static func _cell(value: Variant) -> Vector2i:
 
 static func _cell_dictionary(cell: Vector2i) -> Dictionary:
 	return {"x": cell.x, "y": cell.y}
+
+
+static func _cell_dicts(cells: Array) -> Array:
+	var result: Array = []
+	for value in cells:
+		result.append(_cell_dictionary(Vector2i(value)))
+	return result
+
+
+static func _cell_list_from_dicts(value: Variant) -> Array:
+	var result: Array = []
+	if not value is Array:
+		return result
+	for raw in value:
+		if raw is Vector2i:
+			result.append(raw)
+		elif raw is Dictionary:
+			var cell := _cell(raw)
+			if cell.x > -9000 and cell.y > -9000:
+				result.append(cell)
+	return result
+
+
+static func _workers_from_level(level: Dictionary, coop: bool) -> Array:
+	var workers: Array = []
+	var workers_value: Variant = level.get("workers", [])
+	if workers_value is Array and not workers_value.is_empty():
+		workers = _cell_list_from_dicts(workers_value)
+	if workers.is_empty():
+		var player_value: Variant = level.get("player", {})
+		if player_value is Dictionary:
+			workers = [_cell(player_value)]
+	if coop and workers.size() >= 2:
+		return workers.slice(0, MAX_WORKERS)
+	if not coop and not workers.is_empty():
+		return workers.slice(0, 1)
+	return workers
+
+
+static func _normalize_solution_step(value: Variant, current_turn: int) -> Dictionary:
+	if value is String:
+		var direction := str(value)
+		if not DIRECTIONS.has(direction):
+			return {}
+		return {"seat": current_turn, "direction": direction}
+	if not value is Dictionary:
+		return {}
+	var source: Dictionary = value
+	var seat := _strict_int(source.get("seat", current_turn))
+	var direction := str(source.get("direction", ""))
+	if seat < 0 or seat >= MAX_WORKERS or not DIRECTIONS.has(direction):
+		return {}
+	return {"seat": seat, "direction": direction}
 
 
 static func _cell_key(cell: Vector2i) -> String:
@@ -865,20 +1025,43 @@ func _is_wall(cell: Vector2i) -> bool:
 	return _walls_set(level_definition.get("walls", [])).has(_cell_key(cell))
 
 
-func _valid_state_geometry(player: Vector2i, boxes: Array) -> bool:
-	if not _inside(player, width(), height()):
-		return false
+func _workers_from_state() -> Array:
+	var workers := _cell_list_from_dicts(state.get("workerPositions", []))
+	if workers.is_empty():
+		var player_value: Variant = state.get("player", {})
+		if player_value is Dictionary:
+			workers = [_cell(player_value)]
+	return workers
+
+
+func _active_worker_cell(workers: Array = []) -> Vector2i:
+	var values: Array = workers if not workers.is_empty() else _workers_from_state()
+	if values.is_empty():
+		return Vector2i(-9999, -9999)
+	var index := current_player_index()
+	return Vector2i(values[clampi(index, 0, values.size() - 1)])
+
+
+func _valid_state_geometry(workers: Array, boxes: Array) -> bool:
 	if boxes.size() != goal_count():
 		return false
-	var walls := _walls_set(level_definition.get("walls", []))
-	if walls.has(_cell_key(player)):
+	if workers.is_empty() or workers.size() > MAX_WORKERS:
 		return false
+	var walls := _walls_set(level_definition.get("walls", []))
+	var seen_workers := {}
+	for worker_value in workers:
+		var worker := Vector2i(worker_value)
+		if not _inside(worker, width(), height()) or walls.has(_cell_key(worker)):
+			return false
+		if seen_workers.has(_cell_key(worker)):
+			return false
+		seen_workers[_cell_key(worker)] = true
 	var seen := {}
 	for box in boxes:
 		if not box is Vector2i or not _inside(box, width(), height()):
 			return false
 		var key := _cell_key(box)
-		if walls.has(key) or seen.has(key) or box == player:
+		if walls.has(key) or seen.has(key) or seen_workers.has(key):
 			return false
 		seen[key] = true
 	if seen.size() != goal_count():
@@ -890,6 +1073,7 @@ func _push_history() -> void:
 	var history: Array = state.get("history", [])
 	history.append({
 		"player": state.get("player", {}).duplicate(true),
+		"workerPositions": state.get("workerPositions", []).duplicate(true),
 		"boxes": state.get("boxes", []).duplicate(true),
 		"turn": int(state.get("turn", 0)),
 		"moves": int(state.get("moves", 0)),
@@ -927,11 +1111,12 @@ func _turn_order() -> Array:
 	return result
 
 
-func _stuck_cell_keys(boxes: Array) -> Array:
+func _stuck_cell_keys(boxes: Array, workers: Array = []) -> Array:
 	var goals := _goals_set(level_definition.get("goals", []))
 	var walls := _walls_set(level_definition.get("walls", []))
 	var result: Array = []
-	for box in _boxes_from(boxes):
+	var normalized_boxes := _boxes_from(boxes)
+	for box in normalized_boxes:
 		var cell := Vector2i(box)
 		if goals.has(_cell_key(cell)):
 			continue
@@ -941,8 +1126,58 @@ func _stuck_cell_keys(boxes: Array) -> Array:
 		var right := not _inside(cell + Vector2i(1, 0), width(), height()) or walls.has(_cell_key(cell + Vector2i(1, 0)))
 		if (up and left) or (up and right) or (down and left) or (down and right):
 			result.append(_cell_key(cell))
+	if result.is_empty() and not _any_box_pushable(normalized_boxes, workers):
+		for box in normalized_boxes:
+			if not goals.has(_cell_key(Vector2i(box))):
+				result.append(_cell_key(Vector2i(box)))
 	result.sort()
 	return result
+
+
+func _any_box_pushable(boxes: Array, workers: Array) -> bool:
+	if boxes.is_empty():
+		return false
+	var worker_values: Array = workers if not workers.is_empty() else _workers_from_state()
+	if worker_values.is_empty():
+		return true
+	var walls := _walls_set(level_definition.get("walls", []))
+	var box_keys := {}
+	for box in boxes:
+		box_keys[_cell_key(Vector2i(box))] = true
+	var reachable := {}
+	for worker_value in worker_values:
+		var queue: Array[Vector2i] = [Vector2i(worker_value)]
+		var cursor := 0
+		while cursor < queue.size():
+			var cell := queue[cursor]
+			cursor += 1
+			var cell_key := _cell_key(cell)
+			if reachable.has(cell_key):
+				continue
+			reachable[cell_key] = true
+			for direction in DIRECTIONS:
+				var next := cell + _direction(str(direction))
+				if not _inside(next, width(), height()):
+					continue
+				var next_key := _cell_key(next)
+				if walls.has(next_key) or box_keys.has(next_key) or reachable.has(next_key):
+					continue
+				queue.append(next)
+	for box in boxes:
+		var cell := Vector2i(box)
+		for direction in DIRECTIONS:
+			var vector := _direction(str(direction))
+			var stand := cell - vector
+			var beyond := cell + vector
+			if not _inside(stand, width(), height()) or not _inside(beyond, width(), height()):
+				continue
+			if walls.has(_cell_key(stand)) or box_keys.has(_cell_key(stand)):
+				continue
+			if walls.has(_cell_key(beyond)) or box_keys.has(_cell_key(beyond)):
+				continue
+			if reachable.has(_cell_key(stand)):
+				return true
+	return false
 
 
 func boxes_complete(boxes: Array) -> bool:
@@ -955,35 +1190,54 @@ func boxes_complete(boxes: Array) -> bool:
 	return true
 
 
-func _next_solution_direction() -> String:
+func _next_solution_direction() -> Dictionary:
 	var solution_value: Variant = level_definition.get("solution", [])
 	if not solution_value is Array:
-		return ""
-	var player := _cell(level_definition.get("player", {}))
+		return {}
+	var coop := is_cooperative()
+	var workers := _workers_from_level(level_definition, coop)
 	var boxes: Array = _boxes_from(level_definition.get("boxes", []))
 	var current_boxes: Array = _boxes_from(state.get("boxes", []))
-	var current_player := _cell(state.get("player", {}))
-	var current_key := _state_key(current_player, current_boxes)
+	var current_workers := _workers_from_state()
+	var current_turn := current_player_index()
+	var current_key := _state_key(current_workers, current_boxes, current_turn)
+	var turn_value: Variant = level_definition.get("turnOrder", [0])
+	var turn := int(turn_value[0]) if turn_value is Array and not turn_value.is_empty() else 0
 	for index in solution_value.size():
-		if _state_key(player, boxes) == current_key:
-			return str(solution_value[index])
-		var direction := str(solution_value[index])
+		var step := _normalize_solution_step(solution_value[index], turn)
+		if step.is_empty():
+			return {}
+		var seat := int(step.seat)
+		if _state_key(workers, boxes, turn) == current_key and (not coop or seat == current_turn):
+			return step
+		var direction := str(step.direction)
+		var player := Vector2i(workers[seat])
 		var target := player + _direction(direction)
 		if not _inside(target, width(), height()) or _is_wall(target):
-			return ""
+			return {}
+		for other_seat in workers.size():
+			if other_seat != seat and target == Vector2i(workers[other_seat]):
+				return {}
 		var box_index := _box_index_at(boxes, target)
 		if box_index >= 0:
 			var beyond := target + _direction(direction)
 			if not _inside(beyond, width(), height()) or _is_wall(beyond) or _box_index_at(boxes, beyond) >= 0:
-				return ""
+				return {}
+			for other_seat in workers.size():
+				if other_seat != seat and beyond == Vector2i(workers[other_seat]):
+					return {}
 			boxes[box_index] = beyond
-		player = target
-	return ""
+		workers[seat] = target
+		turn = 1 - seat if coop else 0
+	return {}
 
 
-static func _state_key(player: Vector2i, boxes: Array) -> String:
+static func _state_key(workers: Array, boxes: Array, turn: int) -> String:
 	var keys: Array = []
 	for box in boxes:
 		keys.append(_cell_key(Vector2i(box)))
 	keys.sort()
-	return "%s|%s" % [_cell_key(player), "|".join(PackedStringArray(keys))]
+	var worker_keys: Array = []
+	for worker in workers:
+		worker_keys.append(_cell_key(Vector2i(worker)))
+	return "%s|%s|%s" % [";".join(PackedStringArray(worker_keys)), turn, "|".join(PackedStringArray(keys))]

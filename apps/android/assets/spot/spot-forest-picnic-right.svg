@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420" role="img" aria-label="森林野餐 变化图">
+  
+    <defs>
+      <linearGradient id="sky-forest-right" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#d8f1df"/>
+        <stop offset="1" stop-color="#fff7dd"/>
+      </linearGradient>
+      <filter id="soft-forest-right" x="-30%" y="-30%" width="160%" height="160%">
+        <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#2f271f" flood-opacity="0.18"/>
+      </filter>
+    </defs>
+    <rect width="640" height="420" fill="url(#sky-forest-right)"/>
+    <path d="M0 292 Q95 212 205 290 Q330 194 470 291 Q555 227 640 282 V320 H0 Z" fill="#80b875" opacity="0.62"/><path d="M0 306 Q120 260 240 305 Q380 252 520 302 Q585 280 640 300 V330 H0 Z" fill="#6ca65f" opacity="0.72"/>
+    <rect x="0" y="292" width="640" height="128" fill="#a9d17e"/><path d="M0 306 Q 160 279 320 306 T 640 302" fill="none" stroke="#ffffff" stroke-width="5" opacity="0.18"/>
+    <rect x="12" y="12" width="616" height="396" rx="22" fill="none" stroke="#ffffff" stroke-width="4" opacity="0.35"/>
+  
+  
+      <g filter="url(#soft-forest-right)" transform="translate(524.80 79.60) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <circle r="19.76" fill="#f2c84d" opacity="0.20"/>
+          <circle r="12.920000000000002" fill="#f2c84d"/>
+          <line x1="17.1" y1="0" x2="23.18" y2="0" stroke="#f2c84d" stroke-width="2.09" stroke-linecap="round"/><line x1="12.091525958289964" y1="12.091525958289962" x2="16.39073518790417" y2="16.39073518790417" stroke="#f2c84d" stroke-width="2.09" stroke-linecap="round"/><line x1="1.047073013270987e-15" y1="17.1" x2="1.4193656402117824e-15" y2="23.18" stroke="#f2c84d" stroke-width="2.09" stroke-linecap="round"/><line x1="-12.091525958289962" y1="12.091525958289964" x2="-16.39073518790417" y2="16.39073518790417" stroke="#f2c84d" stroke-width="2.09" stroke-linecap="round"/><line x1="-17.1" y1="2.094146026541974e-15" x2="-23.18" y2="2.8387312804235647e-15" stroke="#f2c84d" stroke-width="2.09" stroke-linecap="round"/><line x1="-12.091525958289965" y1="-12.091525958289962" x2="-16.390735187904177" y2="-16.39073518790417" stroke="#f2c84d" stroke-width="2.09" stroke-linecap="round"/><line x1="-3.141219039812961e-15" y1="-17.1" x2="-4.258096920635347e-15" y2="-23.18" stroke="#f2c84d" stroke-width="2.09" stroke-linecap="round"/><line x1="12.09152595828996" y1="-12.091525958289965" x2="16.390735187904166" y2="-16.390735187904177" stroke="#f2c84d" stroke-width="2.09" stroke-linecap="round"/>
+        </g>
+      </g>
+      <g filter="url(#soft-forest-right)" transform="translate(166.40 86.80) rotate(0.00) scale(1 1)">
+        
+        <g fill="#fffdf2" opacity="0.94">
+          <circle cx="-14.819999999999999" cy="1.976" r="9.88"/>
+          <circle cx="-2.964" cy="-3.952" r="12.844"/>
+          <circle cx="10.868" cy="0.988" r="10.373999999999999"/>
+          <rect x="-18.772" y="0" width="35.568" height="8.892" rx="4.446"/>
+        </g>
+      </g>
+      <g filter="url(#soft-forest-right)" transform="translate(115.20 230.80) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <rect x="-4.788" y="-2.7359999999999998" width="9.576" height="36.936" rx="2.7359999999999998" fill="#497a45"/>
+          <circle cx="-13.68" cy="-13.68" r="18.468" fill="#5b9b58"/>
+          <circle cx="12.311999999999998" cy="-12.311999999999998" r="17.099999999999998" fill="#5b9b58"/>
+          <circle cx="0" cy="-24.623999999999995" r="20.519999999999996" fill="#5b9b58"/>
+          <circle cx="-6.84" cy="-28.727999999999994" r="6.84" fill="#ffffff" opacity="0.22"/>
+        </g>
+      </g>
+      <g filter="url(#soft-forest-right)" transform="translate(499.20 266.80) rotate(0.00) scale(1 1)">
+        
+        <g fill="#5b9b58">
+          <circle cx="-12.35" cy="0.988" r="12.844"/>
+          <circle cx="0" cy="-3.952" r="15.808"/>
+          <circle cx="12.844" cy="0.988" r="11.856"/>
+        </g>
+      </g>
+      <g filter="url(#soft-forest-right)" transform="translate(243.20 284.80) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <line x1="0" y1="13.68" x2="0" y2="2.28" stroke="#497a45" stroke-width="1.9000000000000001" stroke-linecap="round"/>
+          <circle cx="0" cy="0" r="3.8000000000000003" fill="#e6b64a"/>
+          <circle cx="4.653657836759942e-16" cy="-7.6000000000000005" r="5.32" fill="#e87d7c"/><circle cx="7.228029523843166" cy="-2.3485291572496005" r="5.32" fill="#e87d7c"/><circle cx="4.467167917422796" cy="6.148529157249602" r="5.32" fill="#e87d7c"/><circle cx="-4.4671679174227945" cy="6.148529157249602" r="5.32" fill="#e87d7c"/><circle cx="-7.228029523843168" cy="-2.348529157249599" r="5.32" fill="#e87d7c"/>
+        </g>
+      </g>
+      <g filter="url(#soft-forest-right)" transform="translate(358.40 274.00) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <polygon points="-13.68,-10.032 13.68,-10.032 10.032,17.328 -10.032,17.328" fill="#b9763d" stroke="#497a45" stroke-width="1.3679999999999999"/>
+          <path d="M -12.768000000000002 -9.120000000000001 Q 0 -26.448 12.768000000000002 -9.120000000000001" fill="none" stroke="#497a45" stroke-width="1.824"/>
+        </g>
+      </g>
+      <g filter="url(#soft-forest-right)" transform="translate(377.60 241.60) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <circle r="10.259999999999998" fill="#83b94f"/>
+          <circle cx="-3.42" cy="-3.0779999999999994" r="2.394" fill="#ffffff" opacity="0.22"/>
+          <line x1="0" y1="-9.234" x2="1.3679999999999999" y2="-15.047999999999998" stroke="#497a45" stroke-width="1.3679999999999999" stroke-linecap="round"/>
+          <ellipse cx="4.446" cy="-12.653999999999998" rx="4.446" ry="2.223" fill="#497a45" transform="rotate(-22 4.446 -12.653999999999998)"/>
+        </g>
+      </g>
+</svg>

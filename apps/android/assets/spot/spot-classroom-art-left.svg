@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420" role="img" aria-label="美术课 原图">
+  
+    <defs>
+      <linearGradient id="sky-classroom-left" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#eef4fb"/>
+        <stop offset="1" stop-color="#fff7ec"/>
+      </linearGradient>
+      <filter id="soft-classroom-left" x="-30%" y="-30%" width="160%" height="160%">
+        <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#2f271f" flood-opacity="0.18"/>
+      </filter>
+    </defs>
+    <rect width="640" height="420" fill="url(#sky-classroom-left)"/>
+    <rect x="42" y="220" width="556" height="16" rx="6" fill="#6b5b4c"/><rect x="60" y="236" width="520" height="70" rx="5" fill="#efe0c5" stroke="#bc9d75" stroke-width="2"/><rect x="80" y="250" width="150" height="10" rx="5" fill="#bdd8e5"/><rect x="250" y="250" width="250" height="10" rx="5" fill="#e7c69b"/>
+    <rect x="0" y="286" width="640" height="134" fill="#caa77d"/><path d="M0 330 H640 M0 375 H640" stroke="#aa8762" stroke-width="3" opacity="0.55"/>
+    <rect x="12" y="12" width="616" height="396" rx="22" fill="none" stroke="#ffffff" stroke-width="4" opacity="0.35"/>
+  
+  
+      <g filter="url(#soft-classroom-left)" transform="translate(147.20 295.60) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <rect x="-18.772" y="-13.832" width="17.784" height="27.664" rx="1.976" fill="#c68b62" stroke="#526f88" stroke-width="1.235"/>
+          <rect x="0.988" y="-13.832" width="17.784" height="27.664" rx="1.976" fill="#c68b62" stroke="#526f88" stroke-width="1.235"/>
+          <line x1="0" y1="-11.856" x2="0" y2="12.35" stroke="#526f88" stroke-width="1.235"/>
+        </g>
+      </g>
+      <g filter="url(#soft-classroom-left)" transform="translate(467.20 292.00) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <path d="M -11.4 -5.32 H 9.5 L 7.6000000000000005 12.920000000000002 H -9.12 Z" fill="#7b9fc9" stroke="#526f88" stroke-width="1.14"/>
+          <path d="M 7.9799999999999995 -1.14 Q 17.48 -0.76 14.82 6.84" fill="none" stroke="#526f88" stroke-width="1.9000000000000001"/>
+          <path d="M -4.94 -9.5 Q -9.12 -17.48 -0.76 -22.04" fill="none" stroke="#ffffff" stroke-width="1.52" opacity="0.58"/>
+        </g>
+      </g>
+      <g filter="url(#soft-classroom-left)" transform="translate(550.40 162.40) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <circle cy="-10.64" r="11.4" fill="#e4b45a" opacity="0.12"/>
+          <polygon points="-9.5,-8.36 9.5,-8.36 6.08,-18.24 -6.08,-18.24" fill="#e4b45a" stroke="#526f88" stroke-width="1.14"/>
+          <line x1="0" y1="-7.6000000000000005" x2="0" y2="12.920000000000002" stroke="#526f88" stroke-width="2.28"/>
+          <rect x="-8.36" y="11.4" width="16.72" height="3.8000000000000003" rx="1.9000000000000001" fill="#526f88"/>
+        </g>
+      </g>
+      <g filter="url(#soft-classroom-left)" transform="translate(320.00 194.80) rotate(0.00) scale(1 1)">
+        
+        <g fill="#aab6c6" stroke="#526f88" stroke-width="1.33">
+          <rect x="-12.768" y="-15.96" width="25.536" height="17.024" rx="4.256"/>
+          <rect x="-15.96" y="2.66" width="31.92" height="20.216" rx="5.32"/>
+          <line x1="0" y1="-15.96" x2="0" y2="-26.6" stroke="#526f88" stroke-width="2.128"/>
+          <circle cy="-27.664" r="3.7240000000000006"/>
+        </g>
+        <circle cx="-5.32" cy="-8.512" r="2.394" fill="#526f88"/>
+        <circle cx="5.32" cy="-8.512" r="2.394" fill="#526f88"/>
+      </g>
+      <g filter="url(#soft-classroom-left)" transform="translate(115.20 94.00) rotate(0.00) scale(1 1)">
+        <polygon points="8.935023046579089e-16,-14.592 3.573734333938237,-4.918823325799681 13.87781668577888,-4.509175981919233 5.782423619074534,1.8788233257996805 8.576962401451768,11.805175981919234 3.7229262694079544e-16,6.080000000000001 -8.576962401451766,11.805175981919234 -5.782423619074534,1.8788233257996811 -13.877816685778882,-4.509175981919231 -3.573734333938238,-4.91882332579968" fill="#e8c84c" stroke="#526f88" stroke-width="0.7600000000000001"/>
+      </g>
+      <g filter="url(#soft-classroom-left)" transform="translate(230.40 245.20) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <circle r="9.120000000000001" fill="#dd5b50"/>
+          <circle cx="-3.0400000000000005" cy="-2.736" r="2.1280000000000006" fill="#ffffff" opacity="0.22"/>
+          <line x1="0" y1="-8.208000000000002" x2="1.2160000000000002" y2="-13.376000000000001" stroke="#526f88" stroke-width="1.2160000000000002" stroke-linecap="round"/>
+          <ellipse cx="3.9520000000000004" cy="-11.248000000000001" rx="3.9520000000000004" ry="1.9760000000000002" fill="#526f88" transform="rotate(-22 3.9520000000000004 -11.248000000000001)"/>
+        </g>
+      </g>
+      <g filter="url(#soft-classroom-left)" transform="translate(531.20 324.40) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <circle r="10.259999999999998" fill="#d985b4" stroke="#526f88" stroke-width="1.0259999999999998"/>
+          <path d="M -9.917999999999997 0 Q 0 -8.207999999999998 9.917999999999997 0 Q 0 8.207999999999998 -9.917999999999997 0" fill="none" stroke="#526f88" stroke-width="0.855"/>
+        </g>
+      </g>
+      <g filter="url(#soft-classroom-left)" transform="translate(396.80 158.80) rotate(0.00) scale(1 1)">
+        
+        <g fill="#b98a63" stroke="#526f88" stroke-width="0.7600000000000001">
+          <ellipse cy="5.472" rx="7.6000000000000005" ry="6.080000000000001"/>
+          <circle cy="-3.0400000000000005" r="6.688000000000001"/>
+          <polygon points="-5.472,-6.688000000000001 -1.824,-13.376000000000001 0.6080000000000001,-6.688000000000001"/>
+          <polygon points="5.472,-6.688000000000001 1.824,-13.376000000000001 -0.6080000000000001,-6.688000000000001"/>
+        </g>
+        <circle cx="-2.1280000000000006" cy="-3.648" r="0.7600000000000001" fill="#526f88"/>
+        <circle cx="2.1280000000000006" cy="-3.648" r="0.7600000000000001" fill="#526f88"/>
+      </g>
+</svg>

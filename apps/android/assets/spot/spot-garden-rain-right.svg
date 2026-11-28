@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420" role="img" aria-label="雨后花园 变化图">
+  
+    <defs>
+      <linearGradient id="sky-garden-right" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#e8f8df"/>
+        <stop offset="1" stop-color="#fff8e8"/>
+      </linearGradient>
+      <filter id="soft-garden-right" x="-30%" y="-30%" width="160%" height="160%">
+        <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#2f271f" flood-opacity="0.18"/>
+      </filter>
+    </defs>
+    <rect width="640" height="420" fill="url(#sky-garden-right)"/>
+    <path d="M0 292 Q95 212 205 290 Q330 194 470 291 Q555 227 640 282 V320 H0 Z" fill="#7fbd73" opacity="0.62"/><path d="M0 306 Q120 260 240 305 Q380 252 520 302 Q585 280 640 300 V330 H0 Z" fill="#67a85d" opacity="0.72"/>
+    <rect x="0" y="292" width="640" height="128" fill="#b7d986"/><path d="M0 306 Q 160 279 320 306 T 640 302" fill="none" stroke="#ffffff" stroke-width="5" opacity="0.18"/>
+    <rect x="12" y="12" width="616" height="396" rx="22" fill="none" stroke="#ffffff" stroke-width="4" opacity="0.35"/>
+  
+  
+      <g filter="url(#soft-garden-right)" transform="translate(307.20 79.60) rotate(0.00) scale(1 1)">
+        
+        <g fill="#d4e3ed" opacity="0.94">
+          <circle cx="-18.240000000000002" cy="2.4320000000000004" r="12.160000000000002"/>
+          <circle cx="-3.648" cy="-4.864000000000001" r="15.808000000000002"/>
+          <circle cx="13.376000000000001" cy="1.2160000000000002" r="12.768"/>
+          <rect x="-23.104000000000003" y="0" width="43.776" height="10.944" rx="5.472"/>
+        </g>
+      </g>
+      <g filter="url(#soft-garden-right)" transform="translate(153.60 288.40) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <line x1="0" y1="16.416" x2="0" y2="2.7359999999999998" stroke="#4e7c45" stroke-width="2.2800000000000002" stroke-linecap="round"/>
+          <circle cx="0" cy="0" r="4.5600000000000005" fill="#e6b64a"/>
+          <circle cx="5.584389404111931e-16" cy="-9.120000000000001" r="6.384000000000001" fill="#9b82cd"/><circle cx="8.673635428611801" cy="-2.818234988699521" r="6.384000000000001" fill="#9b82cd"/><circle cx="5.3606015009073555" cy="7.378234988699521" r="6.384000000000001" fill="#9b82cd"/><circle cx="-5.360601500907355" cy="7.378234988699521" r="6.384000000000001" fill="#9b82cd"/><circle cx="-8.673635428611801" cy="-2.8182349886995195" r="6.384000000000001" fill="#9b82cd"/>
+        </g>
+      </g>
+      <g filter="url(#soft-garden-right)" transform="translate(326.40 306.40) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <line x1="0" y1="17.784" x2="0" y2="2.964" stroke="#4e7c45" stroke-width="2.47" stroke-linecap="round"/>
+          <circle cx="0" cy="0" r="4.94" fill="#e6b64a"/>
+          <circle cx="6.049755187787925e-16" cy="-9.88" r="6.916" fill="#e2b957"/><circle cx="9.396438380996116" cy="-3.0530879044244803" r="6.916" fill="#e2b957"/><circle cx="5.807318292649635" cy="7.993087904424481" r="6.916" fill="#e2b957"/><circle cx="-5.807318292649634" cy="7.993087904424481" r="6.916" fill="#e2b957"/><circle cx="-9.396438380996118" cy="-3.0530879044244794" r="6.916" fill="#e2b957"/>
+        </g>
+      </g>
+      <g filter="url(#soft-garden-right)" transform="translate(486.40 288.40) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <line x1="0" y1="15.047999999999998" x2="0" y2="2.5079999999999996" stroke="#4e7c45" stroke-width="2.09" stroke-linecap="round"/>
+          <circle cx="0" cy="0" r="4.18" fill="#e6b64a"/>
+          <circle cx="5.119023620435936e-16" cy="-8.36" r="5.852" fill="#df7b82"/><circle cx="7.9508324762274825" cy="-2.58338207297456" r="5.852" fill="#df7b82"/><circle cx="4.9138847091650755" cy="6.7633820729745615" r="5.852" fill="#df7b82"/><circle cx="-4.913884709165075" cy="6.7633820729745615" r="5.852" fill="#df7b82"/><circle cx="-7.950832476227484" cy="-2.583382072974559" r="5.852" fill="#df7b82"/>
+        </g>
+      </g>
+      <g filter="url(#soft-garden-right)" transform="translate(416.00 166.00) rotate(35.00) scale(1 1)">
+        
+        <g>
+          <ellipse cx="-6.84" cy="0" rx="8.207999999999998" ry="6.155999999999999" fill="#c487d0" transform="rotate(-24 -6.84 0)"/>
+          <ellipse cx="6.84" cy="0" rx="8.207999999999998" ry="6.155999999999999" fill="#c487d0" transform="rotate(24 6.84 0)"/>
+          <line x1="0" y1="-7.523999999999999" x2="0" y2="8.207999999999998" stroke="#4e7c45" stroke-width="1.8809999999999998" stroke-linecap="round"/>
+        </g>
+      </g>
+      <g filter="url(#soft-garden-right)" transform="translate(256.00 338.80) rotate(0.00) scale(1 1)">
+        
+        <g fill="#9ed7e7" opacity="0.94">
+          <circle cx="-22.8" cy="3.04" r="15.200000000000001"/>
+          <circle cx="-4.56" cy="-6.08" r="19.76"/>
+          <circle cx="16.72" cy="1.52" r="15.959999999999999"/>
+          <rect x="-28.88" y="0" width="54.72" height="13.68" rx="6.84"/>
+        </g>
+      </g>
+</svg>

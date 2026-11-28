@@ -13,6 +13,7 @@ var _ingredient_ids: Array[String] = []
 var _tool_rects: Array[Rect2] = []
 var _tool_ids: Array[String] = []
 var _plate_rect := Rect2()
+var _workbench_rect := Rect2()
 var _recipe_rect := Rect2()
 var _last_touch_msec := -1000
 var _notice := ""
@@ -146,6 +147,10 @@ func _layout() -> void:
 	var ingredient_panel_height := maxf(166.0, main_height - _plate_rect.size.y - 16.0)
 	var tool_panel_rect := Rect2(Vector2(width - 328.0, main_top + 120.0), Vector2(302.0, ingredient_panel_height))
 	var ingredient_panel_rect := Rect2(Vector2(26.0, main_top), Vector2(width - 378.0, ingredient_panel_height))
+	_workbench_rect = Rect2(
+		Vector2(ingredient_panel_rect.position.x + 14.0, ingredient_panel_rect.end.y - 96.0),
+		Vector2(ingredient_panel_rect.size.x - 28.0, 82.0)
+	)
 	_ingredient_rects.clear()
 	_ingredient_ids.clear()
 	var ingredients: Array = engine.state.get("ingredientCatalog", []) if engine != null else []
@@ -153,7 +158,7 @@ func _layout() -> void:
 	var rows := maxi(1, int(ceil(float(ingredients.size()) / float(columns))))
 	var card_gap := 10.0
 	var card_width := (ingredient_panel_rect.size.x - 28.0 - card_gap * float(columns - 1)) / float(columns)
-	var card_height := clampf((ingredient_panel_rect.size.y - 58.0 - card_gap * float(rows - 1)) / float(maxi(1, rows)), 88.0, 126.0)
+	var card_height := clampf((ingredient_panel_rect.size.y - 166.0 - card_gap * float(rows - 1)) / float(maxi(1, rows)), 70.0, 118.0)
 	for index in ingredients.size():
 		if not ingredients[index] is Dictionary:
 			continue
@@ -244,6 +249,7 @@ func _draw_recipe() -> void:
 func _draw_stations() -> void:
 	if engine == null:
 		return
+	var current_station := str(engine.station_for_current_step())
 	var ingredients: Array = engine.state.get("ingredientCatalog", [])
 	if not _ingredient_rects.is_empty():
 		var first := _ingredient_rects[0]
@@ -254,7 +260,7 @@ func _draw_stations() -> void:
 			panel
 		)
 		var font := PlaygroundUI.font()
-		draw_string(font, Vector2(panel.position.x + 15.0, panel.position.y + 30.0), "食材架 · 点一种食材拿下来", HORIZONTAL_ALIGNMENT_LEFT, panel.size.x - 30.0, 17, accent)
+		draw_string(font, Vector2(panel.position.x + 15.0, panel.position.y + 30.0), "食材架 · 点一种食材拿下来" + ("  ← 现在做这里" if current_station == "shelf" else ""), HORIZONTAL_ALIGNMENT_LEFT, panel.size.x - 30.0, 17, accent)
 		for index in _ingredient_rects.size():
 			var rect := _ingredient_rects[index]
 			var ingredient: Dictionary = ingredients[index] if index < ingredients.size() else {}
@@ -265,6 +271,7 @@ func _draw_stations() -> void:
 			)
 			_draw_ingredient_art(ingredient, rect.position + Vector2(rect.size.x * 0.5, rect.size.y * 0.42), minf(32.0, rect.size.y * 0.28))
 			draw_string(font, rect.position + Vector2(7.0, rect.size.y - 11.0), str(ingredient.get("name", "食材")), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 14.0, 15, PlaygroundUI.INK)
+		_draw_workbench(font)
 	var tools: Array = engine.state.get("toolCatalog", [])
 	if not _tool_rects.is_empty():
 		var tool_first := _tool_rects[0]
@@ -281,8 +288,9 @@ func _draw_stations() -> void:
 			var tool: Dictionary = tools[index] if index < tools.size() else {}
 			var hover := rect == _hover_rect
 			var tint := PlaygroundUI.color(str(tool.get("color", "#c08a50")))
+			var active_tool := current_station in ["prep", "cook"] and str(tool.get("id", "")) == _current_tool_id()
 			draw_style_box(
-				PlaygroundUI.style(PlaygroundUI.mix(tint, Color.WHITE, 0.76 if not hover else 0.62), 15, tint, 2, 4 if hover else 2, Color(0, 0, 0, 0.08)),
+				PlaygroundUI.style(PlaygroundUI.mix(tint, Color.WHITE, 0.76 if not hover and not active_tool else 0.58), 15, tint, 3 if active_tool else 2, 4 if hover else 2, Color(0, 0, 0, 0.08)),
 				rect
 			)
 			_draw_tool_art(str(tool.get("id", "")), rect.position + Vector2(28.0, rect.size.y * 0.48), minf(22.0, rect.size.y * 0.28), tint)
@@ -294,8 +302,54 @@ func _draw_stations() -> void:
 	draw_circle(_plate_rect.position + Vector2(54.0, 62.0), 34.0, Color.WHITE)
 	draw_arc(_plate_rect.position + Vector2(54.0, 62.0), 32.0, 0, TAU, 32, Color(accent, 0.45), 3.0, true)
 	draw_circle(_plate_rect.position + Vector2(54.0, 62.0), 23.0, Color(accent, 0.12))
-	draw_string(PlaygroundUI.font(), _plate_rect.position + Vector2(104.0, 45.0), "装盘", HORIZONTAL_ALIGNMENT_LEFT, 180.0, 23, PlaygroundUI.INK)
+	var plate_active := current_station == "plate"
+	if plate_active:
+		draw_rect(_plate_rect, Color(accent, 0.10))
+		draw_arc(_plate_rect.get_center(), 44.0 + sin(_clock * 5.0) * 3.0, 0, TAU, 32, Color(accent, 0.30), 2.0, true)
+	draw_string(PlaygroundUI.font(), _plate_rect.position + Vector2(104.0, 45.0), "装盘" + ("  ← 现在做这里" if plate_active else ""), HORIZONTAL_ALIGNMENT_LEFT, 180.0, 23, PlaygroundUI.INK)
 	draw_string(PlaygroundUI.font(), _plate_rect.position + Vector2(104.0, 74.0), "做好最后一步再点", HORIZONTAL_ALIGNMENT_LEFT, 188.0, 14, PlaygroundUI.INK_SOFT)
+
+
+func _draw_workbench(font: Font) -> void:
+	draw_style_box(
+		PlaygroundUI.style(PlaygroundUI.mix(Color("#c99c66"), Color.WHITE, 0.70), 15, PlaygroundUI.mix(accent, Color.WHITE, 0.40), 2),
+		_workbench_rect
+	)
+	draw_string(font, _workbench_rect.position + Vector2(14.0, 21.0), "工作台 · 食材会留在这里，下一步再加工", HORIZONTAL_ALIGNMENT_LEFT, _workbench_rect.size.x - 28.0, 14, Color("#6f523b"))
+	var held: Dictionary = engine.held_item() if engine != null else {}
+	var current_step: Dictionary = engine.current_step() if engine != null else {}
+	if held.is_empty():
+		draw_arc(_workbench_rect.position + Vector2(49.0, 55.0), 22.0, 0, TAU, 28, Color(accent, 0.24), 2.0, true)
+		draw_string(font, _workbench_rect.position + Vector2(82.0, 58.0), "先从左边食材架拿一样食材", HORIZONTAL_ALIGNMENT_LEFT, _workbench_rect.size.x - 98.0, 16, PlaygroundUI.INK_SOFT)
+		return
+	_draw_ingredient_art(held, _workbench_rect.position + Vector2(49.0, 55.0), 24.0)
+	var stage := str(held.get("stage", "fresh"))
+	var stage_name: String = {
+		"fresh": "刚拿到",
+		"wash": "洗好了",
+		"cut": "切好了",
+		"mix": "拌好了",
+		"cook": "煮熟了",
+		"steam": "蒸好了",
+		"bake": "烤好了",
+		"plated": "已经装盘",
+	}.get(stage, "在工作台")
+	draw_string(font, _workbench_rect.position + Vector2(82.0, 50.0), str(held.get("name", "食材")), HORIZONTAL_ALIGNMENT_LEFT, 130.0, 18, PlaygroundUI.INK)
+	draw_string(font, _workbench_rect.position + Vector2(82.0, 70.0), "状态：" + str(stage_name), HORIZONTAL_ALIGNMENT_LEFT, 150.0, 14, accent)
+	var cue_x := _workbench_rect.position.x + 252.0
+	draw_line(Vector2(cue_x, _workbench_rect.position.y + 42.0), Vector2(cue_x + 106.0, _workbench_rect.position.y + 42.0), Color(accent, 0.25), 2.0, true)
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(cue_x + 114.0, _workbench_rect.position.y + 42.0),
+		Vector2(cue_x + 102.0, _workbench_rect.position.y + 36.0),
+		Vector2(cue_x + 102.0, _workbench_rect.position.y + 48.0),
+	]), Color(accent, 0.55))
+	draw_string(font, Vector2(cue_x, _workbench_rect.position.y + 68.0), "下一步：%s" % str(current_step.get("label", "看菜谱")), HORIZONTAL_ALIGNMENT_LEFT, 300.0, 14, PlaygroundUI.INK_SOFT)
+
+
+func _current_tool_id() -> String:
+	if engine == null:
+		return ""
+	return str(engine.current_step().get("tool", ""))
 
 
 func _draw_notice() -> void:

@@ -264,6 +264,12 @@ func consume_events(events: Array) -> void:
 					fx.emit_burst(point, Color("#f4d36d"), 20, {"speed": 82.0, "life": 0.52, "size": 3.4, "kind": "star"})
 					fx.popup("进球！", point + Vector2(0.0, -22.0), Color("#8b6421"), 22, 0.78)
 					fx.shake(4.0, 0.22)
+			"golden_goal":
+				flash_notice("平局进入金球加时，下一分决定胜负！", 3.0)
+				if is_instance_valid(fx):
+					fx.ring(point, Color("#f4d36d"), _rink_rect.size.y * 0.34, 0.8, 5.0)
+					fx.shake(3.2, 0.18)
+				AudioFX.play("confirm")
 			"escape":
 				flash_notice("冰球从边线溜走了，已放回中间。")
 				AudioFX.play("wrong")
@@ -422,6 +428,9 @@ func _draw_targets(shake: Vector2) -> void:
 		draw_arc(center, radius, 0.0, TAU, 44, ring_color, maxf(3.0, radius * 0.12), true)
 		draw_arc(center, radius * 0.66, 0.0, TAU, 32, Color(ring_color, 0.52), maxf(1.5, radius * 0.05), true)
 		_draw_star(center, radius * 0.35, Color("#f5d979") if lit else Color(accent, 0.74), _clock * 0.25 + float(index))
+		if int(target.get("requiresBounce", 0)) > 0:
+			for bounce in int(target.get("requiresBounce", 0)):
+				draw_arc(center, radius + 7.0 + float(bounce) * 5.0, -PI * 0.7, PI * 0.7, 18, Color("#68b6cf"), 2.0, true)
 		if not lit:
 			draw_string(
 				PlaygroundUI.font(),
@@ -515,6 +524,8 @@ func _draw_hud() -> void:
 		score = "%s  %s : %s  %s" % [left_name, int(scores[0]), int(scores[1]), right_name]
 	else:
 		score = "目标  %s / %s" % [int(engine.state.get("targetsHit", 0)), int(engine.state.get("targetTotal", 0))]
+		if bool(engine.state.get("goldenGoal", false)):
+			score = "金球加时 · " + score
 	draw_string(
 		PlaygroundUI.font(),
 		Vector2(card.position.x + card.size.x * 0.33, card.position.y + card.size.y * 0.62),

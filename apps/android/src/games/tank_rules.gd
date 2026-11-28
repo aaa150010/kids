@@ -1,7 +1,7 @@
 class_name TankRules
 extends GameSession
 
-const VERSION := 1
+const VERSION := 2
 const LOGIC_HZ := 120
 const LOGIC_STEP := 1.0 / float(LOGIC_HZ)
 const BANDS := ["easy", "normal", "challenge"]
@@ -18,6 +18,7 @@ const PLAYER_SHOT_SPEED := 14.0
 const EMITTER_SHOT_SPEED := 8.0
 const FIRE_COOLDOWN := 0.18
 const MAX_BULLETS := 24
+const MAX_ENEMIES := 32
 const MAX_EVENTS := 64
 const MAX_FRAME_STEPS := 32
 const SOLUTION_MAX_SECONDS := 120.0
@@ -68,6 +69,7 @@ func create_session(context: Dictionary) -> Dictionary:
 			"respawnY": _int_value(start.get("y", 0), 0),
 			"respawnCheckpoint": "",
 			"fireCooldown": 0.0,
+			"rapidUntil": 0.0,
 			"invuln": 0.0,
 			"hits": 0,
 		})
@@ -82,6 +84,9 @@ func create_session(context: Dictionary) -> Dictionary:
 		var period := maxf(0.2, _float_value(emitter.get("period", 2.0), 2.0))
 		var delay := clampf(_float_value(emitter.get("phase", period * 0.5), period * 0.5), 0.0, period)
 		emitter_timers.append(delay)
+	var waves_value: Variant = level.get("waves", [])
+	var waves: Array = waves_value if waves_value is Array else []
+	var base_value: Variant = level.get("base", {})
 	state.merge({
 		"tankVersion": VERSION,
 		"gameId": "tank",
@@ -105,6 +110,15 @@ func create_session(context: Dictionary) -> Dictionary:
 		"bullets": [],
 		"nextBulletId": 1,
 		"emitterTimers": emitter_timers,
+		"base": base_value if base_value is Dictionary else {},
+		"baseAlive": true,
+		"enemies": [],
+		"destroyedBricks": [],
+		"waves": waves,
+		"waveIndex": 0,
+		"waveElapsed": 0.0,
+		"nextEnemyIndex": 0,
+		"enemiesDestroyed": 0,
 		"shotsFired": 0,
 		"shieldBreaks": 0,
 		"hintsUsed": 0,
@@ -152,7 +166,7 @@ func move_tank(seat: int, direction: String) -> Dictionary:
 	tank.y = target.y
 	_set_tank(seat, tank)
 	var collected := _collect_at(seat, target)
-	_add_event({"type": "move", "seat": seat, "x": target.x, "y": target.y})
+	_add_event({"type": "move", "seat": seat, "x": target.x, "y": target.y, "dir": direction})
 	if _all_goals_lit():
 		_finish()
 	return {
@@ -211,6 +225,8 @@ func fire(seat: int) -> Dictionary:
 	state.bullets = bullets_value
 	state.shotsFired = int(state.get("shotsFired", 0)) + 1
 	tank.fireCooldown = FIRE_COOLDOWN
+	if float(tank.get("rapidUntil", 0.0)) > float(state.get("elapsed", 0.0)):
+		tank.fireCooldown = 0.08
 	_set_tank(seat, tank)
 	_add_event({
 		"type": "fire",
@@ -341,6 +357,7 @@ func restore(value: Dictionary) -> bool:
 			"respawnY": respawn_y,
 			"respawnCheckpoint": str(tank.get("respawnCheckpoint", "")),
 			"fireCooldown": fire_cooldown,
+			"rapidUntil": maxf(0.0, _finite_float(tank.get("rapidUntil", 0.0))),
 			"invuln": invuln,
 			"hits": maxi(0, _strict_int(tank.get("hits", 0))),
 		})
@@ -431,7 +448,7 @@ func restore(value: Dictionary) -> bool:
 		var owner := _strict_int(bullet.get("owner", -1))
 		if bullet_id <= 0 or bullet_ids.has(bullet_id):
 			return _reject_restore()
-		if not direction in DIRECTIONS or not kind in ["player", "emitter"]:
+		if not direction in DIRECTIONS or not kind in ["player", "emitter", "enemy"]:
 			return _reject_restore()
 		if speed <= 0.0 or speed > 40.0:
 			return _reject_restore()
@@ -451,6 +468,81 @@ func restore(value: Dictionary) -> bool:
 		})
 	state.bullets = bullets
 	state.nextBulletId = maxi(int(state.get("nextBulletId", 1)), int(bullet_ids.size()) + 1)
+	var base_value: Variant = state.get("base", {})
+	var base_cell_value := Vector2i(-1, -1)
+	if base_value is Dictionary and not base_value.is_empty():
+		base_cell_value = _cell(base_value)
+	if base_cell_value != Vector2i(-1, -1) and (
+		not _inside(base_cell_value, int(level.width), int(level.height))
+		or _layout_wall(level.get("layout", []), base_cell_value, int(level.width))
+	):
+		return _reject_restore()
+	state.base = base_value if base_value is Dictionary else {}
+	state.baseAlive = bool(state.get("baseAlive", true)) if base_cell_value != Vector2i(-1, -1) else true
+	var destroyed_value: Variant = state.get("destroyedBricks", [])
+	if not destroyed_value is Array:
+		return _reject_restore()
+	var destroyed: Array = []
+	for raw in destroyed_value:
+		var key := str(raw)
+		var parts := key.split(":")
+		if parts.size() != 2:
+			return _reject_restore()
+		var brick_cell := Vector2i(int(parts[0]), int(parts[1]))
+		if not _inside(brick_cell, int(level.width), int(level.height)) or tile_at(brick_cell) != "B" or key in destroyed:
+			return _reject_restore()
+		destroyed.append(key)
+	state.destroyedBricks = destroyed
+	var waves: Array = level.get("waves", []) if level.get("waves") is Array else []
+	state.waves = waves
+	var enemies_value: Variant = state.get("enemies", [])
+	if not enemies_value is Array or (enemies_value as Array).size() > MAX_ENEMIES:
+		return _reject_restore()
+	var enemies: Array = []
+	var enemy_ids := {}
+	for raw in enemies_value:
+		if not raw is Dictionary:
+			return _reject_restore()
+		var enemy: Dictionary = raw
+		var identifier := str(enemy.get("id", "")).strip_edges()
+		if identifier.is_empty() or enemy_ids.has(identifier):
+			return _reject_restore()
+		var ex := _strict_int(enemy.get("x", null))
+		var ey := _strict_int(enemy.get("y", null))
+		if not _inside(Vector2i(ex, ey), int(level.width), int(level.height)) or _tank_cell_blocked(Vector2i(ex, ey), -1):
+			return _reject_restore()
+		var path_value: Variant = enemy.get("path", [])
+		if not path_value is Array or (path_value as Array).is_empty():
+			return _reject_restore()
+		var path: Array = []
+		for direction_value in path_value:
+			if not str(direction_value) in DIRECTIONS:
+				return _reject_restore()
+			path.append(str(direction_value))
+		var direction := str(enemy.get("dir", ""))
+		if not direction in DIRECTIONS:
+			return _reject_restore()
+		enemy_ids[identifier] = true
+		enemies.append({
+			"id": identifier,
+			"wave": maxi(0, _strict_int(enemy.get("wave", 0))),
+			"x": ex,
+			"y": ey,
+			"dir": direction,
+			"path": path,
+			"pathIndex": posmod(_strict_int(enemy.get("pathIndex", 0)), path.size()),
+			"moveEvery": clampf(_finite_float(enemy.get("moveEvery", 0.48)), 0.22, 2.0),
+			"moveTimer": clampf(_finite_float(enemy.get("moveTimer", 0.2)), 0.0, 2.0),
+			"fireEvery": clampf(_finite_float(enemy.get("fireEvery", 1.8)), 0.55, 8.0),
+			"fireTimer": clampf(_finite_float(enemy.get("fireTimer", 1.0)), 0.0, 8.0),
+			"hp": clampi(_strict_int(enemy.get("hp", 1)), 1, 3),
+			"kind": str(enemy.get("kind", "scout")),
+		})
+	state.enemies = enemies
+	state.waveIndex = maxi(0, _strict_int(state.get("waveIndex", 0)))
+	state.waveElapsed = maxf(0.0, _finite_float(state.get("waveElapsed", 0.0)))
+	state.nextEnemyIndex = maxi(0, _strict_int(state.get("nextEnemyIndex", 0)))
+	state.enemiesDestroyed = maxi(0, _strict_int(state.get("enemiesDestroyed", 0)))
 	state.elapsed = maxf(0.0, _finite_float(state.get("elapsed", 0.0)))
 	state.shotsFired = maxi(0, _strict_int(state.get("shotsFired", 0)))
 	state.shieldBreaks = maxi(0, _strict_int(state.get("shieldBreaks", 0)))
@@ -462,14 +554,32 @@ func restore(value: Dictionary) -> bool:
 	state.levelTitle = str(level.get("title", "坦克小卫士"))
 	state.levelBand = str(level.get("band", "easy"))
 	state.winner = -1
+	var defense_level := not (state.get("waves", []) as Array).is_empty()
 	if phase == "finished":
-		if not _all_goals_lit():
-			return _reject_restore()
-		state.phase = "finished"
-		state.reason = str(state.get("reason", "所有终点都亮啦"))
-		state.outcome = "played" if mode == "classic" else "win"
-		state.stars = stars()
-	elif _all_goals_lit():
+		if not bool(state.get("baseAlive", true)):
+			state.phase = "finished"
+			state.reason = str(state.get("reason", "基地被击中了，再试一次吧"))
+			state.outcome = "loss"
+			state.stars = 0
+		elif defense_level:
+			if not _all_waves_cleared():
+				return _reject_restore()
+			state.phase = "finished"
+			state.reason = str(state.get("reason", "基地守住了，所有敌车都退场啦"))
+			state.outcome = "played" if mode == "classic" else "win"
+			state.stars = stars()
+		else:
+			if not _all_goals_lit():
+				return _reject_restore()
+			state.phase = "finished"
+			state.reason = str(state.get("reason", "所有终点都亮啦"))
+			state.outcome = "played" if mode == "classic" else "win"
+			state.stars = stars()
+	elif not bool(state.get("baseAlive", true)):
+		_base_destroyed("restore")
+	elif defense_level and _all_waves_cleared():
+		_finish()
+	elif not defense_level and _all_goals_lit():
 		_finish()
 	else:
 		state.phase = "playing"
@@ -490,13 +600,16 @@ func result() -> Dictionary:
 	return {
 		"winner": -1,
 		"phase": "finished",
-		"reason": str(state.get("reason", "所有终点都亮啦")),
-		"outcome": "played" if str(state.get("modeId", "adventure")) == "classic" else "win",
+		"reason": str(state.get("reason", "任务完成")),
+		"outcome": str(state.get("outcome", "played" if str(state.get("modeId", "adventure")) == "classic" else "win")),
 		"stars": int(state.get("stars", stars())),
 		"shots": int(state.get("shotsFired", 0)),
 		"parShots": int(_level().get("parShots", 0)),
 		"starsCollected": (state.get("pickupsCollected", []) as Array).size(),
 		"starTotal": (_level().get("pickups", []) as Array).size(),
+		"enemiesDestroyed": int(state.get("enemiesDestroyed", 0)),
+		"enemiesTotal": _enemy_total(),
+		"baseAlive": bool(state.get("baseAlive", true)),
 		"shieldBreaks": int(state.get("shieldBreaks", 0)),
 		"elapsed": float(state.get("elapsed", 0.0)),
 		"levelId": int(state.get("levelId", 1)),
@@ -504,8 +617,16 @@ func result() -> Dictionary:
 
 
 func stars() -> int:
-	if str(state.get("phase", "")) != "finished":
+	if str(state.get("phase", "")) != "finished" or not bool(state.get("baseAlive", true)):
 		return 0
+	if not (state.get("waves", []) as Array).is_empty():
+		var clean := int(state.get("shieldBreaks", 0)) == 0
+		var all_enemies := int(state.get("enemiesDestroyed", 0)) >= _enemy_total()
+		if clean and all_enemies:
+			return 3
+		if int(state.get("shieldBreaks", 0)) <= 1:
+			return 2
+		return 1
 	var level := _level()
 	var pickups: Array = level.get("pickups", [])
 	var collected := (state.get("pickupsCollected", []) as Array).size()
@@ -518,6 +639,14 @@ func stars() -> int:
 	if shots <= par + 3 and enough_stars:
 		return 2
 	return 1
+
+
+func _enemy_total() -> int:
+	var total := 0
+	for raw_wave in state.get("waves", []):
+		if raw_wave is Dictionary and raw_wave.get("enemies") is Array:
+			total += (raw_wave.enemies as Array).size()
+	return total
 
 
 func drain_events() -> Array:
@@ -544,6 +673,26 @@ func tank_at(seat: int) -> Dictionary:
 
 func tank_count() -> int:
 	return (state.get("tanks", []) as Array).size()
+
+
+func enemy_count() -> int:
+	return (state.get("enemies", []) as Array).size()
+
+
+func wave_number() -> int:
+	return mini((state.get("waves", []) as Array).size(), int(state.get("waveIndex", 0)) + 1)
+
+
+func wave_total() -> int:
+	return (state.get("waves", []) as Array).size()
+
+
+func total_enemy_count() -> int:
+	return _enemy_total()
+
+
+func base_alive() -> bool:
+	return bool(state.get("baseAlive", true))
 
 
 func mover_cell(mover: Dictionary) -> Vector2i:
@@ -597,10 +746,231 @@ func _step(delta: float) -> void:
 		tanks_value[index] = tank
 	state.tanks = tanks_value
 	_tick_emitters(delta)
+	_tick_defense(delta)
 	_tick_bullets(delta)
 	_check_mover_contacts()
-	if str(state.get("phase", "")) == "playing" and _all_goals_lit():
-		_finish()
+	if str(state.get("phase", "")) == "playing":
+		if _all_waves_cleared() or _all_goals_lit():
+			_finish()
+
+
+func _tick_defense(delta: float) -> void:
+	var waves: Array = state.get("waves", [])
+	if waves.is_empty() or not bool(state.get("baseAlive", true)):
+		return
+	var wave_index := int(state.get("waveIndex", 0))
+	if wave_index >= waves.size():
+		return
+	state.waveElapsed = maxf(0.0, float(state.get("waveElapsed", 0.0)) + delta)
+	var wave_value: Variant = waves[wave_index]
+	if not wave_value is Dictionary:
+		state.waveIndex = wave_index + 1
+		state.waveElapsed = 0.0
+		state.nextEnemyIndex = 0
+		return
+	var wave: Dictionary = wave_value
+	var spawns_value: Variant = wave.get("enemies", [])
+	var spawns: Array = spawns_value if spawns_value is Array else []
+	var next_index := int(state.get("nextEnemyIndex", 0))
+	while next_index < spawns.size():
+		var raw: Variant = spawns[next_index]
+		if not raw is Dictionary:
+			next_index += 1
+			continue
+		var enemy: Dictionary = raw
+		var spawn_delay := maxf(0.0, _float_value(enemy.get("delay", 0.0), 0.0))
+		if float(state.waveElapsed) < spawn_delay:
+			break
+		_spawn_enemy(wave_index, next_index, enemy)
+		next_index += 1
+	state.nextEnemyIndex = next_index
+	_tick_enemies(delta)
+
+
+func _spawn_enemy(wave_index: int, enemy_index: int, source: Dictionary) -> void:
+	if (state.get("enemies", []) as Array).size() >= MAX_ENEMIES:
+		return
+	var cell := _cell(source)
+	if not _inside(cell, width(), height()):
+		return
+	var path_value: Variant = source.get("path", [])
+	var path: Array = []
+	if path_value is Array:
+		for direction in path_value:
+			if str(direction) in DIRECTIONS:
+				path.append(str(direction))
+	if path.is_empty():
+		path = ["down", "down", "left", "down", "right"]
+	var enemies_value: Variant = state.get("enemies", [])
+	var enemies: Array = enemies_value if enemies_value is Array else []
+	var identifier := "w%s-e%s" % [wave_index + 1, enemy_index + 1]
+	enemies.append({
+		"id": identifier,
+		"wave": wave_index,
+		"x": cell.x,
+		"y": cell.y,
+		"dir": _safe_direction(str(source.get("dir", path[0]))),
+		"path": path,
+		"pathIndex": 0,
+		"moveEvery": maxf(0.22, _float_value(source.get("moveEvery", 0.48), 0.48)),
+		"moveTimer": maxf(0.05, _float_value(source.get("phase", 0.35), 0.35)),
+		"fireEvery": maxf(0.55, _float_value(source.get("fireEvery", 1.8), 1.8)),
+		"fireTimer": maxf(0.2, _float_value(source.get("firePhase", 1.0), 1.0)),
+		"hp": clampi(_int_value(source.get("hp", 1), 1), 1, 3),
+		"kind": str(source.get("kind", "scout")),
+	})
+	state.enemies = enemies
+	_add_event({
+		"type": "enemy_spawn",
+		"x": cell.x,
+		"y": cell.y,
+		"spawn": "top",
+	})
+
+
+func _tick_enemies(delta: float) -> void:
+	if not bool(state.get("baseAlive", true)):
+		return
+	var enemies_value: Variant = state.get("enemies", [])
+	var enemies: Array = enemies_value if enemies_value is Array else []
+	if enemies.is_empty():
+		var waves: Array = state.get("waves", [])
+		var wave_index := int(state.get("waveIndex", 0))
+		var wave_done := wave_index < waves.size()
+		if wave_done:
+			var wave_value: Variant = waves[wave_index]
+			var spawns: Array = []
+			if wave_value is Dictionary and wave_value.get("enemies") is Array:
+				spawns = wave_value.enemies
+			wave_done = int(state.get("nextEnemyIndex", 0)) >= spawns.size()
+		if wave_done:
+			state.waveIndex = wave_index + 1
+			state.waveElapsed = 0.0
+			state.nextEnemyIndex = 0
+		return
+	var kept: Array = []
+	for raw in enemies:
+		if not raw is Dictionary:
+			continue
+		var enemy: Dictionary = raw
+		var move_timer := float(enemy.get("moveTimer", 0.0)) - delta
+		if move_timer <= 0.0:
+			move_timer += maxf(0.22, float(enemy.get("moveEvery", 0.48)))
+			_move_enemy(enemy)
+		enemy.moveTimer = move_timer
+		var fire_timer := float(enemy.get("fireTimer", 0.0)) - delta
+		if fire_timer <= 0.0:
+			fire_timer += maxf(0.55, float(enemy.get("fireEvery", 1.8)))
+			_enemy_fire(enemy)
+		enemy.fireTimer = fire_timer
+		var contacted := _contact_enemy(enemy)
+		if not bool(state.get("baseAlive", true)):
+			break
+		if contacted:
+			continue
+		kept.append(enemy)
+	state.enemies = kept
+	if _enemy_overlaps_base():
+		_base_destroyed("enemy")
+
+
+func _move_enemy(enemy: Dictionary) -> void:
+	var path: Array = enemy.get("path", [])
+	if path.is_empty():
+		return
+	var path_index := posmod(int(enemy.get("pathIndex", 0)), path.size())
+	var direction := _safe_direction(str(path[path_index]))
+	enemy.dir = direction
+	var delta: Vector2i = DIRECTION_VECTORS[direction]
+	var target := Vector2i(_int_value(enemy.get("x", 0), 0) + delta.x, _int_value(enemy.get("y", 0), 0) + delta.y)
+	if _tank_cell_blocked(target, -1):
+		enemy.pathIndex = (path_index + 1) % path.size()
+		return
+	enemy.x = target.x
+	enemy.y = target.y
+	enemy.pathIndex = (path_index + 1) % path.size()
+	_add_event({
+		"type": "enemy_move",
+		"id": str(enemy.get("id", "")),
+		"x": target.x,
+		"y": target.y,
+		"dir": direction,
+	})
+
+
+func _enemy_fire(enemy: Dictionary) -> void:
+	var bullets_value: Variant = state.get("bullets", [])
+	var bullets: Array = bullets_value if bullets_value is Array else []
+	if bullets.size() >= MAX_BULLETS:
+		return
+	var direction := _safe_direction(str(enemy.get("dir", "down")))
+	var delta: Vector2i = DIRECTION_VECTORS[direction]
+	var origin := Vector2(
+		float(_int_value(enemy.get("x", 0), 0)) + 0.5 + float(delta.x) * 0.62,
+		float(_int_value(enemy.get("y", 0), 0)) + 0.5 + float(delta.y) * 0.62
+	)
+	var bullet_id := int(state.get("nextBulletId", 1))
+	state.nextBulletId = bullet_id + 1
+	bullets.append({
+		"id": bullet_id,
+		"x": origin.x,
+		"y": origin.y,
+		"dir": direction,
+		"speed": 7.0,
+		"kind": "enemy",
+		"owner": -1,
+	})
+	state.bullets = bullets
+	_add_event({
+		"type": "enemy_fire",
+		"x": _int_value(enemy.get("x", 0), 0),
+		"y": _int_value(enemy.get("y", 0), 0),
+		"dir": direction,
+	})
+
+
+func _contact_enemy(enemy: Dictionary) -> bool:
+	var cell := Vector2i(_int_value(enemy.get("x", -1), -1), _int_value(enemy.get("y", -1), -1))
+	for index in tank_count():
+		var tank := _tank(index)
+		if Vector2i(_int_value(tank.get("x", -1), -1), _int_value(tank.get("y", -1), -1)) == cell:
+			_damage_tank(index, "enemy_contact")
+			_remove_enemy(str(enemy.get("id", "")))
+			return true
+	return false
+
+
+func _remove_enemy(identifier: String) -> bool:
+	var enemies_value: Variant = state.get("enemies", [])
+	var enemies: Array = enemies_value if enemies_value is Array else []
+	var kept: Array = []
+	var removed := false
+	for raw in enemies:
+		if raw is Dictionary and str(raw.get("id", "")) == identifier:
+			removed = true
+			continue
+		kept.append(raw)
+	state.enemies = kept
+	if removed:
+		state.enemiesDestroyed = int(state.get("enemiesDestroyed", 0)) + 1
+	return removed
+
+
+func _enemy_overlaps_base() -> bool:
+	var base := base_cell()
+	if base.x < 0:
+		return false
+	for raw in state.get("enemies", []):
+		if raw is Dictionary and Vector2i(_int_value(raw.get("x", -1), -1), _int_value(raw.get("y", -1), -1)) == base:
+			return true
+	return false
+
+
+func _all_waves_cleared() -> bool:
+	var waves: Array = state.get("waves", [])
+	if waves.is_empty():
+		return false
+	return int(state.get("waveIndex", 0)) >= waves.size() and (state.get("enemies", []) as Array).is_empty()
 
 
 func _tick_emitters(delta: float) -> void:
@@ -700,8 +1070,18 @@ func _bullet_hit(cell: Vector2i, bullet: Dictionary) -> bool:
 	if not _inside(cell, width(), height()):
 		_add_event({"type": "foam", "x": float(cell.x), "y": float(cell.y), "cause": "edge"})
 		return true
-	if _is_wall(cell):
-		_add_event({"type": "foam", "x": float(cell.x), "y": float(cell.y), "cause": "wall"})
+	if cell == base_cell():
+		if str(bullet.get("kind", "")) == "enemy":
+			_base_destroyed("bullet")
+		_add_event({"type": "foam", "x": float(cell.x), "y": float(cell.y), "cause": "base"})
+		return true
+	var tile := tile_at(cell)
+	if tile == "B" and not destroyed_brick(cell):
+		if bullet.get("kind", "") in ["player", "enemy", "emitter"]:
+			_destroy_brick(cell)
+		return true
+	if tile in ["#", "S"]:
+		_add_event({"type": "foam", "x": float(cell.x), "y": float(cell.y), "cause": "steel"})
 		return true
 	var gate := _gate_at(cell)
 	if not gate.is_empty() and not (str(gate.get("id", "")) in (state.get("gatesOpen", []) as Array)):
@@ -710,6 +1090,33 @@ func _bullet_hit(cell: Vector2i, bullet: Dictionary) -> bool:
 	if _mover_at(cell) >= 0:
 		_add_event({"type": "foam", "x": float(cell.x), "y": float(cell.y), "cause": "mover"})
 		return true
+	if str(bullet.get("kind", "")) == "player":
+		for raw in state.get("enemies", []):
+			if not raw is Dictionary:
+				continue
+			var enemy: Dictionary = raw
+			var enemy_cell := Vector2i(_int_value(enemy.get("x", -1), -1), _int_value(enemy.get("y", -1), -1))
+			if enemy_cell != cell:
+				continue
+			var hp := int(enemy.get("hp", 1)) - 1
+			if hp > 0:
+				enemy.hp = hp
+				var enemies_value: Variant = state.get("enemies", [])
+				var enemies: Array = enemies_value if enemies_value is Array else []
+				for index in enemies.size():
+					if enemies[index] is Dictionary and str(enemies[index].get("id", "")) == str(enemy.get("id", "")):
+						enemies[index] = enemy
+						break
+				state.enemies = enemies
+			else:
+				_remove_enemy(str(enemy.get("id", "")))
+			_add_event({
+				"type": "enemy_hit",
+				"x": cell.x,
+				"y": cell.y,
+				"destroyed": hp <= 0,
+			})
+			return true
 	var target_index := _target_at(cell)
 	if target_index >= 0:
 		if str(bullet.get("kind", "")) == "player":
@@ -719,7 +1126,7 @@ func _bullet_hit(cell: Vector2i, bullet: Dictionary) -> bool:
 		else:
 			_add_event({"type": "foam", "x": float(cell.x), "y": float(cell.y), "cause": "target"})
 		return true
-	if str(bullet.get("kind", "")) == "emitter":
+	if str(bullet.get("kind", "")) in ["emitter", "enemy"]:
 		for index in tank_count():
 			var tank := _tank(index)
 			if _int_value(tank.get("x", -1), -1) == cell.x and _int_value(tank.get("y", -1), -1) == cell.y:
@@ -797,6 +1204,18 @@ func _collect_at(seat: int, cell: Vector2i) -> Dictionary:
 		collected.append(identifier)
 		state.pickupsCollected = collected
 		result.star = true
+		var kind := str(pickup.get("kind", "star"))
+		var tank := _tank(seat)
+		if not tank.is_empty():
+			if kind == "shield":
+				tank.shield = MAX_SHIELD
+			elif kind == "rapid":
+				tank.fireCooldown = 0.0
+				tank.rapidUntil = float(state.get("elapsed", 0.0)) + 10.0
+			elif kind == "life":
+				tank.shield = MAX_SHIELD
+				tank.invuln = maxf(float(tank.get("invuln", 0.0)), 2.0)
+			_set_tank(seat, tank)
 		_add_event({"type": "star", "id": identifier, "x": cell.x, "y": cell.y})
 	var checkpoints: Array = _level().get("checkpoints", [])
 	for checkpoint_value in checkpoints:
@@ -897,7 +1316,7 @@ func _safe_respawn_cell(seat: int, preferred: Vector2i) -> Vector2i:
 
 
 func _walkable_respawn(cell: Vector2i) -> bool:
-	if not _inside(cell, width(), height()) or _is_wall(cell):
+	if _tank_cell_blocked(cell, -1):
 		return false
 	if not _gate_at(cell).is_empty() or _target_at(cell) >= 0 or _mover_at(cell) >= 0:
 		return false
@@ -908,7 +1327,8 @@ func _finish() -> void:
 	if str(state.get("phase", "")) != "playing":
 		return
 	state.phase = "finished"
-	state.reason = "所有终点都亮啦"
+	var defense_level := not (state.get("waves", []) as Array).is_empty()
+	state.reason = "基地守住了，所有敌车都退场啦" if defense_level else "所有终点都亮啦"
 	state.outcome = "played" if str(state.get("modeId", "adventure")) == "classic" else "win"
 	state.stars = stars()
 	state.winner = -1
@@ -928,8 +1348,15 @@ func _all_goals_lit() -> bool:
 func _move_block_reason(seat: int, cell: Vector2i) -> String:
 	if not _inside(cell, width(), height()):
 		return "前面是地图边界，换个方向试试"
-	if _is_wall(cell):
-		return "前面是纸箱墙，换个方向试试"
+	if cell == base_cell():
+		return "基地不能压过去，守住它"
+	var tile := tile_at(cell)
+	if tile in ["#", "S"]:
+		return "前面是钢墙，泡泡弹也打不穿"
+	if tile == "B" and not destroyed_brick(cell):
+		return "前面是砖墙，可以用泡泡弹打开"
+	if tile == "W":
+		return "前面是小河，坦克不能下水"
 	var gate := _gate_at(cell)
 	if not gate.is_empty() and not (str(gate.get("id", "")) in (state.get("gatesOpen", []) as Array)):
 		return "信号门还关着，先打亮对应的信号靶"
@@ -943,6 +1370,9 @@ func _move_block_reason(seat: int, cell: Vector2i) -> String:
 		var tank := _tank(index)
 		if _int_value(tank.get("x", -1), -1) == cell.x and _int_value(tank.get("y", -1), -1) == cell.y:
 			return "小伙伴正站在这里，换一边走"
+	for raw in state.get("enemies", []):
+		if raw is Dictionary and _int_value(raw.get("x", -1), -1) == cell.x and _int_value(raw.get("y", -1), -1) == cell.y:
+			return "前面有敌车，先开火"
 	return ""
 
 
@@ -1003,6 +1433,82 @@ func _mover_at(cell: Vector2i) -> int:
 	return -1
 
 
+func tile_at(cell: Vector2i) -> String:
+	if not _inside(cell, width(), height()):
+		return "#"
+	var layout: Array = _level().get("layout", [])
+	if cell.y < 0 or cell.y >= layout.size():
+		return "#"
+	var row := str(layout[cell.y])
+	if cell.x < 0 or cell.x >= row.length():
+		return "#"
+	return row.substr(cell.x, 1)
+
+
+func base_cell() -> Vector2i:
+	var base_value: Variant = state.get("base", {})
+	if not base_value is Dictionary or base_value.is_empty():
+		base_value = _level().get("base", {})
+	if not base_value is Dictionary or base_value.is_empty():
+		return Vector2i(-1, -1)
+	return _cell(base_value)
+
+
+func destroyed_brick(cell: Vector2i) -> bool:
+	var key := _cell_key(cell)
+	return key in (state.get("destroyedBricks", []) as Array)
+
+
+func _destroy_brick(cell: Vector2i) -> void:
+	var key := _cell_key(cell)
+	var destroyed: Array = state.get("destroyedBricks", [])
+	if key in destroyed:
+		return
+	destroyed.append(key)
+	state.destroyedBricks = destroyed
+	_add_event({"type": "brick", "x": float(cell.x), "y": float(cell.y)})
+
+
+func _base_destroyed(cause: String) -> void:
+	if not bool(state.get("baseAlive", true)):
+		return
+	state.baseAlive = false
+	state.phase = "finished"
+	state.reason = "基地被击中了，再试一次吧"
+	state.outcome = "loss"
+	state.ratingOutcome = "loss"
+	state.stars = 0
+	state.winner = -1
+	var base := base_cell()
+	_add_event({
+		"type": "base_destroyed",
+		"x": base.x,
+		"y": base.y,
+		"cause": cause,
+	})
+
+
+func _tank_cell_blocked(cell: Vector2i, seat: int) -> bool:
+	if not _inside(cell, width(), height()):
+		return true
+	if cell == base_cell():
+		return true
+	var tile := tile_at(cell)
+	if tile in ["#", "S", "B", "W"]:
+		return true
+	for index in tank_count():
+		if index == seat:
+			continue
+		var tank := _tank(index)
+		if Vector2i(_int_value(tank.get("x", -1), -1), _int_value(tank.get("y", -1), -1)) == cell:
+			return true
+	for raw in state.get("enemies", []):
+		if raw is Dictionary and Vector2i(_int_value(raw.get("x", -1), -1), _int_value(raw.get("y", -1), -1)) == cell:
+			if seat >= 0:
+				return true
+	return false
+
+
 func _tank_overlaps_mover() -> bool:
 	for index in tank_count():
 		var tank := _tank(index)
@@ -1015,13 +1521,10 @@ func _tank_overlaps_mover() -> bool:
 func _is_wall(cell: Vector2i) -> bool:
 	if not _inside(cell, width(), height()):
 		return true
-	var layout: Array = _level().get("layout", [])
-	if cell.y < 0 or cell.y >= layout.size():
-		return true
-	var row := str(layout[cell.y])
-	if cell.x < 0 or cell.x >= row.length():
-		return true
-	return row.substr(cell.x, 1) == "#"
+	var tile := tile_at(cell)
+	if tile == "B" and destroyed_brick(cell):
+		return false
+	return tile in ["#", "S", "B"]
 
 
 func _add_event(event: Dictionary) -> void:
@@ -1044,8 +1547,9 @@ static func validate_catalog(value: Variant) -> Dictionary:
 	if not value is Dictionary:
 		return {"ok": false, "issues": ["tank.json 顶层必须是对象"], "validLevels": []}
 	var data: Dictionary = value
-	if _strict_int(data.get("schemaVersion", data.get("version", null))) != VERSION:
-		issues.append("tank.json 的 schemaVersion 必须是 %s" % VERSION)
+	var content_schema := _strict_int(data.get("schemaVersion", data.get("version", null)))
+	if content_schema not in [1, VERSION]:
+		issues.append("tank.json 的 schemaVersion 必须是 1 或 %s" % VERSION)
 	var levels_value: Variant = data.get("levels", null)
 	if not levels_value is Array:
 		issues.append("tank.json 缺少 levels 数组")
@@ -1101,6 +1605,8 @@ static func validate_catalog(value: Variant) -> Dictionary:
 static func validate_level(value: Variant) -> Dictionary:
 	if not value is Dictionary:
 		return {"ok": false, "message": "关卡必须是对象"}
+	if value.has("waves") or value.has("base"):
+		return _validate_defense_level(value)
 	var level: Dictionary = _normalize_level(value)
 	if level.is_empty():
 		return {"ok": false, "message": "关卡缺少完整的宽高与 layout"}
@@ -1333,6 +1839,132 @@ static func validate_level(value: Variant) -> Dictionary:
 	}
 
 
+static func _validate_defense_level(value: Variant) -> Dictionary:
+	var level := _normalize_level(value)
+	if level.is_empty():
+		return {"ok": false, "message": "防御关卡缺少完整的宽高与 layout"}
+	var identifier := str(level.get("id", "")).strip_edges()
+	if identifier.is_empty():
+		return {"ok": false, "message": "防御关卡缺少 id"}
+	if not str(level.get("mode", "")) in MODES:
+		return {"ok": false, "message": "%s 的 mode 不合法" % identifier}
+	if not str(level.get("band", "")) in BANDS:
+		return {"ok": false, "message": "%s 的 band 不合法" % identifier}
+	var min_age := _strict_int(level.get("minAge", null))
+	if min_age < 4 or min_age > 12:
+		return {"ok": false, "message": "%s 的 minAge 必须在 4–12" % identifier}
+	if str(level.get("title", "")).strip_edges().is_empty():
+		return {"ok": false, "message": "%s 缺少标题" % identifier}
+	var width := int(level.get("width", 0))
+	var height := int(level.get("height", 0))
+	if width < 9 or height < 9 or width > 17 or height > 17:
+		return {"ok": false, "message": "%s 的防御战场必须在 9–17 格" % identifier}
+	var layout: Array = level.get("layout", [])
+	if layout.size() != height:
+		return {"ok": false, "message": "%s 的 layout 行数不对" % identifier}
+	for row_value in layout:
+		var row := str(row_value)
+		if row.length() != width:
+			return {"ok": false, "message": "%s 的 layout 行宽不对" % identifier}
+		for column in width:
+			if not row.substr(column, 1) in ["#", ".", "B", "S", "W", "G"]:
+				return {"ok": false, "message": "%s 的 layout 含有未知地形" % identifier}
+	var base_value: Variant = level.get("base", {})
+	if not base_value is Dictionary:
+		return {"ok": false, "message": "%s 缺少基地" % identifier}
+	var base := _cell(base_value)
+	if not _inside(base, width, height):
+		return {"ok": false, "message": "%s 的基地越界" % identifier}
+	var base_tile := str(layout[base.y]).substr(base.x, 1)
+	if base_tile in ["#", "S", "B", "W"]:
+		return {"ok": false, "message": "%s 的基地不能放在障碍或水里" % identifier}
+	var starts: Array = level.get("starts", [])
+	var expected_starts := 1 if str(level.get("mode", "")) == "adventure" else 2
+	if starts.size() != expected_starts:
+		return {"ok": false, "message": "%s 需要 %s 个起点" % [identifier, expected_starts]}
+	var occupied := {}
+	occupied[_cell_key(base)] = "base"
+	for start_value in starts:
+		if not start_value is Dictionary:
+			return {"ok": false, "message": "%s 的起点不是对象" % identifier}
+		var start := _cell(start_value)
+		if not _inside(start, width, height):
+			return {"ok": false, "message": "%s 的起点越界" % identifier}
+		var tile := str(layout[start.y]).substr(start.x, 1)
+		if tile in ["#", "S", "B", "W"] or occupied.has(_cell_key(start)):
+			return {"ok": false, "message": "%s 的起点落在障碍或重复位置" % identifier}
+		if not str(start_value.get("dir", "up")) in DIRECTIONS:
+			return {"ok": false, "message": "%s 的起点方向不合法" % identifier}
+		occupied[_cell_key(start)] = "start"
+	var waves_value: Variant = level.get("waves", [])
+	if not waves_value is Array or (waves_value as Array).size() < 3 or (waves_value as Array).size() > 7:
+		return {"ok": false, "message": "%s 必须有 3–7 波敌车" % identifier}
+	var total_enemies := 0
+	for wave_value in waves_value:
+		if not wave_value is Dictionary:
+			return {"ok": false, "message": "%s 的敌车波次不是对象" % identifier}
+		var spawns_value: Variant = wave_value.get("enemies", null)
+		if not spawns_value is Array or (spawns_value as Array).is_empty():
+			return {"ok": false, "message": "%s 有空的敌车波次" % identifier}
+		for spawn_value in spawns_value:
+			if not spawn_value is Dictionary:
+				return {"ok": false, "message": "%s 的敌车配置不是对象" % identifier}
+			var spawn_cell := _cell(spawn_value)
+			if not _inside(spawn_cell, width, height):
+				return {"ok": false, "message": "%s 的敌车出生点越界" % identifier}
+			var spawn_tile := str(layout[spawn_cell.y]).substr(spawn_cell.x, 1)
+			if spawn_tile in ["#", "S", "B", "W"]:
+				return {"ok": false, "message": "%s 的敌车出生点落在障碍上" % identifier}
+			if not str(spawn_value.get("dir", "down")) in DIRECTIONS:
+				return {"ok": false, "message": "%s 的敌车方向不合法" % identifier}
+			var path_value: Variant = spawn_value.get("path", [])
+			if not path_value is Array or (path_value as Array).size() < 4:
+				return {"ok": false, "message": "%s 的敌车必须使用固定长路线" % identifier}
+			for direction in path_value:
+				if not str(direction) in DIRECTIONS:
+					return {"ok": false, "message": "%s 的敌车路线方向不合法" % identifier}
+			var delay := _float_value(spawn_value.get("delay", 0.0), -1.0)
+			if delay < 0.0 or delay > 20.0:
+				return {"ok": false, "message": "%s 的敌车出生延迟不合法" % identifier}
+			var fire_every := _float_value(spawn_value.get("fireEvery", 1.8), -1.0)
+			if fire_every < 0.55 or fire_every > 8.0:
+				return {"ok": false, "message": "%s 的敌车开火节拍不合法" % identifier}
+			var move_every := _float_value(spawn_value.get("moveEvery", 0.48), -1.0)
+			if move_every < 0.22 or move_every > 2.0:
+				return {"ok": false, "message": "%s 的敌车移动节拍不合法" % identifier}
+			var hp := _strict_int(spawn_value.get("hp", 1))
+			if hp < 1 or hp > 3:
+				return {"ok": false, "message": "%s 的敌车耐久不合法" % identifier}
+			total_enemies += 1
+	if total_enemies < (12 if str(level.get("mode", "")) == "adventure" else 16):
+		return {"ok": false, "message": "%s 的敌车总量太少，不能形成波次压力" % identifier}
+	var bricks := 0
+	for row_value in layout:
+		var row := str(row_value)
+		for column in width:
+			if row.substr(column, 1) == "B":
+				bricks += 1
+	if bricks < 12:
+		return {"ok": false, "message": "%s 至少需要 12 块可破坏砖墙" % identifier}
+	for pickup_value in level.get("pickups", []):
+		if not pickup_value is Dictionary:
+			return {"ok": false, "message": "%s 的补给不是对象" % identifier}
+		if not str(pickup_value.get("kind", "star")) in ["star", "shield", "rapid", "life"]:
+			return {"ok": false, "message": "%s 的补给类型不支持" % identifier}
+		var pickup_cell := _cell(pickup_value)
+		if not _inside(pickup_cell, width, height) or str(layout[pickup_cell.y]).substr(pickup_cell.x, 1) in ["#", "S", "B", "W"]:
+			return {"ok": false, "message": "%s 的补给位置不合法" % identifier}
+	for key in ["hint", "explanation"]:
+		if str(level.get(key, "")).strip_edges().is_empty():
+			return {"ok": false, "message": "%s 缺少 %s 文案" % [identifier, key]}
+	return {
+		"ok": true,
+		"message": identifier,
+		"enemyTotal": total_enemies,
+		"brickTotal": bricks,
+	}
+
+
 static func _replay_solution(level: Dictionary) -> Dictionary:
 	var rules_script: GDScript = load("res://src/games/tank_rules.gd")
 	if rules_script == null:
@@ -1442,6 +2074,8 @@ static func _normalize_level(value: Variant) -> Dictionary:
 	if not layout_value is Array or (layout_value as Array).size() != height:
 		return {}
 	var layout: Array = []
+	var defense_layout := raw.has("waves") or raw.has("base")
+	var allowed_tiles := ["#", ".", "B", "S", "W", "G"] if defense_layout else ["#", "."]
 	for raw_row in layout_value:
 		if not raw_row is String:
 			return {}
@@ -1449,7 +2083,7 @@ static func _normalize_level(value: Variant) -> Dictionary:
 		if row.length() != width:
 			return {}
 		for column in width:
-			if not row.substr(column, 1) in ["#", "."]:
+			if not row.substr(column, 1) in allowed_tiles:
 				return {}
 		layout.append(row)
 	var level := raw.duplicate(true)
@@ -1467,6 +2101,8 @@ static func _normalize_level(value: Variant) -> Dictionary:
 	level["parShots"] = _strict_int(raw.get("parShots", 0))
 	level["hint"] = str(raw.get("hint", ""))
 	level["explanation"] = str(raw.get("explanation", ""))
+	level["base"] = (raw.get("base", {}) as Dictionary).duplicate(true) if raw.get("base") is Dictionary else {}
+	level["waves"] = (raw.get("waves", []) as Array).duplicate(true) if raw.get("waves") is Array else []
 	var solution_value: Variant = raw.get("solution", [])
 	level["solution"] = solution_value.duplicate(true) if solution_value is Array else []
 	return level

@@ -8,7 +8,7 @@ const FALLBACK_SOFT := "#e3e8ef"
 const BAND_LABELS := {"easy": "轻松", "normal": "标准", "challenge": "挑战"}
 const BAND_AGES := {"easy": "推荐 4–6 岁", "normal": "推荐 7–9 岁", "challenge": "推荐 10–12 岁"}
 const TANK_RULES_SCRIPT := preload("res://src/games/tank_rules.gd")
-const TANK_VERSION := 1
+const TANK_VERSION := 2
 
 var engine = TANK_RULES_SCRIPT.new()
 var field
@@ -147,12 +147,12 @@ func _show_map() -> void:
 	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	copy.add_theme_constant_override("separation", 2)
 	copy.add_child(PlaygroundUI.label("坦克小卫士训练场", 30, accent, 700, true))
-	var subtitle := "一个人开着泡泡坦克，穿过固定迷宫，点亮全部终点。"
+	var subtitle := "守住下方基地，打退一波波固定路线的敌车。砖墙可以打穿，钢墙不行。"
 	if mode_id == "classic":
-		subtitle = "两位小朋友各守一座操作坞，一起打开信号门、收集星徽，不分输赢。"
+		subtitle = "两位小卫士共享基地和敌车波次，可分头守路，也可以一起清理中央通道。"
 		copy.add_child(PlaygroundUI.label(subtitle, 18, PlaygroundUI.INK_SOFT, 500, true))
 	heading.add_child(copy)
-	heading.add_child(PlaygroundUI.chip("24 个迷宫" if mode_id == "adventure" else "6 张合作图", accent))
+	heading.add_child(PlaygroundUI.chip("24 个防守关" if mode_id == "adventure" else "6 张合作图", accent))
 	heading.add_child(PlaygroundUI.semantic_icon_button("rules", "怎么玩", accent, show_help, "soft"))
 	content_root.add_child(heading)
 	if not _catalog_issues.is_empty():
@@ -162,7 +162,7 @@ func _show_map() -> void:
 	var levels := _mode_levels()
 	if levels.is_empty():
 		var empty := PlaygroundUI.panel(PlaygroundUI.mix(soft_accent, Color.WHITE, 0.28), 22, PlaygroundUI.TOOL_LINE, 2)
-		empty.add_child(PlaygroundUI.label("坦克迷宫还没有准备好，请稍后再来看看。", 20, PlaygroundUI.INK_SOFT, 600, true))
+		empty.add_child(PlaygroundUI.label("坦克基地还没有准备好，请稍后再来看看。", 20, PlaygroundUI.INK_SOFT, 600, true))
 		content_root.add_child(empty)
 		if not engine.state.is_empty():
 			engine.state.view = view
@@ -174,7 +174,7 @@ func _show_map() -> void:
 		var number := index + 1
 		entries.append({
 			"id": number,
-			"title": str(entry.get("title", "坦克迷宫")),
+			"title": str(entry.get("title", "坦克基地")),
 			"subtitle": "%s · %s" % [str(BAND_LABELS.get(str(entry.get("band", "")), "轻松")), str(BAND_AGES.get(str(entry.get("band", "")), ""))],
 			"locked": not _level_unlocked(number),
 			"stars": _star_count(number),
@@ -183,8 +183,8 @@ func _show_map() -> void:
 	var browser := GameBrowser.new()
 	browser.configure(entries, {
 		"accent": accent,
-		"title": "选择一张坦克地图",
-		"subtitle": "每张地图都有固定解法，信号靶和星徽会保留到本局结束。",
+		"title": "选择一座坦克基地",
+		"subtitle": "敌车按预置路线和节拍行动；守住基地并清空所有波次即可过关。",
 	})
 	browser.entry_selected.connect(func(number: Variant): _choose_level(int(number)))
 	content_root.add_child(browser)
@@ -254,7 +254,7 @@ func _start_level(number: int, announce: bool = true) -> bool:
 	_save("开始坦克地图")
 	if announce:
 		Speech.stop()
-		Speech.speak("第 %s 关，%s。用方向键移动坦克，开火键打出泡泡弹。" % [number, str(entry.get("title", "坦克迷宫"))], "tank-start")
+		Speech.speak("第 %s 关，%s。守住下方基地，打退全部敌车波次。" % [number, str(entry.get("title", "坦克基地"))], "tank-start")
 	return true
 
 
@@ -361,13 +361,15 @@ func _record_completion_if_needed() -> bool:
 		return false
 	var summary: Dictionary = engine.result()
 	var stars := int(summary.get("stars", engine.stars()))
-	var outcome := "win" if mode_id == "adventure" else "played"
+	var base_alive := bool(summary.get("baseAlive", true))
+	var outcome := ("win" if base_alive else "loss") if mode_id == "adventure" else "played"
 	var all_recorded := true
 	for player in players:
 		var player_id := str(player.get("id", ""))
 		if player_id.is_empty():
 			continue
-		SaveStore.complete_level(player_id, game_id, level_id, stars, mode_id)
+		if base_alive:
+			SaveStore.complete_level(player_id, game_id, level_id, stars, mode_id)
 		var recorded := SaveStore.record_outcome(
 			player_id,
 			game_id,
@@ -401,13 +403,17 @@ func _show_result() -> void:
 	var trophy := ArtLibrary.semantic_picture("trophy", "ui", Vector2(84, 84))
 	trophy.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	body.add_child(trophy)
-	var title_text := "两位小卫士一起完成任务！" if mode_id == "classic" else "坦克任务完成！"
+	var base_alive := bool(summary.get("baseAlive", true))
+	var title_text := "基地被攻破了，再试一次！"
+	if base_alive:
+		title_text = "两位小卫士一起守住了基地！" if mode_id == "classic" else "基地守住了！"
 	var title := PlaygroundUI.label(title_text, 26, accent, 700, true)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.add_child(title)
-	var stats := "泡泡弹 %s / %s · 星徽 %s / %s · 泡泡盾破 %s 次 · 用时 %s 秒" % [
+	var stats := "泡泡弹 %s · 击退敌车 %s / %s · 补给 %s / %s · 泡泡盾破 %s 次 · 用时 %s 秒" % [
 		int(summary.get("shots", 0)),
-		int(summary.get("parShots", 0)),
+		int(summary.get("enemiesDestroyed", 0)),
+		int(summary.get("enemiesTotal", 0)),
 		int(summary.get("starsCollected", 0)),
 		int(summary.get("starTotal", 0)),
 		int(summary.get("shieldBreaks", 0)),
@@ -440,9 +446,11 @@ func _show_result() -> void:
 	open_modal("坦克小卫士", body, actions, SaveStore.save_status_text(), false)
 	SfxMap.play(&"win")
 	FeedbackKit.haptic(14)
-	var spoken := "坦克任务完成，获得 %s 颗评价星。" % int(summary.get("stars", 0))
+	var spoken := "基地守住了，获得 %s 颗评价星。" % int(summary.get("stars", 0))
+	if not base_alive:
+		spoken = "基地被攻破了，别着急，我们再试一次。"
 	if mode_id == "classic" and players.size() >= 2:
-		spoken = "%s和%s一起完成了坦克合作图。" % [
+		spoken = ("%s和%s一起守住了基地。" if base_alive else "%s和%s的基地被攻破了，再试一次吧。") % [
 			str(players[0].get("name", "小朋友")),
 			str(players[1].get("name", "小伙伴")),
 		]
@@ -500,10 +508,10 @@ func show_help() -> void:
 		_open_pause_tools()
 	Speech.stop()
 	var lines := [
-		"点方向键，让坦克一格一格移动；长按可以连续前进。",
-		"点开火键打出泡泡弹。泡泡弹会扫过整条通道，打亮信号靶就会打开信号门。",
-		"移动纸门会沿固定轨道移动，泡泡发射器按固定节拍工作，它们都不会追着你跑。",
-		"每辆坦克有三格泡泡盾。盾破后回到最近检查点，已经点亮的靶和星徽不会丢。",
+		"点方向键或按住它让坦克沿通道移动，炮口会朝最后按下的方向。",
+		"点开火键打出泡泡弹。泡泡弹能打坏砖墙、击退敌车，但钢墙和小河过不去。",
+		"敌车只沿关卡写好的固定路线和开火节拍前进，不会读取你的位置或追着你跑。",
+		"守住下方基地并清空全部敌车波次就过关；基地被打中或自己盾破都会损失评价。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 12)
@@ -522,16 +530,16 @@ func show_help() -> void:
 		{"text": "三步小课堂", "icon": "play", "kind": "soft", "callback": func(): _close_top_modal(); call_deferred("begin_lesson", true)},
 		{"text": "再读一遍", "icon": "repeat", "kind": "soft", "callback": func(): Speech.speak(spoken, "game-help")},
 		{"text": "知道了", "icon": "check", "kind": "primary", "callback": func(): _close_top_modal()},
-	], "方向键移动，开火键打靶")
+	], "守住基地，打退敌车波次")
 
 
 func _show_rules() -> void:
 	var lines := [
-		"坦克每次沿上下左右移动一格，不能穿过纸箱墙和关着的信号门。",
-		"泡泡弹沿炮口方向飞行，打亮信号靶后，对应的信号门会永久打开。",
-		"移动纸门只沿关卡里的固定轨道循环；泡泡发射器只按固定周期发射，不会瞄准谁。",
-		"三格泡泡盾被泡泡弹打光后，坦克回到最近检查点，信号靶、星徽和终点进度都会保留。",
-		"双人合作时，两位小朋友各用左右操作坞，可以同时移动和开火，共享同一份进度。",
+		"坦克沿上下左右移动，地图边缘、钢墙、砖墙和小河会阻挡履带。",
+		"泡泡弹可以打碎砖墙、命中敌车；钢墙能挡住泡泡弹，水面和草地可以让泡泡弹飞过。",
+		"敌车从固定出生点按预置路线前进，并按固定节拍开火；没有任何敌车读取玩家位置。",
+		"下方基地被任何敌方泡泡弹命中就会失败。三格泡泡盾破后回到最近安全点。",
+		"双人合作时，两位小朋友各用左右操作坞，共享基地、波次和拾取进度。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)
@@ -547,7 +555,7 @@ func _show_rules() -> void:
 	open_modal("坦克小卫士规则", body, [
 		{"text": "读给我听", "icon": "speech", "kind": "soft", "callback": func(): Speech.repeat()},
 		{"text": "知道了", "icon": "check", "kind": "primary", "callback": func(): _close_top_modal()},
-	], "泡泡坦克的固定迷宫")
+	], "基地防守与固定敌车")
 
 
 func begin_lesson(force: bool = false) -> void:
@@ -556,9 +564,9 @@ func begin_lesson(force: bool = false) -> void:
 	if not paused and view == "board":
 		_open_pause_tools()
 	lesson_texts = [
-		"先用大方向键把坦克开到合适的位置，炮口会朝向最后按下的方向。",
-		"按开火键打出一串泡泡弹。打亮信号靶，对应的信号门就会收起。",
-		"留意移动纸门和固定节拍的泡泡发射器，泡泡盾破了会回到最近检查点。",
+		"先看下方基地和敌车出生点，选一条能护住基地的通道。",
+		"按住方向键移动，按开火打碎砖墙或击退敌车；钢墙打不穿。",
+		"敌车路线和开火节拍都是固定的，熟悉后可以提前卡位守家。",
 	]
 	_lesson_icons = ["play", "next", "hint"]
 	call("_show_lesson_page", 0)

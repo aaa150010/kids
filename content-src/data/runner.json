@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "title": "森林小飞跑",
+  "config": {
+    "difficulty": {
+      "easy": {"speed": 0.30, "speedRamp": 0.006, "obstacleGap": 0.95, "maxHearts": 4},
+      "normal": {"speed": 0.38, "speedRamp": 0.010, "obstacleGap": 0.78, "maxHearts": 3},
+      "challenge": {"speed": 0.46, "speedRamp": 0.014, "obstacleGap": 0.64, "maxHearts": 3}
+    },
+    "templates": [
+      {
+        "id": "forest-01",
+        "obstacles": [{"x": 0.62, "kind": "low"}, {"x": 1.05, "kind": "high"}],
+        "coins": [{"x": 0.36, "y": 0.78}, {"x": 0.52, "y": 0.62}, {"x": 0.84, "y": 0.80}]
+      },
+      {
+        "id": "forest-02",
+        "obstacles": [{"x": 0.50, "kind": "high"}, {"x": 0.92, "kind": "low"}],
+        "coins": [{"x": 0.32, "y": 0.64}, {"x": 0.70, "y": 0.76}, {"x": 1.10, "y": 0.58}]
+      },
+      {
+        "id": "forest-03",
+        "obstacles": [{"x": 0.46, "kind": "low"}, {"x": 0.78, "kind": "low"}, {"x": 1.12, "kind": "high"}],
+        "coins": [{"x": 0.35, "y": 0.58}, {"x": 0.62, "y": 0.74}, {"x": 0.94, "y": 0.58}]
+      },
+      {
+        "id": "forest-04",
+        "obstacles": [{"x": 0.68, "kind": "high"}, {"x": 1.02, "kind": "high"}],
+        "coins": [{"x": 0.30, "y": 0.76}, {"x": 0.50, "y": 0.78}, {"x": 0.84, "y": 0.58}]
+      },
+      {
+        "id": "forest-05",
+        "obstacles": [{"x": 0.56, "kind": "low"}, {"x": 0.90, "kind": "low"}],
+        "coins": [{"x": 0.36, "y": 0.58}, {"x": 0.72, "y": 0.62}, {"x": 1.04, "y": 0.78}]
+      },
+      {
+        "id": "forest-06",
+        "obstacles": [{"x": 0.44, "kind": "high"}, {"x": 0.76, "kind": "low"}, {"x": 1.08, "kind": "high"}],
+        "coins": [{"x": 0.30, "y": 0.62}, {"x": 0.62, "y": 0.56}, {"x": 0.94, "y": 0.74}]
+      }
+    ]
+  }
+}

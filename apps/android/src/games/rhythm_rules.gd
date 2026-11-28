@@ -1,12 +1,14 @@
 class_name RhythmRules
 extends GameSession
 
-const RHYTHM_VERSION := 1
+const RHYTHM_VERSION := 2
 const LANE_COUNT := 4
 const PERFECT_WINDOW := 0.095
 const GOOD_WINDOW := 0.205
 const COUNTDOWN_SECONDS := 2.4
 const HOLD_RELEASE_RATIO := 0.80
+const DEFAULT_INPUT_OFFSET := 0.0
+const MAX_INPUT_OFFSET := 0.12
 
 
 func create_session(context: Dictionary) -> Dictionary:
@@ -35,6 +37,17 @@ func create_session(context: Dictionary) -> Dictionary:
 		"holdLanes": {},
 		"feedback": {},
 		"strayTaps": 0,
+		"audioClock": false,
+		"inputOffset": clampf(
+			_number(context.get("inputOffset", chart.get("inputOffset", DEFAULT_INPUT_OFFSET)), DEFAULT_INPUT_OFFSET),
+			-MAX_INPUT_OFFSET,
+			MAX_INPUT_OFFSET
+		),
+		"seatScore": [0, 0],
+		"seatPerfect": [0, 0],
+		"seatGood": [0, 0],
+		"seatMiss": [0, 0],
+		"seatCombo": [0, 0],
 		"reported": false,
 		"view": "play",
 	}, true)
@@ -130,6 +143,17 @@ func restore(value: Dictionary) -> bool:
 	state.maxCombo = maxi(state.combo, _integer(state.get("maxCombo", 0)))
 	state.score = maxi(0, _integer(state.get("score", 0)))
 	state.strayTaps = maxi(0, _integer(state.get("strayTaps", 0)))
+	state.audioClock = false
+	state.inputOffset = clampf(
+		_number(state.get("inputOffset", DEFAULT_INPUT_OFFSET), DEFAULT_INPUT_OFFSET),
+		-MAX_INPUT_OFFSET,
+		MAX_INPUT_OFFSET
+	)
+	state.seatScore = _clean_seat_counter(state.get("seatScore", []), 0)
+	state.seatPerfect = _clean_seat_counter(state.get("seatPerfect", []), 0)
+	state.seatGood = _clean_seat_counter(state.get("seatGood", []), 0)
+	state.seatMiss = _clean_seat_counter(state.get("seatMiss", []), 0)
+	state.seatCombo = _clean_seat_counter(state.get("seatCombo", []), 0)
 	state.totalNotes = notes.size()
 	_recount_judgements()
 	if str(state.get("phase", "")) == "playing" and int(state.judged) >= int(state.totalNotes):
@@ -151,11 +175,11 @@ func handle_input(action: Dictionary) -> Dictionary:
 		return {"ok": false, "message": "准备好的拍子马上就来。"}
 	var kind := str(action.get("type", ""))
 	if kind == "press":
-		return _press(int(action.get("lane", -1)))
+		return _press(int(action.get("lane", -1)), _integer(action.get("seat", -1), -1))
 	if kind == "release":
 		return _release(int(action.get("lane", -1)))
 	if kind == "tap":
-		var pressed := _press(int(action.get("lane", -1)))
+		var pressed := _press(int(action.get("lane", -1)), _integer(action.get("seat", -1), -1))
 		if bool(pressed.get("ok", false)) and int(pressed.get("noteIndex", -1)) >= 0:
 			var note: Dictionary = state.notes[int(pressed.noteIndex)]
 			if float(note.get("hold", 0.0)) <= 0.0:
@@ -180,9 +204,37 @@ func tick(delta: float) -> bool:
 			return changed
 	if remaining <= 0.0:
 		return changed
-	state.playhead = float(state.get("playhead", 0.0)) + remaining
-	changed = true
+	if not bool(state.get("audioClock", false)):
+		state.playhead = float(state.get("playhead", 0.0)) + remaining
+		changed = true
 	var playhead := float(state.playhead)
+	_advance_judgement(playhead)
+	if _all_judged():
+		_finish()
+		changed = true
+	return changed
+
+
+func sync_playhead(seconds: float) -> bool:
+	if str(state.get("phase", "")) != "playing" or not is_finite(seconds):
+		return false
+	state.audioClock = true
+	var current := float(state.get("playhead", 0.0))
+	var corrected := maxf(current, seconds - float(state.get("inputOffset", 0.0)))
+	var changed := corrected > current + 0.00001
+	state.playhead = corrected
+	_advance_judgement(corrected)
+	if _all_judged():
+		_finish()
+		changed = true
+	return changed
+
+
+func set_input_offset(value: float) -> void:
+	state.inputOffset = clampf(value, -MAX_INPUT_OFFSET, MAX_INPUT_OFFSET)
+
+
+func _advance_judgement(playhead: float) -> void:
 	var notes: Array = state.notes
 	var hold_lanes: Dictionary = state.get("holdLanes", {})
 	for lane_key in hold_lanes.keys():
@@ -210,10 +262,6 @@ func tick(delta: float) -> bool:
 			continue
 		if playhead > float(note.get("startTime", 0.0)) + GOOD_WINDOW:
 			_judge_note(note, "miss")
-	if _all_judged():
-		_finish()
-		changed = true
-	return changed
 
 
 func snapshot() -> Dictionary:
@@ -284,9 +332,14 @@ func bar_seconds() -> float:
 	return 60.0 / bpm * float(beats)
 
 
-func _press(lane: int) -> Dictionary:
+func _press(lane: int, seat: int = -1) -> Dictionary:
 	if lane < 0 or lane >= LANE_COUNT:
 		return {"ok": false}
+	var lane_seat := _seat_for_lane(lane)
+	if seat < 0:
+		seat = lane_seat
+	if seat != lane_seat and str(state.get("modeId", "")) == "classic":
+		return {"ok": false, "message": "这一轨由另一边的小乐手负责。"}
 	if state.get("holdLanes", {}).has(str(lane)):
 		return {"ok": false, "message": "这一轨还在长按，等它亮完整。"}
 	var playhead := float(state.get("playhead", 0.0))
@@ -359,7 +412,11 @@ func _complete_hold(note: Dictionary, judgement: String) -> void:
 	note.status = "hit"
 	note.judgement = judgement
 	note.hitAt = float(state.get("playhead", 0.0))
-	_register_judgement(judgement, maxi(1, int(round(float(note.get("holdSeconds", 0.0)) * 220.0))))
+	_register_judgement(
+		judgement,
+		maxi(1, int(round(float(note.get("holdSeconds", 0.0)) * 220.0))),
+		int(note.get("lane", 0))
+	)
 
 
 func _judge_note(note: Dictionary, judgement: String) -> void:
@@ -368,26 +425,47 @@ func _judge_note(note: Dictionary, judgement: String) -> void:
 	note.status = "hit" if judgement != "miss" else "missed"
 	note.judgement = judgement
 	note.hitAt = float(state.get("playhead", 0.0))
-	_register_judgement(judgement, 0)
+	_register_judgement(judgement, 0, int(note.get("lane", 0)))
 	if judgement == "miss":
 		state.feedback = {"judgement": "miss", "lane": int(note.get("lane", 0)), "hold": false}
 
 
-func _register_judgement(judgement: String, bonus: int = 0) -> void:
+func _register_judgement(judgement: String, bonus: int = 0, lane: int = 0) -> void:
 	state.judged = int(state.get("judged", 0)) + 1
+	var seat := _seat_for_lane(lane)
+	if str(state.get("modeId", "")) == "adventure":
+		seat = 0
+	var seat_score := _clean_seat_counter(state.get("seatScore", []), 0)
+	var seat_perfect := _clean_seat_counter(state.get("seatPerfect", []), 0)
+	var seat_good := _clean_seat_counter(state.get("seatGood", []), 0)
+	var seat_miss := _clean_seat_counter(state.get("seatMiss", []), 0)
+	var seat_combo := _clean_seat_counter(state.get("seatCombo", []), 0)
 	if judgement == "perfect":
 		state.perfect = int(state.get("perfect", 0)) + 1
+		seat_perfect[seat] = int(seat_perfect[seat]) + 1
 		state.combo = int(state.get("combo", 0)) + 1
 		var combo_bonus := mini(int(state.combo), 60) * 10
-		state.score = int(state.get("score", 0)) + 1000 + combo_bonus + bonus
+		var gained := 1000 + combo_bonus + bonus
+		state.score = int(state.get("score", 0)) + gained
+		seat_score[seat] = int(seat_score[seat]) + gained
 	elif judgement == "good":
 		state.good = int(state.get("good", 0)) + 1
+		seat_good[seat] = int(seat_good[seat]) + 1
 		state.combo = int(state.get("combo", 0)) + 1
 		var combo_bonus := mini(int(state.combo), 60) * 6
-		state.score = int(state.get("score", 0)) + 620 + combo_bonus + bonus
+		var gained := 620 + combo_bonus + bonus
+		state.score = int(state.get("score", 0)) + gained
+		seat_score[seat] = int(seat_score[seat]) + gained
 	else:
 		state.miss = int(state.get("miss", 0)) + 1
+		seat_miss[seat] = int(seat_miss[seat]) + 1
 		state.combo = 0
+	seat_combo[seat] = int(state.combo) if judgement != "miss" else 0
+	state.seatScore = seat_score
+	state.seatPerfect = seat_perfect
+	state.seatGood = seat_good
+	state.seatMiss = seat_miss
+	state.seatCombo = seat_combo
 	state.maxCombo = maxi(int(state.get("maxCombo", 0)), int(state.combo))
 	state.accuracy = _accuracy()
 
@@ -460,6 +538,7 @@ func _new_note_states(chart: Dictionary) -> Array:
 			"beat": beat,
 			"lane": lane,
 			"hold": hold_beats,
+			"seat": _seat_for_lane(lane),
 			"startTime": beat * 60.0 / bpm,
 			"holdSeconds": hold_beats * 60.0 / bpm,
 			"status": "pending",
@@ -470,6 +549,19 @@ func _new_note_states(chart: Dictionary) -> Array:
 			"hitAt": 0.0,
 			"offset": 0.0,
 		})
+	return result
+
+
+func _seat_for_lane(lane: int) -> int:
+	return 0 if lane < 2 else 1
+
+
+func _clean_seat_counter(value: Variant, fallback: int) -> Array:
+	var result := [fallback, fallback]
+	if value is Array:
+		for index in mini(2, value.size()):
+			if value[index] is int or value[index] is float:
+				result[index] = maxi(0, int(value[index]))
 	return result
 
 

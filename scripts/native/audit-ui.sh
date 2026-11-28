@@ -20,7 +20,8 @@ run_audit_stage() {
   local stage_name="$1"
   shift
   local stage_log="$audit_dir/$stage_name.log"
-  if ! HOME="$audit_home" "$godot_bin" "$@" 2>&1 | tee "$stage_log"; then
+  if ! HOME="$audit_home" "$godot_bin" "$@" >"$stage_log" 2>&1; then
+    cat "$stage_log"
     return 1
   fi
   if rg -q 'SCRIPT ERROR:|Parse Error:|Compile Error:|Failed to load script|Failed to instantiate|Out of bounds' "$stage_log"; then

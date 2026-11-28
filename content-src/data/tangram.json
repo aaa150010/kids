@@ -1,4 +1,7 @@
 {
+  "schemaVersion": 2,
+  "version": 2,
+  "experience": "freeform-geometry",
   "templates": {
     "house": [
       {"kind":"large_triangle","x":0.28,"y":0.52,"rotation":0,"mirror":false},

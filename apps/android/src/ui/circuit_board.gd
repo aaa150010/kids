@@ -35,6 +35,8 @@ var _dock_label: Label
 var _hint_button: Button
 var _last_powered_goals := {}
 var _goal_celebrate_at := {}
+var _rotation_anim: Dictionary = {}
+var _last_piece_signature: Array = []
 
 
 func _ready() -> void:
@@ -53,6 +55,8 @@ func bind(value: CircuitRules) -> void:
 	hint_index = engine.hint_index() if engine != null else -1
 	_last_powered_goals.clear()
 	_goal_celebrate_at.clear()
+	_rotation_anim.clear()
+	_last_piece_signature = _piece_signature()
 	if engine != null:
 		for index in engine.goal_count():
 			_last_powered_goals[index] = engine.goal_is_powered(index)
@@ -98,6 +102,7 @@ func _process(delta: float) -> void:
 	if not interactive:
 		return
 	_clock += delta
+	_detect_piece_changes()
 	if engine != null:
 		for index in engine.goal_count():
 			var powered := engine.goal_is_powered(index)
@@ -109,6 +114,60 @@ func _process(delta: float) -> void:
 	if _redraw_accumulator >= interval:
 		_redraw_accumulator = 0.0
 		queue_redraw()
+
+
+func _piece_signature() -> Array:
+	var signature: Array = []
+	if engine == null:
+		return signature
+	for index in engine.piece_count():
+		var piece := engine.piece_at(index)
+		signature.append("%s:%s:%s" % [
+			str(piece.get("type", "")),
+			int(piece.get("rotation", 0)),
+			bool(piece.get("closed", false)),
+		])
+	return signature
+
+
+func _detect_piece_changes() -> void:
+	if engine == null:
+		return
+	var signature := _piece_signature()
+	if _last_piece_signature.is_empty():
+		_last_piece_signature = signature
+		return
+	for index in mini(signature.size(), _last_piece_signature.size()):
+		if str(signature[index]) == str(_last_piece_signature[index]):
+			continue
+		var piece := engine.piece_at(index)
+		_rotation_anim[index] = {
+			"started": _clock,
+			"kind": "wire" if str(piece.get("type", "")) == "wire" else "switch",
+		}
+		_last_powered_goals.clear()
+	_last_piece_signature = signature
+
+
+func _piece_rotation_offset(index: int) -> float:
+	if not _rotation_anim.has(index):
+		return 0.0
+	var value: Variant = _rotation_anim[index]
+	if not value is Dictionary:
+		return 0.0
+	var anim: Dictionary = value
+	var elapsed := _clock - float(anim.get("started", _clock))
+	if elapsed >= 0.22:
+		_rotation_anim.erase(index)
+		return 0.0
+	if str(anim.get("kind", "")) != "wire":
+		return 0.0
+	if elapsed >= 0.18:
+		_rotation_anim.erase(index)
+		return 0.0
+	var ratio := clampf(elapsed / 0.18, 0.0, 1.0)
+	var eased := 1.0 - pow(1.0 - ratio, 3.0)
+	return -(1.0 - eased) * PI * 0.5
 
 
 func metrics() -> Dictionary:
@@ -323,6 +382,14 @@ func _draw_tiles(layout: Dictionary) -> void:
 			),
 			rect
 		)
+		if _rotation_anim.has(index):
+			var anim_value: Variant = _rotation_anim[index]
+			if anim_value is Dictionary:
+				var elapsed := _clock - float(anim_value.get("started", _clock))
+				if elapsed < 0.22:
+					var progress := clampf(elapsed / 0.22, 0.0, 1.0)
+					draw_arc(center, cell * (0.46 + progress * 0.12), 0, TAU, 34, Color(accent, 0.44 * (1.0 - progress)), maxf(2.0, cell * 0.035), true)
+					draw_circle(center, cell * (0.18 + progress * 0.20), Color(1.0, 0.90, 0.46, 0.18 * (1.0 - progress)))
 		if bool(piece.get("locked", false)):
 			var lock_dot := center + Vector2(cell * 0.31, -cell * 0.30)
 			draw_circle(lock_dot, cell * 0.035, Color(accent, 0.40))
@@ -360,11 +427,12 @@ func _draw_connectors(layout: Dictionary) -> void:
 		var center := cell_center(int(piece.x), int(piece.y))
 		var mask := engine.connectors(index)
 		var powered := engine.is_powered(index)
+		var rotation_offset := _piece_rotation_offset(index)
 		for direction in 4:
 			if (mask & (1 << direction)) == 0:
 				continue
 			var delta: Vector2i = CircuitRules.DIRECTION_VECTORS[direction]
-			var endpoint := center + Vector2(delta) * (cell * 0.5 + gap * 0.5)
+			var endpoint := center + Vector2(delta).rotated(rotation_offset) * (cell * 0.5 + gap * 0.5)
 			var linked := engine.is_link(int(piece.x), int(piece.y), direction)
 			var cable := COPPER_DARK
 			var core := LIVE if linked and powered else COPPER
@@ -709,6 +777,25 @@ func _draw_feedback(layout: Dictionary) -> void:
 		var glow := 0.38 + 0.22 * sin(_clock * 3.2)
 		draw_arc(hint_center, cell * 0.50, 0, TAU, 32, Color(accent, glow), maxf(2.0, cell * 0.028), true)
 		draw_arc(hint_center, cell * (0.56 + sin(_clock * 2.0) * 0.018), 0, TAU, 32, Color(accent, 0.20), maxf(1.0, cell * 0.018), true)
+	else:
+		var region := engine.hint_region()
+		if not region.is_empty():
+			var stride := float(layout.cell) + float(layout.gap)
+			var region_x := int(region.get("x", 0))
+			var region_y := int(region.get("y", 0))
+			var region_width := maxi(1, int(region.get("width", 1)))
+			var region_height := maxi(1, int(region.get("height", 1)))
+			var origin: Vector2 = layout.origin
+			var rect := Rect2(
+				origin + Vector2(float(region_x) * stride, float(region_y) * stride) - Vector2(cell * 0.05, cell * 0.05),
+				Vector2(
+					float(region_width) * stride - float(layout.gap) + cell * 0.10,
+					float(region_height) * stride - float(layout.gap) + cell * 0.10
+				)
+			)
+			var glow := 0.42 + 0.18 * sin(_clock * 3.2)
+			draw_rect(rect, Color(accent, glow), false, maxf(2.0, cell * 0.030))
+			draw_rect(rect.grow(cell * 0.045), Color(accent, 0.14), true)
 	if selected >= 0 and selected < engine.piece_count():
 		var selected_piece := engine.piece_at(selected)
 		var selected_center := cell_center(int(selected_piece.x), int(selected_piece.y))

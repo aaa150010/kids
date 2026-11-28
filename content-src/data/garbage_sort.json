@@ -1,6 +1,7 @@
 {
-  "schemaVersion": 1,
-  "version": 1,
+  "schemaVersion": 2,
+  "version": 2,
+  "experience": "conveyor-workbench",
   "categories": [
     {"id":"recyclable","name":"可回收物","color":"#2f7f73","short":"干净、还能再利用的纸、塑料、玻璃和金属。","question":"它洗干净以后，还能做成新的东西吗？"},
     {"id":"hazardous","name":"有害垃圾","color":"#b05a45","short":"药品、电池、灯管和化学品，要交给专门收集点。","question":"它会不会污染土壤或水源，需要单独交给大人处理？"},

@@ -320,6 +320,7 @@ func _build_game() -> void:
 	actions.add_child(spacer)
 	next_button = PlaygroundUI.semantic_icon_button("next", "下一步", accent, _next_step, "primary")
 	next_button.custom_minimum_size.x = 190
+	next_button.visible = false
 	actions.add_child(next_button)
 	feedback_column.add_child(actions)
 	content_root.add_child(feedback_panel)
@@ -331,23 +332,44 @@ func _render(_animated: bool = true) -> void:
 	if str(engine.state.get("phase", "")) == "finished":
 		_show_result()
 		return
-	var feedback := str(engine.state.get("phase", "")) == "feedback"
-	feedback_panel.visible = feedback
-	cooking_actions.visible = not feedback
 	var feedback_data: Dictionary = engine.state.get("feedback", {})
-	if feedback and not feedback_data.is_empty():
-		feedback_title.text = "这一小步做好了"
-		feedback_text.text = "%s\n%s" % [
+	var feedback := not feedback_data.is_empty()
+	feedback_panel.visible = feedback
+	cooking_actions.visible = str(engine.state.get("phase", "")) != "finished"
+	if feedback:
+		feedback_title.text = "这一小步做好了，接着做下一步"
+		var held := engine.held_item()
+		var carry_copy := ""
+		if not held.is_empty():
+			carry_copy = "工作台上：%s（%s）\n" % [str(held.get("name", "食材")), _stage_label(str(held.get("stage", "fresh")))]
+		feedback_text.text = "%s%s\n%s" % [
+			carry_copy,
 			str(feedback_data.get("title", "按菜谱完成一步")),
 			str(feedback_data.get("explanation", "")),
 		]
-		var steps_size := int(engine.state.get("stepsData", []).size())
-		next_button.text = "查看成品" if int(engine.state.get("currentStepIndex", 0)) + 1 >= steps_size else "下一步"
+		next_button.visible = false
 	else:
 		var step := engine.current_step()
 		if not step.is_empty():
-			field.show_notice("下一步：%s" % str(step.get("label", "看菜谱")), 2.0)
+			var held := engine.held_item()
+			var hold_copy := ""
+			if not held.is_empty():
+				hold_copy = " · 工作台：%s" % str(held.get("name", "食材"))
+			field.show_notice("下一步：%s%s" % [str(step.get("label", "看菜谱")), hold_copy], 2.0)
 	field.queue_redraw()
+
+
+func _stage_label(stage: String) -> String:
+	return {
+		"fresh": "刚拿到",
+		"wash": "洗好了",
+		"cut": "切好了",
+		"mix": "拌好了",
+		"cook": "煮熟了",
+		"steam": "蒸好了",
+		"bake": "烤好了",
+		"plated": "已经装盘",
+	}.get(stage, "在工作台")
 
 
 func _on_pause_changed(value: bool) -> void:
@@ -368,6 +390,8 @@ func _on_field_action(action: Dictionary) -> void:
 		FeedbackKit.haptic(9)
 		_save("厨房步骤与解释已保存")
 		_render(false)
+		if str(engine.state.get("phase", "")) == "finished":
+			return
 		_speak_feedback()
 	else:
 		SfxMap.play(&"error")
@@ -572,7 +596,7 @@ func show_help() -> void:
 	var lines := [
 		"上方菜谱会亮出下一步；先看它需要哪种食材、加工动作还是装盘。",
 		"从食材架点正确食材，到加工台点正确动作，做好后点小盘子装盘。",
-		"每一步完成后会留下解释；两位小朋友合作时，每完成一步就换人。",
+		"拿到的食材会留在工作台，做完一步会接着进入下一步；两位小朋友合作时每完成一步就换人。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 12)
@@ -602,7 +626,7 @@ func begin_lesson(force: bool = false) -> void:
 	lesson_texts = [
 		"先看上方菜谱，发亮的一格就是现在要做的事。",
 		"食材架拿正确食材，加工台选正确动作；错选会留下一句提示。",
-		"每完成一步看解释，再点下一步；双人合作时轮流操作，共享成品。",
+		"工作台会显示食材洗好、切好或煮好的状态；接着做下一步，双人合作共享成品。",
 	]
 	_lesson_icons = ["game", "next", "check"]
 	call("_show_lesson_page", 0)

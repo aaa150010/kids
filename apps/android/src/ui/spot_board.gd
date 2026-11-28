@@ -1,7 +1,7 @@
 class_name SpotBoard
 extends Control
 
-signal point_tapped(position: Vector2, touch_radius: float)
+signal point_tapped(position: Vector2, touch_radius: float, side: String)
 
 var scene: Dictionary = {}
 var found_ids: Array = []
@@ -14,6 +14,8 @@ var _wrong_remaining := 0.0
 var _last_touch_msec := -1000
 var _press_position := Vector2.ZERO
 var _press_active := false
+var _tap_ripples: Array = []
+var _scene_textures: Array = []
 const MIN_TOUCH_DIAMETER := 44.0
 const TAP_SLOP := 12.0
 
@@ -28,6 +30,14 @@ func _ready() -> void:
 func configure(value: Dictionary, tint: Color = Color("#526f88")) -> void:
 	scene = value.duplicate(true)
 	accent = tint
+	_scene_textures = []
+	var scene_id := str(scene.get("id", ""))
+	for side in ["left", "right"]:
+		var path := "res://assets/spot/%s-%s.svg" % [scene_id, side]
+		var texture: Texture2D = null
+		if ResourceLoader.exists(path):
+			texture = load(path) as Texture2D
+		_scene_textures.append(texture)
 	found_ids.clear()
 	hint_id = ""
 	interactive = true
@@ -60,8 +70,15 @@ func stop_interaction() -> void:
 func _process(delta: float) -> void:
 	_clock += delta
 	_wrong_remaining = maxf(0.0, _wrong_remaining - delta)
+	for index in range(_tap_ripples.size() - 1, -1, -1):
+		var ripple: Dictionary = _tap_ripples[index]
+		ripple.life = float(ripple.get("life", 0.0)) - delta
+		if float(ripple.life) <= 0.0:
+			_tap_ripples.remove_at(index)
+		else:
+			_tap_ripples[index] = ripple
 	queue_redraw()
-	if hint_id.is_empty() and _wrong_remaining <= 0.0:
+	if hint_id.is_empty() and _wrong_remaining <= 0.0 and _tap_ripples.is_empty():
 		set_process(false)
 
 
@@ -151,7 +168,17 @@ func _emit_tap(point: Vector2) -> void:
 	var local := normalized_at(point)
 	if local.is_empty():
 		return
-	point_tapped.emit(Vector2(float(local.x), float(local.y)), touch_radius_normalized())
+	_tap_ripples.append({
+		"position": point,
+		"life": 0.36,
+		"color": accent,
+	})
+	set_process(true)
+	point_tapped.emit(
+		Vector2(float(local.x), float(local.y)),
+		touch_radius_normalized(),
+		"left" if int(local.side) == 0 else "right"
+	)
 
 
 func _draw() -> void:
@@ -159,11 +186,15 @@ func _draw() -> void:
 	var font := PlaygroundUI.font()
 	for side in 2:
 		var rect: Rect2 = panel_rects()[side]
-		var label := "左图" if side == 0 else "右图"
+		var label := "原图 · 仔细看" if side == 0 else "变化图 · 找不同"
 		draw_string(font, Vector2(rect.position.x + 6.0, rect.position.y - 11.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, PlaygroundUI.INK_SOFT)
 		_draw_panel(rect, side)
 	var divider: float = panel_rects()[0].end.x + 8.0
 	draw_line(Vector2(divider, panel_rects()[0].position.y), Vector2(divider, panel_rects()[0].end.y), PlaygroundUI.mix(accent, Color.WHITE, 0.55), 2.0, true)
+	for ripple in _tap_ripples:
+		var life := clampf(float(ripple.get("life", 0.0)) / 0.36, 0.0, 1.0)
+		var center: Vector2 = ripple.position
+		draw_arc(center, 12.0 + (1.0 - life) * 34.0, 0, TAU, 32, Color(ripple.get("color", accent), life * 0.55), 2.0, true)
 
 
 func _draw_panel(rect: Rect2, side: int) -> void:
@@ -194,16 +225,20 @@ func _draw_panel(rect: Rect2, side: int) -> void:
 			ground = Color("#cbb8de")
 	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(accent, Color.WHITE, 0.94), 22, PlaygroundUI.mix(accent, Color.WHITE, 0.52), 2), rect)
 	var picture := content_rect(rect)
-	draw_rect(picture, sky)
-	var ground_rect := Rect2(picture.position + Vector2(0, picture.size.y * 0.7), Vector2(picture.size.x, picture.size.y * 0.3))
-	draw_rect(ground_rect, ground)
-	_draw_backdrop(theme_name, picture, side)
-	var objects: Variant = scene.get("objects", [])
-	if objects is Array:
-		for object in objects:
-			if not object is Dictionary:
-				continue
-			_draw_scene_object(picture, object, side)
+	draw_rect(picture.grow(5.0), Color(0.16, 0.12, 0.08, 0.08))
+	if side < _scene_textures.size() and _scene_textures[side] is Texture2D:
+		draw_texture_rect(_scene_textures[side], picture, false, Color.WHITE)
+	else:
+		draw_rect(picture, sky)
+		var ground_rect := Rect2(picture.position + Vector2(0, picture.size.y * 0.7), Vector2(picture.size.x, picture.size.y * 0.3))
+		draw_rect(ground_rect, ground)
+		_draw_backdrop(theme_name, picture, side)
+		var objects: Variant = scene.get("objects", [])
+		if objects is Array:
+			for object in objects:
+				if not object is Dictionary:
+					continue
+				_draw_scene_object(picture, object, side)
 	var differences: Variant = scene.get("differences", [])
 	if differences is Array:
 		for difference in differences:
@@ -260,6 +295,9 @@ func _draw_scene_object(rect: Rect2, object: Dictionary, side: int) -> void:
 	var angle := deg_to_rad(float(_property(object, side, "angle", 0.0)))
 	var flip_value: Variant = _property(object, side, "flip", false)
 	var sx := -1.0 if bool(flip_value) else 1.0
+	draw_set_transform(center + Vector2(0, u * 0.28), 0.0, Vector2(1.0, 0.32))
+	draw_circle(Vector2.ZERO, u * 0.52, Color(0.12, 0.10, 0.06, 0.12))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	draw_set_transform(center, angle, Vector2(sx, 1.0))
 	_draw_object_shape(str(_property(object, side, "kind", "circle")), u, color)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

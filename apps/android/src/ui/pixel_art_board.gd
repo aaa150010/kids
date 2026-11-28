@@ -19,6 +19,10 @@ var _press_point := Vector2.ZERO
 var _last_touch_msec := -1000
 var _base_size := 600.0
 var _zoom := 1.0
+var _dragging_brush := false
+var _last_brush_index := -1
+var _touch_points: Dictionary = {}
+var _two_finger_panning := false
 
 
 func _ready() -> void:
@@ -37,6 +41,10 @@ func configure(value: Dictionary, tint: Color, soft_tint: Color) -> void:
 	tool_mode = "paint"
 	_press_index = -1
 	_pressed = false
+	_dragging_brush = false
+	_last_brush_index = -1
+	_touch_points.clear()
+	_two_finger_panning = false
 	_update_minimum()
 	_layout()
 	queue_redraw()
@@ -69,6 +77,9 @@ func set_interaction_enabled(value: bool) -> void:
 	if not value:
 		_press_index = -1
 		_pressed = false
+		_dragging_brush = false
+		_touch_points.clear()
+		_two_finger_panning = false
 	queue_redraw()
 
 
@@ -80,6 +91,10 @@ func set_showcase(value: bool) -> void:
 func cancel_gesture() -> void:
 	_press_index = -1
 	_pressed = false
+	_dragging_brush = false
+	_last_brush_index = -1
+	_touch_points.clear()
+	_two_finger_panning = false
 	queue_redraw()
 
 
@@ -235,17 +250,46 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		_last_touch_msec = Time.get_ticks_msec()
 		if event.pressed:
+			_touch_points[event.index] = event.position
+			if _touch_points.size() >= 2:
+				_two_finger_panning = true
+				_press_index = -1
+				_pressed = false
+				_dragging_brush = false
+				accept_event()
+				return
 			_press_index = cell_at(event.position)
 			_pressed = _press_index >= 0
 			_press_point = event.position
+			_dragging_brush = false
+			_last_brush_index = -1
 		else:
+			_touch_points.erase(event.index)
+			if _two_finger_panning:
+				if _touch_points.size() < 2:
+					_two_finger_panning = false
+				accept_event()
+				return
 			_release(event.position)
+		accept_event()
 	elif event is InputEventScreenDrag:
 		_last_touch_msec = Time.get_ticks_msec()
-		if _press_point.distance_to(event.position) > 12.0:
+		if _touch_points.has(event.index):
+			_touch_points[event.index] = event.position
+		if _two_finger_panning or _touch_points.size() >= 2:
+			var scroll_parent := get_parent()
+			while scroll_parent != null and not scroll_parent is ScrollContainer:
+				scroll_parent = scroll_parent.get_parent()
+			if scroll_parent is ScrollContainer:
+				scroll_parent.scroll_horizontal -= int(event.relative.x)
+				scroll_parent.scroll_vertical -= int(event.relative.y)
+			accept_event()
+			return
+		if _pressed and tool_mode in ["paint", "erase"] and _press_point.distance_to(event.position) > 12.0:
+			_dragging_brush = true
 			_press_index = -1
-			_pressed = false
-		# 拖动交给外层 ScrollContainer，放大后仍可用一指平移。
+			_emit_brush_at(event.position)
+		accept_event()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if Time.get_ticks_msec() - _last_touch_msec < 500:
 			return
@@ -253,19 +297,29 @@ func _gui_input(event: InputEvent) -> void:
 			_press_index = cell_at(event.position)
 			_pressed = _press_index >= 0
 			_press_point = event.position
+			_dragging_brush = false
+			_last_brush_index = -1
 			accept_event()
 		else:
 			_release(event.position)
 			accept_event()
 	elif event is InputEventMouseMotion and _pressed:
-		if _press_point.distance_to(event.position) > 12.0:
+		if tool_mode in ["paint", "erase"] and _press_point.distance_to(event.position) > 12.0:
+			_dragging_brush = true
 			_press_index = -1
-			_pressed = false
+			_emit_brush_at(event.position)
 		accept_event()
 
 
 func _release(point: Vector2) -> void:
 	if not _pressed:
+		return
+	if _dragging_brush:
+		_emit_brush_at(point)
+		_pressed = false
+		_press_index = -1
+		_dragging_brush = false
+		_last_brush_index = -1
 		return
 	var pressed_index := _press_index
 	_pressed = false
@@ -274,6 +328,15 @@ func _release(point: Vector2) -> void:
 	var released_index := cell_at(point)
 	if released_index >= 0 and released_index == pressed_index:
 		cell_pressed.emit(released_index)
+
+
+func _emit_brush_at(point: Vector2) -> void:
+	var index := cell_at(point)
+	if index < 0 or index == _last_brush_index:
+		return
+	_last_brush_index = index
+	cell_pressed.emit(index)
+	queue_redraw()
 
 
 func _blocked() -> bool:

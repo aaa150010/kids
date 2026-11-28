@@ -348,6 +348,54 @@ func consume_events(events: Array) -> void:
 			"ball_lost":
 				flash_notice("还剩 %s 颗弹珠，准备下一颗。" % int(event.get("ballsLeft", 0)), 2.1)
 				AudioFX.play("drop")
+			"slingshot":
+				if is_instance_valid(fx):
+					fx.ring(point, Color("#dbeea8"), 28.0, 0.36, 4.0)
+					fx.emit_burst(point, Color("#cfe885"), 12, {"speed": 86.0, "life": 0.44, "size": 3.1})
+					fx.popup("+%s" % int(event.get("points", 0)), point + Vector2(0, -18), Color("#f4ffd6"), 18, 0.58)
+					fx.shake(2.2, 0.12)
+				AudioFX.play("flip")
+			"spinner":
+				if is_instance_valid(fx):
+					fx.ring(point, Color("#94e2f0"), 22.0, 0.32, 3.0)
+					fx.emit_burst(point, Color("#9de8f2"), 8, {"speed": 62.0, "life": 0.36, "size": 2.6})
+					fx.popup("+%s" % int(event.get("points", 0)), point + Vector2(0, -16), Color("#dffbff"), 17, 0.52)
+				AudioFX.play("tap")
+			"saucer":
+				if is_instance_valid(fx):
+					fx.ring(point, Color("#ffd879"), 36.0, 0.6, 4.5)
+					fx.emit_burst(point, Color("#ffe08a"), 18, {"speed": 92.0, "life": 0.62, "size": 3.6, "kind": "star"})
+					fx.popup("星盘 +%s" % int(event.get("points", 0)), point + Vector2(0, -24), Color("#fff2b5"), 21, 0.78)
+					if bool(event.get("awarded", false)):
+						fx.popup("多球！", point + Vector2(0, 3), Color("#fbe7a1"), 20, 0.9)
+				AudioFX.play("pair")
+			"multiball":
+				if is_instance_valid(fx):
+					fx.ring(point, Color("#ffe58f"), 58.0, 0.75, 5.0)
+					fx.emit_burst(point, Color("#ffe692"), 26, {
+						"speed": 108.0,
+						"spread": TAU,
+						"life": 0.7,
+						"size": 3.8,
+						"kind": "star",
+					})
+					fx.popup("双珠同台！", point + Vector2(0, -28), Color("#fff3bc"), 24, 0.95)
+					fx.shake(4.0, 0.22)
+				flash_notice("星盘放出第二颗弹珠，两颗都能得分。", 2.6)
+				AudioFX.play("win")
+			"extra_ball_lost":
+				flash_notice("一颗副弹珠落下了，主弹珠继续。", 1.8)
+				AudioFX.play("drop")
+			"ball_promoted":
+				flash_notice("副弹珠接替主弹珠，球数没有减少。", 2.1)
+				AudioFX.play("whoosh")
+			"kickback":
+				if is_instance_valid(fx):
+					fx.ring(point, Color("#ffb883"), 42.0, 0.55, 5.0)
+					fx.emit_burst(point, Color("#ffc28d"), 20, {"speed": 110.0, "spread": 1.2, "direction": Vector2.UP, "life": 0.7, "size": 3.8})
+					fx.shake(3.8, 0.2)
+				flash_notice("回弹器把弹珠救了回来！", 2.2)
+				AudioFX.play("whoosh")
 			"nudge":
 				if is_instance_valid(fx):
 					fx.emit_burst(point, Color(accent, 0.9), 6, {"speed": 46.0, "life": 0.3, "size": 2.8})
@@ -376,9 +424,11 @@ func _draw() -> void:
 	_draw_launch_guide(shake)
 	_draw_walls(shake)
 	_draw_bumpers(shake)
+	_draw_mechanisms(shake)
 	_draw_targets(shake)
 	_draw_flippers(shake)
 	_draw_ball(shake)
+	_draw_extra_balls(shake)
 	_draw_touch_zones(shake)
 	if _wide_layout:
 		_draw_side_hud(_left_hud, true)
@@ -519,6 +569,47 @@ func _draw_targets(shake: Vector2) -> void:
 		)
 
 
+func _draw_mechanisms(shake: Vector2) -> void:
+	var table: Dictionary = engine.state.get("level", {})
+	var slingshots_value: Variant = table.get("slingshots", [])
+	var slingshots: Array = slingshots_value if slingshots_value is Array else []
+	for index in slingshots.size():
+		if slingshots[index] is Dictionary:
+			var item: Dictionary = slingshots[index]
+			_draw_mechanism_ring(item, shake, Color("#c7e88d"), Color("#f5ffd4"), index)
+	var spinners_value: Variant = table.get("spinners", [])
+	var spinners: Array = spinners_value if spinners_value is Array else []
+	for index in spinners.size():
+		if spinners[index] is Dictionary:
+			var item: Dictionary = spinners[index]
+			var center := _world_to_pixel(Vector2(_number(item.get("x", 0.5)), _number(item.get("y", 0.4)))) + shake
+			var radius := maxf(7.0, _number(item.get("radius", 0.018)) * _world_rect.size.x)
+			draw_circle(center, radius * 1.4, Color("#bdeff7"))
+			draw_arc(center, radius, _clock * 3.2, _clock * 3.2 + PI * 1.7, 22, Color("#54c9dc"), 3.0, true)
+			draw_line(center, center + Vector2(cos(_clock * 3.2), sin(_clock * 3.2)) * radius * 0.78, Color("#e9fdff"), 2.0, true)
+	var saucers_value: Variant = table.get("saucers", [])
+	var saucers: Array = saucers_value if saucers_value is Array else []
+	for index in saucers.size():
+		if saucers[index] is Dictionary:
+			var item: Dictionary = saucers[index]
+			var center := _world_to_pixel(Vector2(_number(item.get("x", 0.5)), _number(item.get("y", 0.3)))) + shake
+			var radius := maxf(8.0, _number(item.get("radius", 0.032)) * _world_rect.size.x)
+			draw_circle(center, radius * 1.5, Color(0.99, 0.80, 0.32, 0.15))
+			draw_circle(center, radius, Color("#6e4c90"))
+			draw_circle(center, radius * 0.68, Color("#f4d46c"))
+			_draw_star(center, radius * 0.44, Color("#fff8ce"), _clock * 0.55 + float(index))
+
+
+func _draw_mechanism_ring(item: Dictionary, shake: Vector2, fill: Color, rim: Color, index: int) -> void:
+	var center := _world_to_pixel(Vector2(_number(item.get("x", 0.5)), _number(item.get("y", 0.7)))) + shake
+	var radius := maxf(8.0, _number(item.get("radius", 0.035)) * _world_rect.size.x)
+	draw_circle(center, radius * 1.28, Color(fill, 0.14))
+	draw_circle(center, radius, fill)
+	draw_arc(center, radius * 0.75, 0.0, TAU, 20, rim, 2.0, true)
+	draw_line(center - Vector2(radius * 0.55, 0), center + Vector2(radius * 0.55, 0), rim, 2.0, true)
+	draw_line(center - Vector2(0, radius * 0.42), center + Vector2(0, radius * 0.42), rim, 2.0, true)
+
+
 func _draw_flippers(shake: Vector2) -> void:
 	var table: Dictionary = engine.state.get("level", {})
 	var flippers_value: Variant = table.get("flippers", {})
@@ -563,6 +654,21 @@ func _draw_ball(shake: Vector2) -> void:
 	if status == "ready":
 		var ring_radius := radius * (2.1 + sin(_clock * 3.2) * 0.18)
 		draw_arc(center, ring_radius, 0.0, TAU, 28, Color("#ffe58e", 0.72), 2.0, true)
+
+
+func _draw_extra_balls(shake: Vector2) -> void:
+	var table: Dictionary = engine.state.get("level", {})
+	var radius := maxf(5.0, float(table.get("ballRadius", 0.021)) * _world_rect.size.x)
+	for raw in engine.state.get("extraBalls", []):
+		if not raw is Dictionary:
+			continue
+		var ball: Dictionary = raw
+		var center := _world_to_pixel(Vector2(_number(ball.get("x", 0.5)), _number(ball.get("y", 0.8)))) + shake
+		draw_circle(center + Vector2(0, 2), radius * 1.4, Color(0.04, 0.02, 0.08, 0.32))
+		draw_circle(center, radius * 1.28, Color(0.58, 0.9, 1.0, 0.24))
+		draw_circle(center, radius, Color("#d7f7ff"))
+		draw_circle(center - Vector2(radius * 0.24, radius * 0.28), radius * 0.30, Color.WHITE)
+		draw_arc(center, radius, 0.0, TAU, 20, Color("#86d7ef"), 1.4, true)
 
 
 func _draw_touch_zones(shake: Vector2) -> void:
@@ -752,6 +858,10 @@ func _draw_star(center: Vector2, radius: float, color: Color, rotation: float) -
 		var length := radius if index % 2 == 0 else radius * 0.44
 		points.append(center + Vector2(cos(angle), sin(angle)) * length)
 	draw_colored_polygon(points, color)
+
+
+func _number(value: Variant) -> float:
+	return float(value) if value is int or value is float else 0.0
 
 
 func _world_to_pixel(point: Vector2) -> Vector2:

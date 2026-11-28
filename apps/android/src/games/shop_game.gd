@@ -67,7 +67,7 @@ func _show_map() -> void:
 	var copy := VBoxContainer.new()
 	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	copy.add_child(PlaygroundUI.label("今天开哪一家小店？", 30, accent, 700, true))
-	copy.add_child(PlaygroundUI.label("每完成一单，就会记住你的找零本领。", 18, PlaygroundUI.INK_SOFT, 500, true))
+	copy.add_child(PlaygroundUI.label("从货架取货、扫码、数钱找零，再把纸袋交给顾客。", 18, PlaygroundUI.INK_SOFT, 500, true))
 	heading.add_child(copy)
 	heading.add_child(PlaygroundUI.semantic_icon_button("hint", "怎么玩", accent, show_help, "soft"))
 	content_root.add_child(heading)
@@ -220,14 +220,15 @@ func _render(_animate: bool = true) -> void:
 	var phase := str(engine.state.phase)
 	counter.set_basket(engine.state.basket)
 	counter.set_enabled(not paused and phase == "basket")
+	counter.set_stage(engine.checkout_stage())
 	_fill_order_panel()
 	_fill_basket_panel()
 	_fill_actions(phase)
 	match phase:
 		"basket":
-			status_label.text = "把顾客清单上的商品都放进购物篮，然后去收银。"
+			status_label.text = "货架拿货 → 购物篮核对 → 收银台扫码 → 数钱找零 → 装袋交付。"
 		"pay":
-			status_label.text = "点硬币或纸币付款。付够以后点“完成付款”。"
+			status_label.text = "商品已经扫码。点钱币放入现金桌，可以撤销最后一张，付够后完成付款。"
 		"empty":
 			status_label.text = "这单暂时没有内容。"
 
@@ -265,6 +266,17 @@ func _fill_basket_panel() -> void:
 				remove.custom_minimum_size = Vector2(62, 44)
 				row.add_child(remove)
 			column.add_child(row)
+	var phase := str(engine.state.phase)
+	var scanned := engine.scanned_lines()
+	if phase in ["pay", "finished"] and not scanned.is_empty():
+		column.add_child(PlaygroundUI.label("收银台已扫码 · %s 件" % scanned.size(), 17, accent, 700))
+		for entry in scanned:
+			column.add_child(PlaygroundUI.label("· %s（%s 元）" % [str(entry.get("name", "商品")), int(entry.get("price", 0))], 15, PlaygroundUI.INK_SOFT, 500, true))
+	if phase == "finished":
+		var coins := engine.change_lines()
+		var change_text := "不用找零" if coins.is_empty() else "找零硬币：" + "、".join(coins)
+		column.add_child(PlaygroundUI.label(change_text, 17, Color("#8a6a20"), 700, true))
+		column.add_child(PlaygroundUI.label("商品已经装进纸袋并交给顾客。", 15, PlaygroundUI.INK_SOFT, 500, true))
 	var filler := Control.new()
 	filler.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(filler)
@@ -301,6 +313,9 @@ func _fill_actions(phase: String) -> void:
 		var finish := PlaygroundUI.button("完成付款", accent, _confirm_payment, "primary")
 		finish.disabled = not can_finish
 		actions.add_child(finish)
+		var undo_coin := PlaygroundUI.button("撤销一枚", accent, _remove_last_coin, "soft")
+		undo_coin.disabled = engine.state.paidCoins.is_empty()
+		actions.add_child(undo_coin)
 		actions.add_child(PlaygroundUI.button("重新选商品", accent, _back_to_basket, "soft"))
 		actions.add_child(PlaygroundUI.button("提示", accent, _hint, "soft"))
 		action_panel.add_child(actions)
@@ -348,6 +363,8 @@ func _checkout() -> void:
 		show_toast(str(result.get("message", "再检查一下商品")))
 		return
 	SfxMap.play(&"select")
+	Speech.speak("商品已经扫码，开始付款。", "shop-checkout")
+	show_toast("扫码完成：%s 件商品，总价 %s 元。" % [int(engine.basket_count()), int(engine.state.total)], 2.2)
 	_save("去收银台")
 	_render(false)
 
@@ -361,6 +378,18 @@ func _pay(value: int) -> void:
 		return
 	SfxMap.play(&"tap")
 	_save("数钱付款")
+	_render(false)
+
+
+func _remove_last_coin() -> void:
+	if paused or str(engine.state.phase) != "pay":
+		return
+	var result := engine.handle_input({"type": "remove_last_coin"})
+	if not bool(result.get("ok", false)):
+		show_toast(str(result.get("message", "现金桌上没有钱币")))
+		return
+	SfxMap.play(&"tap")
+	_save("撤销最后一枚钱币")
 	_render(false)
 
 
@@ -431,7 +460,12 @@ func _show_result() -> void:
 	trophy.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	body.add_child(trophy)
 	body.add_child(PlaygroundUI.label("这一单完成啦！", 26, accent, 700))
-	body.add_child(PlaygroundUI.label("找零 %s 元 · 本单得分 %s" % [int(engine.state.change), int(engine.state.score)], 20, PlaygroundUI.INK, 600, true))
+	var change_coins := engine.change_lines()
+	var change_copy := "找零 %s 元 · 本单得分 %s" % [int(engine.state.change), int(engine.state.score)]
+	if not change_coins.is_empty():
+		change_copy += "\n找零盘：" + "、".join(change_coins)
+	body.add_child(PlaygroundUI.label(change_copy, 20, PlaygroundUI.INK, 600, true))
+	body.add_child(PlaygroundUI.label("扫码、付款、找零和装袋都完成了。", 17, PlaygroundUI.INK_SOFT, 500, true))
 	var star_row := HBoxContainer.new()
 	star_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	star_row.add_theme_constant_override("separation", 7)

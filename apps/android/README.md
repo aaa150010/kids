@@ -6,7 +6,7 @@ Godot 4.7.2 Compatibility 渲染器的原生 APK。界面只使用 Godot Control
 
 - `content/` 与 `assets/` 由 `content-src/` 生成，不手工维护。
 - `src/core/`：存档、内容读取、音频、朗读、更新服务。
-- `src/games/`：12 款游戏和中外故事馆的会话、书架、阅读器与音频互动状态。
+- `src/games/`：45 款游戏和中外故事馆的会话、书架、阅读器与音频互动状态。
 - `src/ui/`：共享组件、大厅卡片、棋盘、答题场景、翻牌和成长雷达。
 - `tests/test_runner.gd`：原生内容、规则和存档夹具。
 - `tools/pack_content.gd`：只把数据和素材写入热更新包，拒绝脚本和场景。
@@ -33,7 +33,7 @@ pnpm native:release:docker
 按项目约定，测试须用户明确允许：
 
 ```bash
-godot --headless --path apps/android --script res://tests/test_runner.gd
+godot --headless --path apps/android res://tests/test_runner.tscn
 ```
 
 本机 UI 截图与 120 FPS 审计：
@@ -42,7 +42,7 @@ godot --headless --path apps/android --script res://tests/test_runner.gd
 pnpm native:audit
 ```
 
-默认使用 `$HOME/Library/Caches/KidsPlayground/tools/Godot.app/Contents/MacOS/Godot`，输出到 `build/ui-audit/`。包含 3000×2120、3392×2400、1180×800 三组大厅、游戏和暂停弹窗截图，以及布局和帧耗时报告。
+默认使用 `$HOME/Library/Caches/KidsPlayground/tools/Godot.app/Contents/MacOS/Godot`，输出到 `build/ui-audit/`。默认只生成 3000×2120 的 OPPO Pad 3 Pro 主基线，以及布局和帧耗时报告；其他尺寸仅在明确要求时生成。
 
 ## 中外故事馆
 
@@ -61,8 +61,8 @@ pnpm native:audit
 
 ## 更新
 
-- APK 签名与版本：`version.json`，当前为 `1.3.0 (4)`。
-- 内容版本：`content/version.json`，当前版本与最低兼容 App 版本均为 4。
+- APK 签名与版本：`version.json`，当前为 `3.2.0 (24)`。
+- 内容版本：`content/version.json`，当前为 27，最低兼容 App 版本为 24。
 - 更新清单：`latest.json` + Base64 `latest.sig`，App 校验 RSA-SHA256、大小和 SHA-256。
 - 内容包下载后下次启动切换，校验失败自动回退。
 - 人工下载页和 App 更新共用 `https://lynote.xyz/play-app/`；构建脚本会自动更新下载页上的版本、大小、日期和 APK 链接。

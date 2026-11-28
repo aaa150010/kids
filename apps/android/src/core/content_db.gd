@@ -31,6 +31,17 @@ var maze_data: Dictionary = {}
 var slide_data: Dictionary = {}
 var bubble_data: Dictionary = {}
 var pixel_art_data: Dictionary = {}
+var gold_hook_data: Dictionary = {}
+var mole_data: Dictionary = {}
+var match3_data: Dictionary = {}
+var link_data: Dictionary = {}
+var tetris_data: Dictionary = {}
+var merge2048_data: Dictionary = {}
+var shooter_data: Dictionary = {}
+var runner_data: Dictionary = {}
+var snake_data: Dictionary = {}
+var jump_data: Dictionary = {}
+var rope_candy_data: Dictionary = {}
 var content_version: int = 1
 var chapters: Dictionary = {}
 var puzzles: Dictionary = {}
@@ -87,6 +98,17 @@ func _load_json_files() -> void:
 	slide_data = _json_dictionary("slide_puzzle.json")
 	bubble_data = _json_dictionary("bubble.json")
 	pixel_art_data = _json_dictionary("pixel_art.json")
+	gold_hook_data = _json_dictionary("gold_hook.json")
+	mole_data = _json_dictionary("mole.json")
+	match3_data = _json_dictionary("match3.json")
+	link_data = _json_dictionary("link.json")
+	tetris_data = _json_dictionary("tetris.json")
+	merge2048_data = _json_dictionary("merge2048.json")
+	shooter_data = _json_dictionary("shooter.json")
+	runner_data = _json_dictionary("runner.json")
+	snake_data = _json_dictionary("snake.json")
+	jump_data = _json_dictionary("jump.json")
+	rope_candy_data = _json_dictionary("rope_candy.json")
 	chapters = _json_dictionary("chapters.json")
 	puzzles = _json_dictionary("puzzles.json")
 	tuning = _json_dictionary("tuning.json")
@@ -472,8 +494,8 @@ func content_issues() -> Array[String]:
 
 func _validate_content() -> void:
 	_content_issues.clear()
-	if games.size() != 34:
-		_content_issues.append("游戏目录应为 34 项，实际 %s 项" % games.size())
+	if games.size() != 45:
+		_content_issues.append("游戏目录应为 45 项，实际 %s 项" % games.size())
 	for game_id in ["math", "pinyin", "patterns", "animals"]:
 		if questions(game_id, 5).is_empty() and questions(game_id, 6).is_empty():
 			_content_issues.append("%s 题库为空或年龄映射异常" % game_id)

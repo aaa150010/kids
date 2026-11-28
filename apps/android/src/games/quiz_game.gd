@@ -15,6 +15,7 @@ var game_controls: Control
 var view := "question"
 var family := "mixed"
 var _last_question := ""
+var _last_learning_note := ""
 var _last_immersive_player := -1
 
 func _ready() -> void:
@@ -261,13 +262,17 @@ func _refresh(persist: bool = true) -> void:
 	if showing_answer:
 		var correct := int(engine.state.selected) == int(question.answer)
 		feedback_title.text = "答对啦！" if correct else "一起看一看，学会就好"
-		feedback_text.text = "正确答案：%s\n%s" % [question.options[int(question.answer)],question.get("explanation","")]
+		var feedback_copy := "正确答案：%s\n%s" % [question.options[int(question.answer)],question.get("explanation","")]
+		if not _last_learning_note.is_empty():
+			feedback_copy += "\n%s" % _last_learning_note
+		feedback_text.text = feedback_copy
 		next_button.text = "查看成绩" if engine.final_question() else "下一题"
 	else:
 		feedback_title.text = "点一张答案卡"
 		feedback_text.text = "慢慢想，也可以点“听题”再听一遍。答完后，一起看看为什么。"
 		if _last_question != str(question.id):
 			_last_question = str(question.id)
+			_last_learning_note = ""
 	if persist:
 		_save("正在看讲解" if engine.state.phase == "feedback" else "正在答题")
 
@@ -291,8 +296,12 @@ func _answer(index: int) -> void:
 	var question: Dictionary = result.question
 	if bool(result.correct):
 		learning.wrongIds.erase(str(question.id))
+		_last_learning_note = "已掌握，下一轮不会再把它当作错题。" if mode_id == "review" else "已从错题复习中移除。"
 	elif not (str(question.id) in learning.wrongIds):
 		learning.wrongIds.append(str(question.id))
+		_last_learning_note = "已加入错题复习，之后可以再练一次。"
+	else:
+		_last_learning_note = "这道题仍在错题复习里。"
 	SfxMap.play(&"success" if bool(result.correct) else &"error")
 	FeedbackKit.haptic(10 if bool(result.correct) else 16)
 	lesson_action("answer")

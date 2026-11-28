@@ -26,10 +26,23 @@
     "assets/covers/slide_puzzle.svg",
     "assets/covers/bubble.svg",
     "assets/covers/pixel_art.svg",
+    "assets/spot/*.svg",
+    "assets/covers/gold_hook.svg",
+    "assets/covers/mole.svg",
+    "assets/covers/match3.svg",
+    "assets/covers/link.svg",
+    "assets/covers/tetris.svg",
+    "assets/covers/merge2048.svg",
+    "assets/covers/shooter.svg",
+    "assets/covers/runner.svg",
+    "assets/covers/snake.svg",
+    "assets/covers/jump.svg",
+    "assets/covers/rope_candy.svg",
     "apps/android/src/ui/original_glyph.gd"
   ],
   "notes": [
     "内容文字、拼音、数字与数学符号由原生字体绘制。",
+    "第 2.3–3.0 轮新游重构新增的 24 组找不同左右场景由项目原创 SVG 生成器产出，差异遮罩与场景数据同源。",
     "旧第三方资源的历史许可记录继续保留，供仓库审计使用。",
     "原创素材可按项目自身许可策略维护，不需要携带第三方署名。"
   ]

@@ -15,6 +15,7 @@ var feedback_panel: PanelContainer
 var feedback_title: Label
 var feedback_text: Label
 var next_button: Button
+var retry_button: Button
 var listen_button: Button
 var sorting_actions: HBoxContainer
 var hint_button: Button
@@ -159,9 +160,9 @@ func _show_map() -> void:
 	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	copy.add_theme_constant_override("separation", 2)
 	copy.add_child(PlaygroundUI.label("今天去哪一间分类站？", 30, accent, 700, true))
-	var subtitle := "一个人把生活物品送回四个桶，每次都会告诉你为什么。"
+	var subtitle := "慢速传送带把生活物品送到工作台，拿起物品送回四个桶，每次都会告诉你为什么。"
 	if mode_id == "classic":
-		subtitle = "两位小朋友轮流分类，共用一条环保成绩；没有输赢。"
+		subtitle = "两位小朋友轮流在传送带工作台分类，共用一条环保成绩；分错还能当场再试。"
 	copy.add_child(PlaygroundUI.label(subtitle, 18, PlaygroundUI.INK_SOFT, 500, true))
 	heading.add_child(copy)
 	heading.add_child(PlaygroundUI.chip("24 间分类站" if mode_id == "adventure" else "6 间合作站", accent))
@@ -193,7 +194,7 @@ func _show_map() -> void:
 		browser.configure(entries, {
 			"accent": accent,
 			"title": "选择一间分类站",
-			"subtitle": "点桶或把物品拖进桶里；答完会留下物品去向的讲解。",
+			"subtitle": "从慢速传送带拿起物品，拖进桶里；分错可重试，答完留下物品去向讲解。",
 		})
 		browser.entry_selected.connect(func(number: Variant): _choose_level(int(number)))
 		content_root.add_child(browser)
@@ -313,6 +314,9 @@ func _build_game() -> void:
 	actions.add_theme_constant_override("separation", 10)
 	var speak_button := PlaygroundUI.semantic_icon_button("speech", "听解释", accent, _listen_feedback, "soft")
 	actions.add_child(speak_button)
+	retry_button = PlaygroundUI.semantic_icon_button("repeat", "再试一次", accent, _retry_item, "soft")
+	retry_button.visible = false
+	actions.add_child(retry_button)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions.add_child(spacer)
@@ -336,15 +340,17 @@ func _render(_animated: bool = true) -> void:
 	var feedback_data: Dictionary = engine.state.get("feedback", {})
 	if feedback and not feedback_data.is_empty():
 		var correct := bool(feedback_data.get("correct", false))
-		feedback_title.text = "分对啦，看看它为什么在这里" if correct else "一起看清它应该去哪一桶"
+		feedback_title.text = "分对啦，看看它为什么在这里" if correct else "分错了也没关系，可以再试一次"
 		feedback_text.text = "%s · 正确桶：%s\n%s" % [
 			str(feedback_data.get("itemName", "生活物品")),
 			str(feedback_data.get("categoryName", "正确垃圾桶")),
 			str(feedback_data.get("explanation", "")),
 		]
+		retry_button.visible = not correct
 		next_button.text = "查看成绩" if int(engine.state.get("currentIndex", 0)) + 1 >= int(engine.state.get("queue", []).size()) else "下一件"
 	elif str(engine.state.get("phase", "")) == "sorting":
 		feedback_text.text = ""
+		retry_button.visible = false
 		field.show_notice("接着分第 %s 件" % (int(engine.state.get("currentIndex", 0)) + 1), 1.0)
 	field.queue_redraw()
 
@@ -368,11 +374,29 @@ func _on_field_action(action: Dictionary) -> void:
 	elif str(result.get("event", "")) == "mistake":
 		SfxMap.play(&"error")
 		FeedbackKit.haptic(15)
+	elif str(result.get("event", "")) == "pick":
+		SfxMap.play(&"tap")
+		field.show_notice("拿起来了，送进一个桶。", 1.2)
+		_save("拿起垃圾分类物品")
+		field.queue_redraw()
+		return
 	else:
 		SfxMap.play(&"drop")
 	_save("分类操作与解释已保存")
 	_render(false)
 	_speak_feedback()
+
+
+func _retry_item() -> void:
+	if is_input_blocked():
+		return
+	var result := engine.handle_input({"type": "retry"})
+	if not bool(result.get("ok", false)):
+		return
+	SfxMap.play(&"turn")
+	_save("重新判断这一件物品")
+	_render(false)
+	field.show_notice("把它重新送到正确的桶里。", 1.8)
 
 
 func _next_item() -> void:
@@ -574,9 +598,9 @@ func show_help() -> void:
 		_open_pause_tools()
 	Speech.stop()
 	var lines := [
-		"看中间的物品，先想一想它还能回收、会伤害环境，还是来自厨房。",
-		"把物品拖进任意一个桶，或者直接点桶；分错也没关系，会留下正确去向和原因。",
-		"两位小朋友合作时轮流操作，分类分和成绩共享，不比较输赢。",
+		"物件会沿着慢速传送带过来，拿起来先想一想它还能回收、会伤害环境，还是来自厨房。",
+		"把工作台上的物品拖进桶，或者直接点桶；分错可以点“再试一次”当场纠正。",
+		"两位小朋友合作时轮流操作，分类分和环保记录共享，不比较输赢。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 12)
@@ -604,8 +628,8 @@ func begin_lesson(force: bool = false) -> void:
 	if not paused:
 		_open_pause_tools()
 	lesson_texts = [
-		"看中间的大物品卡，听一听它的名字。",
-		"把它拖到有正确标志的桶里；也可以直接点一个桶。",
+		"物件会从传送带送到工作台，先听一听它是什么。",
+		"把工作台上的物品拖到正确桶里；分错了可以再试一次。",
 		"读一读为什么放在这里，再点下一件；两位小朋友轮流来。",
 	]
 	_lesson_icons = ["game", "next", "check"]

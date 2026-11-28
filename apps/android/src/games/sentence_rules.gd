@@ -205,6 +205,51 @@ func place_chunk(chunk_id: String) -> Dictionary:
 	}
 
 
+func place_chunk_at(chunk_id: String, target_index: int) -> Dictionary:
+	if str(state.get("phase", "")) != "playing":
+		return {"ok": false, "message": "先看完这一句，再继续接车厢。"}
+	var sentence: Dictionary = state.get("sentence", {})
+	var chunks: Array = sentence.get("chunks", [])
+	if chunk_id.is_empty() or not _known_chunk(chunks, chunk_id):
+		return {"ok": false, "message": "这张词卡找不到啦。"}
+	var tray_ids: Array = state.get("trayIds", [])
+	var tray_index := tray_ids.find(chunk_id)
+	if tray_index < 0:
+		return {"ok": false, "message": "这张词卡已经在火车上啦。"}
+	var placed_ids: Array = state.get("placedIds", [])
+	if placed_ids.size() >= chunks.size():
+		return {"ok": false, "message": "车厢已经满了，检查一下再出发。"}
+	tray_ids.remove_at(tray_index)
+	var insertion := clampi(target_index, 0, placed_ids.size())
+	placed_ids.insert(insertion, chunk_id)
+	state.judgement = {}
+	if _is_coop():
+		state.turn = 1 - clampi(_integer(state.get("turn", 0)), 0, 1)
+	return {
+		"ok": true,
+		"complete": placed_ids.size() == chunks.size(),
+		"turn": int(state.get("turn", 0)),
+		"placedIndex": insertion,
+	}
+
+
+func move_chunk_to(chunk_id: String, target_index: int) -> Dictionary:
+	if str(state.get("phase", "")) != "playing":
+		return {"ok": false, "message": "讲解时不能重排车厢。"}
+	var placed_ids: Array = state.get("placedIds", [])
+	var source_index := placed_ids.find(chunk_id)
+	if source_index < 0:
+		return {"ok": false, "message": "这节车厢里没有这张词卡。"}
+	var insertion := clampi(target_index, 0, placed_ids.size() - 1)
+	if insertion == source_index:
+		return {"ok": true, "changed": false, "placedIndex": source_index}
+	placed_ids.remove_at(source_index)
+	insertion = clampi(insertion, 0, placed_ids.size())
+	placed_ids.insert(insertion, chunk_id)
+	state.judgement = {}
+	return {"ok": true, "changed": true, "placedIndex": insertion}
+
+
 func remove_chunk(chunk_id: String) -> Dictionary:
 	if str(state.get("phase", "")) != "playing":
 		return {"ok": false, "message": "讲解时不能取回词卡。"}
@@ -302,6 +347,10 @@ func handle_input(action: Dictionary) -> Dictionary:
 	match str(action.get("type", "")):
 		"place_chunk":
 			return place_chunk(str(action.get("chunkId", "")))
+		"place_chunk_at":
+			return place_chunk_at(str(action.get("chunkId", "")), _integer(action.get("index", -1)))
+		"move_chunk_to":
+			return move_chunk_to(str(action.get("chunkId", "")), _integer(action.get("index", -1)))
 		"remove_chunk":
 			return remove_chunk(str(action.get("chunkId", "")))
 		"submit":

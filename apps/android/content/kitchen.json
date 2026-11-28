@@ -1,6 +1,7 @@
 {
-  "schemaVersion": 1,
-  "version": 1,
+  "schemaVersion": 2,
+  "version": 2,
+  "experience": "spatial-workbench",
   "ingredients": [
     {"id":"tomato","name":"西红柿","art":"round","color":"#d95f50"},
     {"id":"egg","name":"鸡蛋","art":"round","color":"#f1cb72"},

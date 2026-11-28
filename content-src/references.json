@@ -1,6 +1,8 @@
 {
-  "reviewedAt": "2026-11-18",
+  "reviewedAt": "2026-11-28",
+  "recentGameReferencePolicy": "2026-11-28 起，2.3–3.0 新游与 11 款单人街机均以 research/reference-matrix.json 中的真实开源仓库、许可证、采用系统与本地文件映射为准；下方旧 Wikipedia 概念条目只保留历史沿革，不得再作为实现依据。",
   "researchIndexes": [
+    "research/reference-matrix.json",
     "research/strategy-interactions.json",
     "research/learning-interactions.json",
     "research/reading-memory-interactions.json"

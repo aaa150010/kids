@@ -1,7 +1,7 @@
 class_name CircuitRules
 extends GameSession
 
-const VERSION := 1
+const VERSION := 2
 const SINGLE_LEVEL_COUNT := 24
 const COOP_LEVEL_COUNT := 8
 const DIRECTION_VECTORS := [
@@ -119,6 +119,13 @@ static func validate_catalog(value: Variant) -> Dictionary:
 		if not band in ["easy", "normal", "challenge"]:
 			issues.append("%s 的难度带不合法" % identifier)
 			continue
+		var unique_value := bool(level.get("solutionUnique", false))
+		if band == "challenge" and not unique_value:
+			issues.append("%s 的挑战关必须标记并验证 solutionUnique" % identifier)
+			continue
+		if unique_value and not _solution_is_redundancy_free(level):
+			issues.append("%s 的挑战解存在单件替代路线" % identifier)
+			continue
 		mode_counts[expected_mode] = int(mode_counts[expected_mode]) + 1
 		band_counts[expected_mode][band] = int(band_counts[expected_mode].get(band, 0)) + 1
 		valid_levels.append(level.duplicate(true))
@@ -132,6 +139,106 @@ static func validate_catalog(value: Variant) -> Dictionary:
 	if int(band_counts["classic"].get("easy", 0)) != 2 or int(band_counts["classic"].get("normal", 0)) != 4 or int(band_counts["classic"].get("challenge", 0)) != 2:
 		issues.append("协作电路难度分布应为轻松 2、标准 4、挑战 2")
 	return {"ok": issues.is_empty(), "issues": issues, "levels": valid_levels}
+
+
+static func _solution_is_redundancy_free(level: Dictionary) -> bool:
+	var raw_parts: Variant = level.get("parts", [])
+	if not raw_parts is Array or raw_parts.is_empty():
+		return false
+	var solved_parts: Array = []
+	for raw_value in raw_parts:
+		if not raw_value is Dictionary:
+			return false
+		var piece: Dictionary = raw_value.duplicate(true)
+		piece.rotation = _integer(piece.get("solutionRotation", 0))
+		piece.closed = bool(piece.get("solutionClosed", false))
+		solved_parts.append(piece)
+	var goals_value: Variant = level.get("goals", [])
+	var goal_total: int = goals_value.size() if goals_value is Array else 0
+	if goal_total <= 0 or _static_powered_goals(level, solved_parts) != goal_total:
+		return false
+	for index in solved_parts.size():
+		var piece: Dictionary = solved_parts[index]
+		if bool(piece.get("locked", false)):
+			continue
+		var piece_type := str(piece.get("type", ""))
+		var variants: Array = []
+		if piece_type == "wire":
+			var current_rotation := _integer(piece.get("rotation", 0))
+			for rotation in 4:
+				if rotation != current_rotation:
+					variants.append({"rotation": rotation})
+		elif piece_type == "switch":
+			variants.append({"closed": not bool(piece.get("closed", false))})
+		for variant_value in variants:
+			var variant: Dictionary = variant_value
+			var probe := solved_parts.duplicate(true)
+			var changed: Dictionary = probe[index]
+			for key in variant:
+				changed[key] = variant[key]
+			probe[index] = changed
+			if _static_powered_goals(level, probe) >= goal_total:
+				return false
+	return true
+
+
+static func _static_powered_goals(level: Dictionary, pieces: Array) -> int:
+	var width_value := _integer(level.get("width", 0))
+	var height_value := _integer(level.get("height", 0))
+	var source: Dictionary = level.get("source", {})
+	var source_key := _cell_key(_integer(source.get("x", -1)), _integer(source.get("y", -1)))
+	var by_key := {}
+	for piece_value in pieces:
+		if piece_value is Dictionary:
+			var piece: Dictionary = piece_value
+			by_key[_cell_key(_integer(piece.get("x", -1)), _integer(piece.get("y", -1)))] = piece
+	var source_piece: Dictionary = by_key.get(source_key, {})
+	if source_piece.is_empty() or str(source_piece.get("type", "")) != "battery":
+		return 0
+	var powered := {source_key: true}
+	var queue: Array[String] = [source_key]
+	var cursor := 0
+	while cursor < queue.size():
+		var current_key := queue[cursor]
+		cursor += 1
+		var piece: Dictionary = by_key.get(current_key, {})
+		if piece.is_empty():
+			continue
+		if str(piece.get("type", "")) == "switch" and not bool(piece.get("closed", false)):
+			continue
+		var mask := connector_mask(
+			str(piece.get("type", "")),
+			_integer(piece.get("rotation", 0)),
+			piece_shape_for(piece)
+		)
+		for direction in 4:
+			if (mask & (1 << direction)) == 0:
+				continue
+			var delta: Vector2i = DIRECTION_VECTORS[direction]
+			var next_x := _integer(piece.get("x", -1)) + delta.x
+			var next_y := _integer(piece.get("y", -1)) + delta.y
+			if next_x < 0 or next_x >= width_value or next_y < 0 or next_y >= height_value:
+				continue
+			var next_key := _cell_key(next_x, next_y)
+			var neighbor: Dictionary = by_key.get(next_key, {})
+			if neighbor.is_empty():
+				continue
+			var neighbor_mask := connector_mask(
+				str(neighbor.get("type", "")),
+				_integer(neighbor.get("rotation", 0)),
+				piece_shape_for(neighbor)
+			)
+			if (neighbor_mask & (1 << OPPOSITE[direction])) == 0 or powered.has(next_key):
+				continue
+			powered[next_key] = true
+			queue.append(next_key)
+	var reached := 0
+	var goals_value: Variant = level.get("goals", [])
+	if goals_value is Array:
+		for goal_value in goals_value:
+			if goal_value is Dictionary and powered.has(_cell_key(_integer(goal_value.get("x", -1)), _integer(goal_value.get("y", -1)))):
+				reached += 1
+	return reached
 
 
 func create_session(context: Dictionary) -> Dictionary:
@@ -159,6 +266,7 @@ func create_session(context: Dictionary) -> Dictionary:
 			"loadError": "这一关的安全电路还没有准备好。",
 			"reported": false,
 			"faultIndex": -1,
+			"hintRegion": {},
 			"lastFault": "这一关的内容不完整，请先回到地图。",
 		}, true)
 		_flow_cache = {}
@@ -185,6 +293,7 @@ func create_session(context: Dictionary) -> Dictionary:
 		"hintsMax": int(HINTS_BY_BAND.get(band, 2)),
 		"retries": maxi(0, _integer(context.get("retries", 0))),
 		"hintIndex": -1,
+		"hintRegion": {},
 		"hintMessage": "",
 		"faultIndex": -1,
 		"lastFault": "",
@@ -267,6 +376,8 @@ func restore(value: Dictionary) -> bool:
 	state.view = str(state.get("view", "board")) if str(state.get("view", "board")) in ["map", "board"] else "board"
 	state.reported = bool(state.get("reported", false))
 	state.hintIndex = clampi(_integer(state.get("hintIndex", -1)), -1, state.parts.size() - 1)
+	var hint_region_value: Variant = state.get("hintRegion", {})
+	state.hintRegion = hint_region_value.duplicate(true) if hint_region_value is Dictionary else {}
 	state.hintMessage = str(state.get("hintMessage", ""))
 	state.faultIndex = -1
 	state.lastFault = ""
@@ -336,7 +447,7 @@ func rotate_part(index: int) -> Dictionary:
 	var actor := current_player_index()
 	piece.rotation = (int(piece.get("rotation", 0)) + 1) % 4
 	state.actions = int(state.get("actions", 0)) + 1
-	if int(state.get("hintIndex", -1)) == index:
+	if int(state.get("hintIndex", -1)) == index or not (state.get("hintRegion", {}) as Dictionary).is_empty():
 		_clear_hint()
 	if _is_cooperative():
 		state.turn = 1 - int(state.get("turn", 0))
@@ -373,7 +484,7 @@ func toggle_switch(index: int) -> Dictionary:
 	var actor := current_player_index()
 	piece.closed = not bool(piece.get("closed", false))
 	state.actions = int(state.get("actions", 0)) + 1
-	if int(state.get("hintIndex", -1)) == index:
+	if int(state.get("hintIndex", -1)) == index or not (state.get("hintRegion", {}) as Dictionary).is_empty():
 		_clear_hint()
 	if _is_cooperative():
 		state.turn = 1 - int(state.get("turn", 0))
@@ -405,40 +516,78 @@ func hint() -> Dictionary:
 	var hints_max := int(state.get("hintsMax", 2))
 	if hints_value >= hints_max:
 		return {"ok": false, "message": "这一档的提示已经用完啦。"}
-	var source := source_position()
-	var best_index := -1
-	var best_distance := 100000
-	for index in piece_count():
-		var piece := piece_at(index)
-		if bool(piece.get("locked", false)):
+	var region := {}
+	var target_goal := -1
+	var paths := _solution_paths()
+	var powered: Dictionary = flow().get("powered", {})
+	for goal_index in goal_count():
+		if goal_is_powered(goal_index):
 			continue
-		var wrong := false
-		if str(piece.get("type", "")) == "wire" and int(piece.get("rotation", 0)) != int(piece.get("solutionRotation", 0)):
-			wrong = true
-		elif str(piece.get("type", "")) == "switch" and bool(piece.get("closed", false)) != bool(piece.get("solutionClosed", false)):
-			wrong = true
-		if not wrong:
+		var path: Array = paths.get(goal_index, [])
+		if path.is_empty():
 			continue
-		var distance := absi(int(piece.x) - source.x) + absi(int(piece.y) - source.y)
-		if distance < best_distance:
-			best_distance = distance
-			best_index = index
-	if best_index < 0:
+		for path_position in path.size():
+			var index := int(path[path_position])
+			var piece := piece_at(index)
+			if piece.is_empty():
+				continue
+			if bool(powered.has(_cell_key(int(piece.x), int(piece.y)))):
+				continue
+			var indices: Array = [index]
+			if path_position > 0:
+				indices.append(int(path[path_position - 1]))
+			region = _region_for_indices(indices)
+			target_goal = goal_index
+			break
+		if not region.is_empty():
+			break
+	if region.is_empty():
+		var source := source_position()
+		var best_index := -1
+		var best_distance := 100000
+		for index in piece_count():
+			var piece := piece_at(index)
+			if bool(piece.get("locked", false)):
+				continue
+			var wrong := false
+			if str(piece.get("type", "")) == "wire" and int(piece.get("rotation", 0)) != int(piece.get("solutionRotation", 0)):
+				wrong = true
+			elif str(piece.get("type", "")) == "switch" and bool(piece.get("closed", false)) != bool(piece.get("solutionClosed", false)):
+				wrong = true
+			if not wrong:
+				continue
+			var distance := absi(int(piece.x) - source.x) + absi(int(piece.y) - source.y)
+			if distance < best_distance:
+				best_distance = distance
+				best_index = index
+		if best_index >= 0:
+			region = _region_for_indices([best_index])
+	if region.is_empty():
 		return {
 			"ok": false,
 			"message": "可转的导线和开关都已经对好啦，看看哪一个目标还没有通电。",
 		}
 	state.hints = hints_value + 1
-	state.hintIndex = best_index
+	state.hintIndex = -1
+	state.hintRegion = region
 	state.hintMessage = level_hint()
-	var piece := piece_at(best_index)
+	var x1 := int(region.get("x", 0)) + 1
+	var y1 := int(region.get("y", 0)) + 1
+	var x2 := x1 + int(region.get("width", 1)) - 1
+	var y2 := y1 + int(region.get("height", 1)) - 1
+	var target_name := "小电器"
+	if target_goal >= 0:
+		target_name = str(TYPE_NAMES.get(goal_type(target_goal), "小电器"))
+	var area_text := "第 %s 行第 %s 列" % [y1, x1]
+	if x2 != x1 or y2 != y1:
+		area_text = "第 %s–%s 行、第 %s–%s 列" % [y1, y2, x1, x2]
 	return {
 		"ok": true,
-		"index": best_index,
-		"message": "%s 接着看闪光的第 %s 行第 %s 列。" % [
+		"region": region,
+		"message": "%s 请检查%s这一小片导线和开关。%s" % [
+			target_name,
+			area_text,
 			level_hint(),
-			int(piece.y) + 1,
-			int(piece.x) + 1,
 		],
 	}
 
@@ -451,6 +600,7 @@ func finish() -> void:
 	state.winner = 0 if not _is_cooperative() else -1
 	state.reason = "全部小电器都通电啦"
 	state.hintIndex = -1
+	state.hintRegion = {}
 	state.hintMessage = ""
 	state.faultIndex = -1
 	state.lastFault = ""
@@ -660,6 +810,11 @@ func goal_type(goal_index: int) -> String:
 
 func hint_index() -> int:
 	return int(state.get("hintIndex", -1))
+
+
+func hint_region() -> Dictionary:
+	var value: Variant = state.get("hintRegion", {})
+	return value.duplicate(true) if value is Dictionary else {}
 
 
 func fault_index() -> int:
@@ -935,6 +1090,30 @@ func _report_fault(index: int, goal_index: int) -> void:
 		state.lastFault = "%s还没工作：%s的电阻接头前面有一段断开。" % [target_name, location]
 	else:
 		state.lastFault = "%s还没工作：从%s往目标的一段线路断开了。" % [target_name, location]
+
+
+func _region_for_indices(indices: Array) -> Dictionary:
+	var min_x := width()
+	var min_y := height()
+	var max_x := -1
+	var max_y := -1
+	for raw_index in indices:
+		var index := _integer(raw_index)
+		if index < 0 or index >= piece_count():
+			continue
+		var piece := piece_at(index)
+		min_x = mini(min_x, maxi(0, int(piece.x) - 1))
+		min_y = mini(min_y, maxi(0, int(piece.y) - 1))
+		max_x = maxi(max_x, mini(width() - 1, int(piece.x) + 1))
+		max_y = maxi(max_y, mini(height() - 1, int(piece.y) + 1))
+	if max_x < min_x or max_y < min_y:
+		return {}
+	return {
+		"x": min_x,
+		"y": min_y,
+		"width": max_x - min_x + 1,
+		"height": max_y - min_y + 1,
+	}
 
 
 func _fallback_fault(goal_index: int) -> void:
@@ -1218,6 +1397,7 @@ func _normalize_level(raw_value: Variant, requested_level: int) -> Dictionary:
 		"goals": goals,
 		"hint": str(raw.get("hint", "")),
 		"solution": raw_solution.duplicate(true),
+		"solutionUnique": bool(raw.get("solutionUnique", false)),
 		"narration": str(raw.get("narration", "")),
 		"explanation": str(raw.get("explanation", "")),
 		"levelNumber": requested_level,
@@ -1248,6 +1428,7 @@ func _clear_invalid_hint() -> void:
 
 func _clear_hint() -> void:
 	state.hintIndex = -1
+	state.hintRegion = {}
 	state.hintMessage = ""
 
 
@@ -1274,7 +1455,7 @@ func _normalize_point(value: Variant, level_width: int, level_height: int) -> Di
 	return {"x": x, "y": y}
 
 
-func _cell_key(x: int, y: int) -> String:
+static func _cell_key(x: int, y: int) -> String:
 	return "%s,%s" % [x, y]
 
 

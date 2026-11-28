@@ -1,7 +1,7 @@
 class_name SpotRules
 extends GameSession
 
-const VERSION := 1
+const VERSION := 2
 const DIFFERENCE_COUNT := 5
 
 
@@ -18,6 +18,9 @@ func create_session(context: Dictionary) -> Dictionary:
 		"scene": scene,
 		"sceneId": str(scene.get("id", "")),
 		"foundIds": [],
+		"foundBy": {},
+		"currentPlayer": 0,
+		"lastSide": "",
 		"wrongTaps": 0,
 		"hints": 0,
 		"hintsMax": maxi(0, int(context.get("hintsMax", 3))),
@@ -90,6 +93,13 @@ func handle_input(action: Dictionary) -> Dictionary:
 				return {"ok": true, "wrong": true}
 			var difference_id := str(nearest.get("id", ""))
 			state.foundIds.append(difference_id)
+			var found_by: Dictionary = state.get("foundBy", {})
+			var finder := int(state.get("currentPlayer", 0))
+			found_by[difference_id] = finder
+			state.foundBy = found_by
+			state.lastSide = str(action.get("side", ""))
+			if state.players.size() > 1:
+				state.currentPlayer = (finder + 1) % state.players.size()
 			state.hintId = ""
 			var completed := found_count() >= total()
 			if completed:
@@ -101,6 +111,7 @@ func handle_input(action: Dictionary) -> Dictionary:
 				"completed": completed,
 				"foundCount": found_count(),
 				"total": total(),
+				"playerIndex": finder,
 			}
 		"hint":
 			if int(state.get("hints", 0)) >= int(state.get("hintsMax", 3)):
@@ -139,6 +150,7 @@ func result() -> Dictionary:
 		"wrongTaps": int(state.get("wrongTaps", 0)),
 		"hints": int(state.get("hints", 0)),
 		"stars": stars(),
+			"foundBy": state.get("foundBy", {}).duplicate(true),
 	}
 
 
@@ -189,6 +201,8 @@ func restore(value: Dictionary) -> bool:
 		object_map[object_id] = entry
 	if not state.get("foundIds") is Array:
 		return false
+	if not state.get("foundBy") is Dictionary:
+		return false
 	if not state.get("reported", null) is bool:
 		return false
 	for key in ["hints", "hintsMax", "wrongTaps"]:
@@ -228,6 +242,14 @@ func restore(value: Dictionary) -> bool:
 		if not identifier is String or not valid_ids.has(identifier) or seen_found.has(identifier):
 			return false
 		seen_found[identifier] = true
+	var clean_found_by := {}
+	for identifier in state.get("foundBy", {}):
+		if not (str(identifier) in seen_found):
+			return false
+		var player_index := int(state.foundBy[identifier])
+		if player_index < 0 or player_index >= state.players.size():
+			return false
+		clean_found_by[str(identifier)] = player_index
 	var phase := str(state.get("phase", ""))
 	if phase not in ["playing", "result"]:
 		return false
@@ -236,6 +258,11 @@ func restore(value: Dictionary) -> bool:
 	if phase == "playing" and state.foundIds.size() >= differences.size():
 		return false
 	state.spotVersion = VERSION
+	state.foundBy = clean_found_by
+	state.currentPlayer = clampi(int(state.get("currentPlayer", 0)), 0, state.players.size() - 1)
+	state.lastSide = str(state.get("lastSide", ""))
+	if not state.lastSide in ["", "left", "right", "both"]:
+		state.lastSide = ""
 	state.sceneId = str(scene.get("id", ""))
 	state.hintsMax = clampi(int(state.get("hintsMax", 3)), 0, 10)
 	state.hints = clampi(int(state.get("hints", 0)), 0, state.hintsMax)

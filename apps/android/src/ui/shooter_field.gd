@@ -1,0 +1,246 @@
+class_name ShooterField
+extends Control
+
+signal move_requested(position: Vector2)
+
+var engine
+var accent := Color("#456fa3")
+var soft := Color("#e0eaf7")
+var interactive := true
+
+var _pointer_active := false
+var _last_touch_msec := -1000
+var _clock := 0.0
+var _effects: Array = []
+
+
+func _ready() -> void:
+	custom_minimum_size = Vector2(760, 560)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	clip_contents = true
+	set_process(true)
+	resized.connect(queue_redraw)
+
+
+func bind(value) -> void:
+	engine = value
+	_effects.clear()
+	queue_redraw()
+
+
+func set_interaction_enabled(value: bool) -> void:
+	interactive = value
+	if not value:
+		_pointer_active = false
+	queue_redraw()
+
+
+func cancel_gesture() -> void:
+	_pointer_active = false
+
+
+func consume_events(events: Array) -> void:
+	for raw in events:
+		if not raw is Dictionary:
+			continue
+		var event: Dictionary = raw
+		var event_type := str(event.get("type", ""))
+		if event_type in ["enemy_down", "hurt", "heal", "power", "enemy_fire", "fire"]:
+			_effects.append({
+				"type": event_type,
+				"x": float(event.get("x", 0.5)),
+				"y": float(event.get("y", 0.8)),
+				"age": 0.0,
+				"life": 0.38 if event_type != "hurt" else 0.6,
+			})
+	while _effects.size() > 32:
+		_effects.pop_front()
+
+
+func _process(delta: float) -> void:
+	_clock += delta
+	for effect in _effects:
+		effect.age = float(effect.get("age", 0.0)) + delta
+	_effects = _effects.filter(func(effect): return float(effect.get("age", 0.0)) < float(effect.get("life", 0.4)))
+	if not _effects.is_empty():
+		queue_redraw()
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST]:
+		cancel_gesture()
+
+
+func _blocked() -> bool:
+	if engine == null or str(engine.state.get("phase", "")) != "playing":
+		return true
+	var owner := get_parent()
+	while owner != null:
+		if owner is NativeGameScreen:
+			return owner.is_input_blocked()
+		owner = owner.get_parent()
+	return false
+
+
+func _gui_input(event: InputEvent) -> void:
+	if not interactive or _blocked():
+		cancel_gesture()
+		return
+	if event is InputEventScreenTouch:
+		if event.device == InputEvent.DEVICE_ID_EMULATION:
+			return
+		_last_touch_msec = Time.get_ticks_msec()
+		_pointer_active = event.pressed
+		if event.pressed:
+			_move_to(event.position)
+		accept_event()
+	elif event is InputEventScreenDrag:
+		_last_touch_msec = Time.get_ticks_msec()
+		if _pointer_active:
+			_move_to(event.position)
+		accept_event()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if Time.get_ticks_msec() - _last_touch_msec < 500:
+			return
+		_pointer_active = event.pressed
+		if event.pressed:
+			_move_to(event.position)
+		accept_event()
+	elif event is InputEventMouseMotion and _pointer_active:
+		_move_to(event.position)
+		accept_event()
+
+
+func _move_to(position: Vector2) -> void:
+	var normalized := Vector2(
+		clampf(position.x / maxf(1.0, size.x), 0.0, 1.0),
+		clampf(position.y / maxf(1.0, size.y), 0.0, 1.0)
+	)
+	move_requested.emit(normalized)
+
+
+func _draw() -> void:
+	if engine == null or engine.state.is_empty() or size.x < 10.0 or size.y < 10.0:
+		return
+	_draw_sky()
+	_draw_clouds()
+	_draw_pickups()
+	_draw_enemy_bullets()
+	_draw_enemies()
+	_draw_player_bullets()
+	_draw_player()
+	_draw_effects()
+	_draw_hints()
+
+
+func _point(x: float, y: float) -> Vector2:
+	return Vector2(x * size.x, y * size.y)
+
+
+func _draw_sky() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color("#dff3fb"))
+	draw_rect(Rect2(0, size.y * 0.68, size.x, size.y * 0.32), Color("#c3e6e9"))
+	for index in 18:
+		var x := fmod(float(index) * 0.231 + 0.05, 1.0) * size.x
+		var y := (0.08 + fmod(float(index) * 0.137, 0.72)) * size.y
+		draw_circle(Vector2(x, y), 2.0 + float(index % 3), Color(1, 1, 1, 0.45))
+
+
+func _draw_clouds() -> void:
+	for index in 5:
+		var x := fmod(float(index) * 0.29 + _clock * (0.012 + float(index) * 0.002), 1.15) * size.x
+		var y := (0.13 + float(index % 3) * 0.18) * size.y
+		draw_circle(Vector2(x, y), size.x * 0.10, Color(1, 1, 1, 0.25))
+		draw_circle(Vector2(x + size.x * 0.07, y + 4), size.x * 0.075, Color(1, 1, 1, 0.22))
+		draw_circle(Vector2(x - size.x * 0.07, y + 6), size.x * 0.065, Color(1, 1, 1, 0.19))
+
+
+func _draw_player() -> void:
+	var player: Dictionary = engine.state.get("player", {})
+	var center := _point(float(player.get("x", 0.5)), float(player.get("y", 0.82)))
+	var scale := minf(size.x, size.y) * 0.045
+	var alpha := 1.0
+	if float(player.get("invuln", 0.0)) > 0.0:
+		alpha = 0.55 + 0.45 * absf(sin(_clock * 18.0))
+	draw_set_transform(center + Vector2(0, scale * 0.55), 0.0, Vector2(1.0, 0.35))
+	draw_circle(Vector2.ZERO, scale * 0.95, Color(0.14, 0.27, 0.36, 0.16))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_colored_polygon(PackedVector2Array([
+		center + Vector2(0, -scale * 1.20),
+		center + Vector2(scale * 0.62, scale * 0.50),
+		center + Vector2(scale * 0.20, scale * 0.30),
+		center + Vector2(-scale * 0.20, scale * 0.30),
+		center + Vector2(-scale * 0.62, scale * 0.50),
+	]), Color(accent.darkened(0.12), alpha))
+	draw_colored_polygon(PackedVector2Array([
+		center + Vector2(0, -scale * 0.86),
+		center + Vector2(scale * 0.28, scale * 0.20),
+		center + Vector2(-scale * 0.28, scale * 0.20),
+	]), Color("#f6e7b1", alpha))
+	draw_circle(center + Vector2(0, -scale * 0.18), scale * 0.16, Color("#fff8dc", alpha))
+	if int(player.get("hearts", 0)) > 0:
+		for index in int(player.get("power", 1)):
+			draw_circle(center + Vector2(scale * 0.65 + index * scale * 0.24, -scale * 0.82), scale * 0.08, Color("#f3c84b", alpha))
+
+
+func _draw_enemies() -> void:
+	for raw in engine.state.get("enemies", []):
+		if not raw is Dictionary:
+			continue
+		var enemy: Dictionary = raw
+		var center := _point(float(enemy.get("x", 0.5)), float(enemy.get("y", 0.0)))
+		var scale := minf(size.x, size.y) * 0.042
+		draw_circle(center, scale * 1.05, Color("#c9e3ef"))
+		draw_circle(center, scale * 0.75, Color("#6f9fc3"))
+		draw_circle(center + Vector2(-scale * 0.28, 0), scale * 0.16, Color("#eefcff"))
+		draw_circle(center + Vector2(scale * 0.28, 0), scale * 0.16, Color("#eefcff"))
+		draw_line(center + Vector2(-scale * 0.45, scale * 0.40), center + Vector2(scale * 0.45, scale * 0.40), Color("#436b8e"), maxf(1.0, scale * 0.08), true)
+
+
+func _draw_player_bullets() -> void:
+	for raw in engine.state.get("playerBullets", []):
+		if raw is Dictionary:
+			var center := _point(float(raw.get("x", 0.5)), float(raw.get("y", 0.8)))
+			draw_circle(center, maxf(3.0, minf(size.x, size.y) * 0.009), Color("#fff7bc"))
+			draw_circle(center, maxf(1.5, minf(size.x, size.y) * 0.004), Color.WHITE)
+
+
+func _draw_enemy_bullets() -> void:
+	for raw in engine.state.get("enemyBullets", []):
+		if raw is Dictionary:
+			var center := _point(float(raw.get("x", 0.5)), float(raw.get("y", 0.0)))
+			var radius := maxf(4.0, minf(size.x, size.y) * 0.014)
+			draw_circle(center, radius, Color("#ec806f"))
+			draw_circle(center, radius * 0.55, Color("#fff1c8"))
+
+
+func _draw_pickups() -> void:
+	for raw in engine.state.get("pickups", []):
+		if not raw is Dictionary:
+			continue
+		var center := _point(float(raw.get("x", 0.5)), float(raw.get("y", 0.5)))
+		var scale := minf(size.x, size.y) * 0.025
+		var kind := str(raw.get("kind", "power"))
+		draw_circle(center, scale, Color("#fff2ae") if kind == "heart" else Color("#f6c548"))
+		if kind == "heart":
+			draw_circle(center + Vector2(-scale * 0.34, 0), scale * 0.40, Color("#e96c76"))
+			draw_circle(center + Vector2(scale * 0.34, 0), scale * 0.40, Color("#e96c76"))
+		else:
+			draw_line(center + Vector2(0, -scale * 0.65), center + Vector2(0, scale * 0.65), Color("#9b651b"), maxf(1.0, scale * 0.18), true)
+
+
+func _draw_effects() -> void:
+	for raw in _effects:
+		if not raw is Dictionary:
+			continue
+		var effect: Dictionary = raw
+		var ratio := clampf(float(effect.get("age", 0.0)) / maxf(0.01, float(effect.get("life", 0.4))), 0.0, 1.0)
+		var center := _point(float(effect.get("x", 0.5)), float(effect.get("y", 0.5)))
+		var color := Color("#fff1a8") if str(effect.get("type", "")) != "hurt" else Color("#eb736b")
+		draw_arc(center, minf(size.x, size.y) * (0.025 + ratio * 0.08), 0, TAU, 24, Color(color, 0.55 * (1.0 - ratio)), 3.0, true)
+
+
+func _draw_hints() -> void:
+	var font := PlaygroundUI.font()
+	draw_string(font, Vector2(24, 34), "拖动驾驶 · 自动开火", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(accent.darkened(0.32), 0.58))
+	draw_string(font, Vector2(24, size.y - 26), "躲开红弹与云朵敌机", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(accent.darkened(0.32), 0.50))

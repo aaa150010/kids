@@ -354,6 +354,7 @@ func _build_play() -> void:
 	board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	board.chunk_pressed.connect(_on_chunk_pressed)
 	board.carriage_pressed.connect(_on_carriage_pressed)
+	board.chunk_dropped.connect(_on_chunk_dropped)
 	content_root.add_child(board)
 	status_label = PlaygroundUI.label("", 17, PlaygroundUI.INK_SOFT, 600, true)
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -480,6 +481,28 @@ func _on_carriage_pressed(chunk_id: String) -> void:
 	SfxMap.play(&"back")
 	FeedbackKit.haptic(5)
 	_save("取回一张词卡")
+	_refresh()
+
+
+func _on_chunk_dropped(chunk_id: String, slot_index: int, source: String) -> void:
+	if is_input_blocked() or str(engine.state.get("phase", "")) != "playing":
+		return
+	var action_type := "place_chunk_at" if source == "tray" else "move_chunk_to"
+	var result := engine.handle_input({
+		"type": action_type,
+		"chunkId": chunk_id,
+		"index": slot_index,
+	})
+	if not bool(result.get("ok", false)):
+		show_toast(str(result.get("message", "这张词卡不能放到这里。")))
+		return
+	if source == "car" and not bool(result.get("changed", true)):
+		return
+	Speech.stop_owner(SPEECH_CARDS)
+	Speech.stop_owner(SPEECH_PROMPT)
+	SfxMap.play(&"drop" if source == "tray" else &"move")
+	FeedbackKit.haptic(6)
+	_save("拖动词卡调整车厢顺序")
 	_refresh()
 
 

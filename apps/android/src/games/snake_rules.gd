@@ -1,0 +1,274 @@
+class_name SnakeRules
+extends GameSession
+
+const VERSION := 1
+const MODE := "arcade"
+const DIRECTIONS := ["up", "down", "left", "right"]
+const VECTORS := {
+	"up": Vector2i(0, -1),
+	"down": Vector2i(0, 1),
+	"left": Vector2i(-1, 0),
+	"right": Vector2i(1, 0),
+}
+
+var config: Dictionary = {}
+
+
+func create_session(context: Dictionary) -> Dictionary:
+	super.create_session(context)
+	var content_value: Variant = context.get("content", {})
+	var content: Dictionary = content_value if content_value is Dictionary else {}
+	config = _make_config(content, str(context.get("difficulty", "normal")))
+	var width := int(config.get("width", 22))
+	var height := int(config.get("height", 14))
+	var center := Vector2i(width / 2, height / 2)
+	state.merge({
+		"snakeVersion": VERSION,
+		"gameId": "snake",
+		"modeId": MODE,
+		"phase": "ready",
+		"width": width,
+		"height": height,
+		"body": [
+			{"x": center.x, "y": center.y},
+			{"x": center.x - 1, "y": center.y},
+			{"x": center.x - 2, "y": center.y},
+		],
+		"direction": "right",
+		"pendingDirection": "right",
+		"food": {},
+		"score": 0,
+		"elapsed": 0.0,
+		"foodEaten": 0,
+		"stepSeconds": float(config.get("stepSeconds", 0.14)),
+		"moveClock": 0.0,
+		"difficulty": str(context.get("difficulty", "normal")),
+		"config": config,
+		"reason": "",
+		"reported": false,
+		"winner": -1,
+	}, true)
+	_spawn_food()
+	_sync_rng_state()
+	return state
+
+
+func handle_input(action: Dictionary) -> Dictionary:
+	match str(action.get("type", "")):
+		"start":
+			return start_run()
+		"turn":
+			return turn(str(action.get("direction", "")))
+	return {"ok": false, "changed": false, "message": "请选择一个方向"}
+
+
+func start_run() -> Dictionary:
+	if str(state.get("phase", "")) != "ready":
+		return {"ok": false, "changed": false, "message": "这一局已经开始啦"}
+	state.phase = "playing"
+	state.elapsed = 0.0
+	state.moveClock = 0.0
+	return {"ok": true, "changed": true, "started": true}
+
+
+func turn(direction: String) -> Dictionary:
+	if not direction in DIRECTIONS:
+		return {"ok": false, "changed": false, "message": "请选择一个方向"}
+	if str(state.get("phase", "")) == "ready":
+		start_run()
+	if str(state.get("phase", "")) != "playing":
+		return {"ok": false, "changed": false, "message": "这一局已经结束啦"}
+	var current := str(state.get("direction", "right"))
+	if _opposite(current, direction):
+		return {"ok": true, "changed": false, "message": "小蛇不能直接掉头"}
+	state.pendingDirection = direction
+	return {"ok": true, "changed": true, "direction": direction}
+
+
+func tick(delta: float) -> bool:
+	if str(state.get("phase", "")) != "playing":
+		return false
+	var step := clampf(delta, 0.0, 0.12)
+	if step <= 0.0:
+		return false
+	state.elapsed = float(state.get("elapsed", 0.0)) + step
+	state.moveClock = float(state.get("moveClock", 0.0)) + step
+	var step_seconds := maxf(0.055, float(state.get("stepSeconds", 0.14)))
+	var steps := 0
+	while float(state.moveClock) >= step_seconds and steps < 6:
+		state.moveClock = float(state.moveClock) - step_seconds
+		_step()
+		steps += 1
+		if str(state.get("phase", "")) != "playing":
+			break
+	return true
+
+
+func width() -> int:
+	return int(state.get("width", 22))
+
+
+func height() -> int:
+	return int(state.get("height", 14))
+
+
+func body_cells() -> Array:
+	var result: Array = []
+	for raw in state.get("body", []):
+		if raw is Dictionary:
+			result.append(Vector2i(int(raw.get("x", 0)), int(raw.get("y", 0))))
+	return result
+
+
+func restore(value: Dictionary) -> bool:
+	if not super.restore(value):
+		return false
+	var saved_config: Variant = state.get("config", {})
+	config = saved_config if saved_config is Dictionary else {}
+	var phase := str(state.get("phase", ""))
+	if not phase in ["ready", "playing", "result"]:
+		return _reject_restore()
+	var body_value: Variant = state.get("body", null)
+	if not body_value is Array or (body_value as Array).size() < 3:
+		return _reject_restore()
+	var seen := {}
+	for raw in body_value:
+		if not raw is Dictionary:
+			return _reject_restore()
+		var cell: Dictionary = raw
+		var point := Vector2i(int(cell.get("x", -1)), int(cell.get("y", -1)))
+		if point.x < 0 or point.y < 0 or point.x >= width() or point.y >= height():
+			return _reject_restore()
+		var key := "%s:%s" % [point.x, point.y]
+		if seen.has(key):
+			return _reject_restore()
+		seen[key] = true
+	var food_value: Variant = state.get("food", null)
+	if not food_value is Dictionary or (food_value as Dictionary).is_empty():
+		return _reject_restore()
+	var direction := str(state.get("direction", "right"))
+	var pending := str(state.get("pendingDirection", direction))
+	if not direction in DIRECTIONS or not pending in DIRECTIONS:
+		return _reject_restore()
+	if str(state.get("phase", "")) == "result" and str(state.get("reason", "")).is_empty():
+		state.reason = "小蛇这一局结束啦"
+	return true
+
+
+func result() -> Dictionary:
+	if str(state.get("phase", "")) != "result":
+		return {}
+	return {
+		"score": int(state.get("score", 0)),
+		"elapsed": float(state.get("elapsed", 0.0)),
+		"foodEaten": int(state.get("foodEaten", 0)),
+		"length": (state.get("body", []) as Array).size(),
+		"reason": str(state.get("reason", "小蛇撞到了")),
+	}
+
+
+func _step() -> void:
+	state.direction = str(state.get("pendingDirection", state.get("direction", "right")))
+	var body: Array = state.get("body", []).duplicate(true)
+	if body.is_empty():
+		_finish("小蛇迷路了")
+		return
+	var head: Dictionary = body[0]
+	var vector: Vector2i = VECTORS.get(str(state.get("direction", "right")), Vector2i.RIGHT)
+	var next := Vector2i(int(head.x), int(head.y)) + vector
+	if next.x < 0 or next.y < 0 or next.x >= width() or next.y >= height():
+		_finish("小蛇撞到了花园边缘")
+		return
+	var food_value: Variant = state.get("food", {})
+	var food: Dictionary = food_value if food_value is Dictionary else {}
+	var food_cell := Vector2i(int(food.get("x", -1)), int(food.get("y", -1)))
+	var eating := next == food_cell
+	var occupied := {}
+	for index in body.size():
+		var cell: Dictionary = body[index]
+		if index == body.size() - 1 and not eating:
+			continue
+		occupied["%s:%s" % [int(cell.x), int(cell.y)]] = true
+	if occupied.has("%s:%s" % [next.x, next.y]):
+		_finish("小蛇碰到了自己")
+		return
+	body.push_front({"x": next.x, "y": next.y})
+	if eating:
+		state.foodEaten = int(state.get("foodEaten", 0)) + 1
+		state.score = int(state.get("score", 0)) + _food_score()
+		_spawn_food()
+	else:
+		body.pop_back()
+	state.body = body
+	state.stepSeconds = maxf(
+		float(config.get("minStepSeconds", 0.060)),
+		float(config.get("stepSeconds", 0.14)) - float(state.get("foodEaten", 0)) * 0.0028
+	)
+	state.moveClock = 0.0
+	_sync_rng_state()
+
+
+func _food_score() -> int:
+	return int(config.get("foodScore", 10)) + (int(state.get("foodEaten", 0)) / 5) * 2
+
+
+func _spawn_food() -> void:
+	var occupied := {}
+	for raw in state.get("body", []):
+		if raw is Dictionary:
+			occupied["%s:%s" % [int(raw.get("x", -1)), int(raw.get("y", -1))]] = true
+	var candidates: Array = []
+	for y in height():
+		for x in width():
+			if not occupied.has("%s:%s" % [x, y]):
+				candidates.append(Vector2i(x, y))
+	if candidates.is_empty():
+		_finish("花园里没有空位啦")
+		return
+	var chosen: Vector2i = candidates[random.generator.randi_range(0, candidates.size() - 1)]
+	state.food = {"x": chosen.x, "y": chosen.y}
+
+
+func _finish(reason: String) -> void:
+	if str(state.get("phase", "")) == "result":
+		return
+	state.phase = "result"
+	state.reason = reason
+	state.winner = -1
+
+
+func _opposite(first: String, second: String) -> bool:
+	return (
+		(first == "up" and second == "down")
+		or (first == "down" and second == "up")
+		or (first == "left" and second == "right")
+		or (first == "right" and second == "left")
+	)
+
+
+func _make_config(content: Dictionary, difficulty: String) -> Dictionary:
+	var source_value: Variant = content.get("config", {})
+	var source: Dictionary = source_value if source_value is Dictionary else {}
+	var speed := float(source.get("stepSeconds", 0.14))
+	match difficulty:
+		"easy":
+			speed = 0.19
+		"challenge":
+			speed = 0.105
+	speed = float(GameTuning.value("snake", difficulty, "stepSeconds", speed))
+	return {
+		"width": clampi(int(source.get("width", 22)), 12, 30),
+		"height": clampi(int(source.get("height", 14)), 10, 20),
+		"stepSeconds": clampf(speed, 0.05, 0.30),
+		"minStepSeconds": clampf(float(GameTuning.value("snake", difficulty, "minStepSeconds", source.get("minStepSeconds", 0.060))), 0.04, 0.14),
+		"foodScore": maxi(1, int(source.get("foodScore", 10))),
+	}
+
+
+func _sync_rng_state() -> void:
+	state.rngState = str(random.generator.state)
+
+
+func _reject_restore() -> bool:
+	state = {}
+	return false

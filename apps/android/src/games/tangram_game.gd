@@ -111,7 +111,7 @@ func _show_map() -> void:
 	var browser := GameBrowser.new()
 	browser.configure(entries, {
 		"title": "七块积木，拼出想象",
-		"subtitle": "拖动积木到轮廓上，旋转和翻转方向。拼好后会亮起来。",
+		"subtitle": "自由拖动、旋转和翻面；积木能停在任意位置，靠近正确轮廓才会吸附。",
 		"accent": accent,
 	})
 	browser.entry_selected.connect(func(number: Variant): _choose_level(int(number)))
@@ -198,7 +198,7 @@ func _build_board() -> void:
 		tools.add_child(PlaygroundUI.semantic_icon_button("back", "关卡地图", accent, _show_map, "ghost", 18))
 	content_root.add_child(tools)
 	game_tools = tools
-	status = PlaygroundUI.label("先选一块积木，再放到轮廓上。", 19, accent, 700, true)
+	status = PlaygroundUI.label("选一块积木，自由拖动、旋转，再靠近轮廓。", 19, accent, 700, true)
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	content_root.add_child(status)
 	board.set_state(engine.state)
@@ -313,9 +313,9 @@ func _refresh() -> void:
 	var selected := int(engine.state.get("selected", -1))
 	if selected >= 0:
 		var piece: Dictionary = engine.state.pieces[selected]
-		status.text = "选中：%s · 旋转或翻转，再放到轮廓上。" % str(TangramRules.PIECE_NAMES.get(str(piece.get("kind", "")), "积木"))
+		status.text = "选中：%s · 自由挪动，旋转或翻面，靠近轮廓时会提示。" % str(TangramRules.PIECE_NAMES.get(str(piece.get("kind", "")), "积木"))
 	else:
-		status.text = "先选一块积木，再放到轮廓上。提示 %s / %s" % [int(engine.state.get("hints", 0)), int(engine.state.get("hintsMax", 3))]
+		status.text = "先选一块积木自由摆放。提示 %s / %s" % [int(engine.state.get("hints", 0)), int(engine.state.get("hintsMax", 3))]
 	if str(engine.state.get("phase", "")) == "finished" and not _result_visible:
 		_show_result()
 
@@ -382,8 +382,8 @@ func _extra_pause_actions() -> Array:
 func _show_rules() -> void:
 	var lines := [
 		"七块积木是两片大三角、一片中三角、两片小三角、一块正方形和一块平行四边形。",
-		"拖动积木到轮廓上，松手会自动靠近合适的位置。",
-		"选中积木后可以旋转；平行四边形还能翻转。",
+		"积木可以停在轮廓里的任意位置；只有方向和位置都接近时才吸附。",
+		"选中积木后可以旋转；平行四边形还能翻面。",
 		"看提示会点亮一块还没放好的位置。",
 	]
 	var body := VBoxContainer.new()
@@ -407,8 +407,8 @@ func begin_lesson(force: bool = false) -> void:
 	if not paused:
 		_open_pause_tools()
 	lesson_texts = [
-		"从右边选一块积木，拖到左边的轮廓上。",
-		"点旋转，平行四边形还可以翻转。",
+		"从右边选一块积木，自由拖到左边的轮廓附近。",
+		"点旋转，平行四边形还可以翻面；方向和位置都接近时才会吸附。",
 		"放对会自动保存，拼好七块就完成啦。",
 	]
 	_lesson_icons = ["game", "next", "check"]

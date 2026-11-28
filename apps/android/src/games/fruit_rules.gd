@@ -1,6 +1,7 @@
 class_name FruitRules
 extends GameSession
 
+const VERSION := 2
 const NORMAL_RADIUS := 0.055
 const BOMB_RADIUS := 0.06
 const GRAVITY := 1.62
@@ -8,6 +9,10 @@ const MAX_ACTIVE := 12
 const MAX_SPAWN_QUEUE := 24
 const DEFAULT_BOMB_PENALTY := 5
 const DEFAULT_BONUS_POINTS := 50
+const DEFAULT_FRUIT_RADIUS := 0.058
+const DEFAULT_MIN_ACTIVE := 2
+const DEFAULT_TARGET_TOP_MIN := 0.12
+const DEFAULT_TARGET_TOP_MAX := 0.30
 
 const FALLBACK_FRUITS := [
 	{"id":"watermelon","name":"西瓜","color":"#58a85c","flesh":"#ee6f65","leaf":"#2f6d42","shape":"watermelon"},
@@ -39,12 +44,12 @@ func create_session(context: Dictionary) -> Dictionary:
 		content = ContentDB.get("fruit_data")
 	var content_data: Dictionary = content if content is Dictionary else {}
 	var specials: Variant = content_data.get("specials", {})
-	var config := _sanitize_config(context.get("config"), difficulty, specials if specials is Dictionary else {})
+	var config := _sanitize_config(context.get("config"), difficulty, specials if specials is Dictionary else {}, mode)
 	var palette_source: Variant = context.get("fruitTypes", content_data.get("fruits", ContentDB.fruit_types()))
 	var palette := _sanitize_palette(palette_source)
 	var initial_remaining := float(config.challengeSeconds) if mode == "challenge" else 0.0
 	state.merge({
-		"snapshotVersion": 2,
+		"snapshotVersion": VERSION,
 		"gameId": "fruit_slice",
 		"modeId": mode,
 		"phase": "ready",
@@ -70,6 +75,9 @@ func create_session(context: Dictionary) -> Dictionary:
 		"reported": false,
 		"wave": 1,
 		"waveSpawned": 0,
+		"launchIndex": 0,
+		"volleys": 0,
+		"closing": false,
 		"winner": -1,
 	}, true)
 	state.erase("fruitTypes")
@@ -96,6 +104,9 @@ func handle_input(action: Dictionary) -> Dictionary:
 		state.fruits = []
 		state.wave = 1
 		state.waveSpawned = 0
+		state.launchIndex = 0
+		state.volleys = 0
+		state.closing = false
 		state.reported = false
 		if str(state.modeId) == "challenge":
 			state.remaining = float(state.config.challengeSeconds)
@@ -137,7 +148,7 @@ func tick(delta: float) -> bool:
 		fruit.y = float(fruit.get("y", 0.0)) + float(fruit.get("vy", 0.0)) * step
 		fruit.x = float(fruit.get("x", 0.0)) + float(fruit.get("vx", 0.0)) * step
 		fruit.rotation = float(fruit.get("rotation", 0.0)) + float(fruit.get("spin", 0.0)) * step
-		fruit.vy = float(fruit.get("vy", 0.0)) + GRAVITY * step
+		fruit.vy = float(fruit.get("vy", 0.0)) + float(fruit.get("gravity", state.get("config", {}).get("gravity", GRAVITY))) * step
 		if float(fruit.y) - radius > 1.15:
 			if str(fruit.get("special", "")) != "bomb":
 				state.missed = int(state.get("missed", 0)) + 1
@@ -148,11 +159,50 @@ func tick(delta: float) -> bool:
 			continue
 		kept.append(fruit)
 	state.fruits = kept
-	if str(state.get("modeId", "")) == "challenge" and float(state.remaining) <= 0.0:
-		_sync_rng_state()
-		_finish("挑战时间到")
-		return true
-	if str(state.get("modeId", "")) == "practice":
+	var mode := str(state.get("modeId", ""))
+	var config: Dictionary = state.get("config", {})
+	var max_active := maxi(1, int(config.get("maxFruits", MAX_ACTIVE)))
+	var min_active := clampi(int(config.get("minActive", DEFAULT_MIN_ACTIVE)), 1, max_active)
+	if mode == "challenge":
+		var remaining := float(state.get("remaining", 0.0))
+		var closing_seconds := float(config.get("closingSeconds", 5.0))
+		var should_close := remaining <= closing_seconds and remaining > 0.0
+		if should_close and not bool(state.get("closing", false)):
+			state.closing = true
+			state.nextSpawn = minf(float(state.nextSpawn), float(state.elapsed) + 0.08)
+			_add_event({"type":"closing", "seconds":ceili(remaining)})
+			changed = true
+		var wave_seconds := maxf(4.0, float(config.get("challengeWaveSeconds", 12.0)))
+		var expected_wave := 1 + int(floor(float(state.elapsed) / wave_seconds))
+		if expected_wave > int(state.get("wave", 1)):
+			state.wave = expected_wave
+			state.waveSpawned = 0
+			state.nextSpawn = minf(float(state.nextSpawn), float(state.elapsed) + 0.18)
+			_add_event({"type":"wave", "wave":expected_wave, "closing":bool(state.get("closing", false))})
+			changed = true
+		if remaining <= 0.0:
+			_sync_rng_state()
+			_finish("挑战时间到")
+			return true
+		var active_count := (state.get("fruits", []) as Array).size()
+		var should_spawn := float(state.elapsed) >= float(state.nextSpawn)
+		if active_count < min_active and active_count < max_active:
+			should_spawn = true
+		if should_spawn and active_count < max_active:
+			var volley_cap := mini(
+				max_active - active_count,
+				random.generator.randi_range(
+					maxi(1, int(config.get("volleyMin", 1))),
+					maxi(1, int(config.get("volleyMax", 2)))
+				)
+			)
+			if bool(state.get("closing", false)):
+				volley_cap = mini(max_active - active_count, maxi(1, volley_cap))
+			_spawn_volley(volley_cap)
+			var delay_scale := 0.52 if bool(state.get("closing", false)) else 1.0
+			state.nextSpawn = float(state.elapsed) + maxf(0.24, float(config.get("spawnDelay", 1.0)) * delay_scale)
+			changed = true
+	elif mode == "practice":
 		var waves := maxi(1, int(state.config.practiceWaves))
 		var total := maxi(1, int(state.config.practiceFruits))
 		var per_wave := maxi(1, int(ceil(float(total) / float(waves))))
@@ -160,33 +210,32 @@ func tick(delta: float) -> bool:
 			if int(state.wave) < waves:
 				state.wave = int(state.wave) + 1
 				state.waveSpawned = 0
-				state.nextSpawn = float(state.elapsed) + 0.72
+				state.nextSpawn = float(state.elapsed) + 0.36
 				_add_event({"type":"wave", "wave":int(state.wave)})
 				changed = true
 			elif int(state.spawned) >= total:
 				_sync_rng_state()
 				_finish("三波水果练习完成")
 				return true
+		var active_count := (state.get("fruits", []) as Array).size()
 		if (
 			int(state.waveSpawned) < per_wave
 			and int(state.spawned) < total
-			and float(state.elapsed) >= float(state.nextSpawn)
-			and int(state.fruits.size()) < int(state.config.maxFruits)
+			and (float(state.elapsed) >= float(state.nextSpawn) or (active_count < min_active and active_count < max_active))
+			and active_count < max_active
 		):
-			_spawn_one()
-			state.nextSpawn = float(state.elapsed) + float(state.config.spawnDelay)
-			changed = true
-	else:
-		if (
-			float(state.elapsed) >= float(state.nextSpawn)
-			and int(state.fruits.size()) < int(state.config.maxFruits)
-		):
-			var count := 2 if random.generator.randf() < 0.35 else 1
-			for _index in range(count):
-				if int(state.fruits.size()) >= int(state.config.maxFruits):
-					break
-				_spawn_one()
-			state.nextSpawn = float(state.elapsed) + maxf(0.32, float(state.config.spawnDelay))
+			var remaining_in_wave := per_wave - int(state.waveSpawned)
+			var remaining_total := total - int(state.spawned)
+			var capacity := max_active - active_count
+			var volley_count := mini(
+				mini(remaining_in_wave, remaining_total),
+				mini(capacity, random.generator.randi_range(
+					maxi(1, int(config.get("volleyMin", 1))),
+					maxi(1, int(config.get("volleyMax", 2)))
+				))
+			)
+			_spawn_volley(maxi(1, volley_count))
+			state.nextSpawn = float(state.elapsed) + maxf(0.28, float(state.config.spawnDelay))
 			changed = true
 	_sync_rng_state()
 	return changed
@@ -323,7 +372,22 @@ func _add_events(events: Array) -> void:
 	state.events = target.slice(maxi(0, target.size() - 48))
 
 
+func _spawn_volley(limit: int) -> void:
+	var max_active := maxi(1, int(state.get("config", {}).get("maxFruits", MAX_ACTIVE)))
+	var remaining := maxi(0, mini(limit, max_active - (state.get("fruits", []) as Array).size()))
+	if remaining <= 0:
+		return
+	for _index in range(remaining):
+		_spawn_one()
+	state.volleys = int(state.get("volleys", 0)) + 1
+
+
 func _spawn_one() -> void:
+	var mode := str(state.get("modeId", ""))
+	var config: Dictionary = state.get("config", {})
+	var max_active := maxi(1, int(config.get("maxFruits", MAX_ACTIVE)))
+	if (state.get("fruits", []) as Array).size() >= max_active:
+		return
 	var palette: Array = state.get("palette", [])
 	if palette.is_empty():
 		palette = FALLBACK_FRUITS.duplicate(true)
@@ -336,19 +400,34 @@ func _spawn_one() -> void:
 		var fallback_fruit: Variant = palette[random.generator.randi_range(0, palette.size() - 1)]
 		fruit = fallback_fruit if fallback_fruit is Dictionary else {}
 	var special := ""
-	var radius := NORMAL_RADIUS
-	if str(state.get("modeId", "")) == "challenge":
-		var roll := random.generator.randf()
-		var bomb_chance := clampf(float(state.config.bombChance), 0.0, 1.0)
-		var bonus_chance := clampf(float(state.config.bonusChance), 0.0, 1.0)
-		if roll < bomb_chance:
+	var closing := mode == "challenge" and bool(state.get("closing", false))
+	if mode == "challenge":
+		var bomb_chance := 0.0 if closing else clampf(float(config.get("bombChance", 0.0)), 0.0, 1.0)
+		var bonus_chance := clampf(float(config.get("bonusChance", 0.0)), 0.0, 1.0)
+		if closing:
+			bonus_chance = maxf(0.38, bonus_chance)
+		if random.generator.randf() < bomb_chance:
 			special = "bomb"
-			radius = float(state.config.bombRadius)
-		elif roll < bomb_chance + bonus_chance:
+		elif random.generator.randf() < bonus_chance:
 			special = "bonus"
-			radius = float(state.config.bonusRadius)
-	var x := random.generator.randf_range(0.14, 0.86)
-	var direction := 1.0 if x < 0.5 else -1.0
+	var launch := _launch_descriptor(mode, config, int(state.get("launchIndex", 0)))
+	var start := Vector2(float(launch.startX), float(launch.startY))
+	var target_x := float(launch.targetX)
+	var apex_y := random.generator.randf_range(
+		float(config.get("targetTopMin", DEFAULT_TARGET_TOP_MIN)),
+		float(config.get("targetTopMax", DEFAULT_TARGET_TOP_MAX))
+	)
+	var gravity := maxf(0.8, float(config.get("gravity", 1.9)))
+	var rise := maxf(0.30, start.y - apex_y)
+	var apex_time := sqrt(2.0 * rise / gravity)
+	var vx := (target_x - start.x) / maxf(0.28, apex_time)
+	var vy := -gravity * apex_time
+	var base_radius := float(config.get("fruitRadius", DEFAULT_FRUIT_RADIUS))
+	var radius := base_radius * _fruit_size_factor(str(fruit.get("id", "apple"))) * random.generator.randf_range(0.94, 1.06)
+	if special == "bomb":
+		radius = float(config.get("bombRadius", BOMB_RADIUS))
+	elif special == "bonus":
+		radius = float(config.get("bonusRadius", base_radius))
 	state.fruits.append({
 		"id": "fruit-%s-%s" % [str(state.get("spawned", 0)), str(state.get("wave", 1))],
 		"kind": str(fruit.get("id", "apple")),
@@ -358,18 +437,86 @@ func _spawn_one() -> void:
 		"leaf": str(fruit.get("leaf", "#4f8248")),
 		"shape": str(fruit.get("shape", "apple")),
 		"special": special,
-		"x": x,
-		"y": random.generator.randf_range(1.02, 1.10),
-		"vx": direction * random.generator.randf_range(0.02, 0.11),
-		"vy": random.generator.randf_range(-1.18, -0.82),
+		"x": start.x,
+		"y": start.y,
+		"vx": vx * random.generator.randf_range(0.94, 1.06),
+		"vy": vy,
+		"gravity": gravity,
 		"radius": radius,
 		"rotation": random.generator.randf_range(-0.25, 0.25),
 		"spin": random.generator.randf_range(-0.8, 0.8),
+		"spawnPoint": str(launch.name),
+		"targetX": target_x,
+		"apexY": apex_y,
 	})
+	state.launchIndex = int(state.get("launchIndex", 0)) + 1
 	state.spawned = int(state.get("spawned", 0)) + 1
-	if str(state.get("modeId", "")) == "practice":
-		state.waveSpawned = int(state.get("waveSpawned", 0)) + 1
+	state.waveSpawned = int(state.get("waveSpawned", 0)) + 1
 	_sync_rng_state()
+
+
+func _launch_descriptor(mode: String, config: Dictionary, index: int) -> Dictionary:
+	var pattern := [0, 2, 4, 1, 3]
+	var slot := int(pattern[posmod(index, pattern.size())])
+	var corner_share := clampf(float(config.get("cornerShare", 0.34)), 0.0, 1.0)
+	if slot in [2, 3] and random.generator.randf() < corner_share:
+		slot = 0 if random.generator.randf() < 0.5 else 4
+	if mode == "practice" and random.generator.randf() < 0.18:
+		slot = 1 if slot in [0, 2] else 3
+	var descriptor := {}
+	match slot:
+		0:
+			descriptor = {
+				"name":"left_corner",
+				"startX":-0.035,
+				"startY":random.generator.randf_range(0.94, 1.00),
+				"targetX":random.generator.randf_range(0.64, 0.90),
+			}
+		1:
+			descriptor = {
+				"name":"bottom_left",
+				"startX":random.generator.randf_range(0.10, 0.27),
+				"startY":random.generator.randf_range(1.01, 1.06),
+				"targetX":random.generator.randf_range(0.42, 0.78),
+			}
+		3:
+			descriptor = {
+				"name":"bottom_right",
+				"startX":random.generator.randf_range(0.73, 0.90),
+				"startY":random.generator.randf_range(1.01, 1.06),
+				"targetX":random.generator.randf_range(0.22, 0.58),
+			}
+		4:
+			descriptor = {
+				"name":"right_corner",
+				"startX":1.035,
+				"startY":random.generator.randf_range(0.94, 1.00),
+				"targetX":random.generator.randf_range(0.10, 0.36),
+			}
+		_:
+			descriptor = {
+				"name":"bottom_center",
+				"startX":random.generator.randf_range(0.40, 0.60),
+				"startY":random.generator.randf_range(1.02, 1.08),
+				"targetX":random.generator.randf_range(0.18, 0.82),
+			}
+	return descriptor
+
+
+func _fruit_size_factor(kind: String) -> float:
+	match kind:
+		"watermelon":
+			return 1.24
+		"pineapple":
+			return 1.16
+		"banana":
+			return 1.10
+		"pear", "peach", "mango":
+			return 1.04
+		"grape", "strawberry", "kiwi":
+			return 0.92
+		_:
+			return 1.0
 
 
 func _ensure_spawn_queue(minimum: int = 10) -> void:
@@ -428,7 +575,7 @@ func _sanitize_palette(value: Variant) -> Array:
 	return result
 
 
-func _sanitize_config(value: Variant, difficulty: String, specials: Dictionary = {}) -> Dictionary:
+func _sanitize_config(value: Variant, difficulty: String, specials: Dictionary = {}, mode: String = "practice") -> Dictionary:
 	var source: Dictionary = value if value is Dictionary else {}
 	var bomb_special: Variant = specials.get("bomb", {})
 	var bonus_special: Variant = specials.get("bonus", {})
@@ -438,20 +585,58 @@ func _sanitize_config(value: Variant, difficulty: String, specials: Dictionary =
 	var bonus_points_default := int(bonus_data.get("points", DEFAULT_BONUS_POINTS))
 	var bomb_radius_default := float(bomb_data.get("radius", BOMB_RADIUS))
 	var bonus_radius_default := float(bonus_data.get("radius", NORMAL_RADIUS))
-	return {
+	var practice_mode := mode == "practice"
+	var practice_max_default := _tuning_int(difficulty, "practiceMaxFruits", _tuning_int(difficulty, "maxFruits", 7))
+	var challenge_max_default := _tuning_int(difficulty, "challengeMaxFruits", _tuning_int(difficulty, "maxFruits", 9))
+	var max_default := practice_max_default if practice_mode else challenge_max_default
+	var min_default := _tuning_int(
+		difficulty,
+		"practiceMinActive" if practice_mode else "challengeMinActive",
+		_tuning_int(difficulty, "minActive", 2)
+	)
+	var volley_min_default := _tuning_int(
+		difficulty,
+		"practiceVolleyMin" if practice_mode else "challengeVolleyMin",
+		1 if practice_mode else 2
+	)
+	var volley_max_default := _tuning_int(
+		difficulty,
+		"practiceVolleyMax" if practice_mode else "challengeVolleyMax",
+		2 if practice_mode else 3
+	)
+	var bomb_default := 0.0 if practice_mode else _tuning_float(difficulty, "bombChance", 0.12)
+	var result := {
 		"practiceWaves": clampi(_int_or(source.get("practiceWaves"), _tuning_int(difficulty, "practiceWaves", 3)), 1, 4),
 		"practiceFruits": clampi(_int_or(source.get("practiceFruits"), _tuning_int(difficulty, "practiceFruits", 24)), 1, 60),
 		"challengeSeconds": clampf(_float_or(source.get("challengeSeconds"), _tuning_float(difficulty, "challengeSeconds", 60.0)), 0.5, 180.0),
 		"spawnDelay": clampf(_float_or(source.get("spawnDelay"), _tuning_float(difficulty, "spawnDelay", 1.15)), 0.05, 3.0),
-		"maxFruits": clampi(_int_or(source.get("maxFruits"), _tuning_int(difficulty, "maxFruits", 7)), 1, MAX_ACTIVE),
-		"bombChance": clampf(_float_or(source.get("bombChance"), _tuning_float(difficulty, "bombChance", 0.12)), 0.0, 1.0),
+		"maxFruits": clampi(_int_or(source.get("maxFruits"), max_default), 1, MAX_ACTIVE),
+		"minActive": clampi(_int_or(source.get("minActive"), min_default), 1, MAX_ACTIVE),
+		"volleyMin": clampi(_int_or(source.get("volleyMin"), volley_min_default), 1, 4),
+		"volleyMax": clampi(_int_or(source.get("volleyMax"), volley_max_default), 1, 5),
+		"bombChance": clampf(_float_or(source.get("bombChance"), bomb_default), 0.0, 1.0),
 		"bonusChance": clampf(_float_or(source.get("bonusChance"), _tuning_float(difficulty, "bonusChance", 0.10)), 0.0, 1.0),
 		"comboWindow": clampf(_float_or(source.get("comboWindow"), _tuning_float(difficulty, "comboWindow", 0.46)), 0.05, 2.0),
+		"fruitRadius": clampf(_float_or(source.get("fruitRadius"), _tuning_float(difficulty, "fruitRadius", DEFAULT_FRUIT_RADIUS)), 0.032, 0.10),
+		"gravity": clampf(_float_or(source.get("gravity"), _tuning_float(difficulty, "gravity", 1.9)), 1.0, 3.2),
+		"targetTopMin": clampf(_float_or(source.get("targetTopMin"), _tuning_float(difficulty, "targetTopMin", DEFAULT_TARGET_TOP_MIN)), 0.04, 0.44),
+		"targetTopMax": clampf(_float_or(source.get("targetTopMax"), _tuning_float(difficulty, "targetTopMax", DEFAULT_TARGET_TOP_MAX)), 0.10, 0.50),
+		"cornerShare": clampf(_float_or(source.get("cornerShare"), _tuning_float(difficulty, "cornerShare", 0.34)), 0.0, 0.8),
+		"challengeWaveSeconds": clampf(_float_or(source.get("challengeWaveSeconds"), _tuning_float(difficulty, "challengeWaveSeconds", 12.0)), 4.0, 30.0),
+		"closingSeconds": clampf(_float_or(source.get("closingSeconds"), _tuning_float(difficulty, "closingSeconds", 5.0)), 2.0, 12.0),
 		"bombPenalty": clampi(_int_or(source.get("bombPenalty"), bomb_penalty_default), 0, 50),
 		"bonusPoints": clampi(_int_or(source.get("bonusPoints"), bonus_points_default), 0, 500),
 		"bombRadius": clampf(_float_or(source.get("bombRadius"), bomb_radius_default), 0.025, 0.10),
 		"bonusRadius": clampf(_float_or(source.get("bonusRadius"), bonus_radius_default), 0.025, 0.10),
 	}
+	result.minActive = mini(int(result.maxFruits), int(result.minActive))
+	result.volleyMin = mini(int(result.maxFruits), int(result.volleyMin))
+	result.volleyMax = clampi(int(result.volleyMax), int(result.volleyMin), 5)
+	if float(result.targetTopMax) < float(result.targetTopMin):
+		var top_min := float(result.targetTopMax)
+		result.targetTopMax = result.targetTopMin
+		result.targetTopMin = top_min
+	return result
 
 
 func _config_is_valid(value: Dictionary) -> bool:
@@ -461,9 +646,19 @@ func _config_is_valid(value: Dictionary) -> bool:
 		"challengeSeconds":[0.5, 180.0],
 		"spawnDelay":[0.05, 3.0],
 		"maxFruits":[1.0, float(MAX_ACTIVE)],
+		"minActive":[1.0, float(MAX_ACTIVE)],
+		"volleyMin":[1.0, 4.0],
+		"volleyMax":[1.0, 5.0],
 		"bombChance":[0.0, 1.0],
 		"bonusChance":[0.0, 1.0],
 		"comboWindow":[0.05, 2.0],
+		"fruitRadius":[0.032, 0.10],
+		"gravity":[1.0, 3.2],
+		"targetTopMin":[0.04, 0.44],
+		"targetTopMax":[0.10, 0.50],
+		"cornerShare":[0.0, 0.8],
+		"challengeWaveSeconds":[4.0, 30.0],
+		"closingSeconds":[2.0, 12.0],
 	}
 	for key in ranges:
 		if not value.has(key) or not _finite_number(value.get(key)):
@@ -483,9 +678,17 @@ func _config_is_valid(value: Dictionary) -> bool:
 		var points := int(value.bonusPoints)
 		if points < 0 or points > 500:
 			return false
-	for key in ["practiceWaves", "practiceFruits", "maxFruits", "bombPenalty", "bonusPoints"]:
+	for key in ["practiceWaves", "practiceFruits", "maxFruits", "minActive", "volleyMin", "volleyMax", "bombPenalty", "bonusPoints"]:
 		if value.has(key) and not _whole_number(value.get(key)):
 			return false
+	if value.has("minActive") and int(value.minActive) > int(value.maxFruits):
+		return false
+	if value.has("volleyMin") and value.has("volleyMax") and (
+		int(value.volleyMin) > int(value.volleyMax) or int(value.volleyMax) > int(value.maxFruits)
+	):
+		return false
+	if value.has("targetTopMin") and value.has("targetTopMax") and float(value.targetTopMin) > float(value.targetTopMax):
+		return false
 	for key in ["bombRadius", "bonusRadius"]:
 		if value.has(key) and not (float(value[key]) >= 0.025 and float(value[key]) <= 0.10):
 			return false
@@ -536,7 +739,7 @@ func _valid_fruits(value: Variant, palette: Array, mode: String, config: Diction
 		if not raw is Dictionary:
 			return false
 		var fruit: Dictionary = raw
-		for key in ["x", "y", "vx", "vy", "rotation", "spin", "radius"]:
+		for key in ["x", "y", "vx", "vy", "gravity", "rotation", "spin", "radius"]:
 			if not _finite_number(fruit.get(key)):
 				return false
 		for key in ["id", "kind", "name", "color", "flesh", "leaf", "shape", "special"]:
@@ -559,6 +762,8 @@ func _valid_fruits(value: Variant, palette: Array, mode: String, config: Diction
 		if x < -1.0 or x > 2.0 or y < -1.0 or y > 1.5:
 			return false
 		if absf(float(fruit.vx)) > 5.0 or absf(float(fruit.vy)) > 5.0:
+			return false
+		if float(fruit.get("gravity", 0.0)) < 0.8 or float(fruit.get("gravity", 0.0)) > 3.4:
 			return false
 		if radius < 0.02 or radius > 0.10:
 			return false
@@ -587,6 +792,7 @@ func _finish(reason: String) -> Dictionary:
 
 func snapshot() -> Dictionary:
 	var value := super.snapshot()
+	value.snapshotVersion = VERSION
 	value.events = []
 	value.phase = str(state.get("phase", "ready"))
 	value.rngState = str(random.generator.state)
@@ -595,7 +801,7 @@ func snapshot() -> Dictionary:
 
 
 func restore(value: Dictionary) -> bool:
-	if not value is Dictionary or int(value.get("snapshotVersion", 0)) != 2:
+	if not value is Dictionary or int(value.get("snapshotVersion", 0)) != VERSION:
 		return false
 	if str(value.get("gameId", "")) != "fruit_slice":
 		return false
@@ -617,12 +823,12 @@ func restore(value: Dictionary) -> bool:
 	var config_value: Variant = state.get("config", {})
 	if not config_value is Dictionary or not _config_is_valid(config_value):
 		return _reject_restore()
-	var config := _sanitize_config(config_value, str(state.get("difficulty", "normal")), {})
+	var config := _sanitize_config(config_value, str(state.get("difficulty", "normal")), {}, mode)
 	var palette_value: Variant = state.get("palette", [])
 	if not _palette_is_valid(palette_value):
 		return _reject_restore()
 	var palette: Array = _sanitize_palette(palette_value)
-	var numeric_keys := ["score", "sliced", "missed", "bombs", "combo", "maxCombo", "spawned", "wave", "waveSpawned"]
+	var numeric_keys := ["score", "sliced", "missed", "bombs", "combo", "maxCombo", "spawned", "wave", "waveSpawned", "launchIndex", "volleys"]
 	for key in numeric_keys:
 		if not _whole_number(state.get(key)):
 			return _reject_restore()
@@ -638,6 +844,8 @@ func restore(value: Dictionary) -> bool:
 	if int(state.combo) < 0 or int(state.maxCombo) < int(state.combo):
 		return _reject_restore()
 	if int(state.spawned) < 0 or int(state.waveSpawned) < 0:
+		return _reject_restore()
+	if int(state.get("launchIndex", 0)) < 0 or int(state.get("volleys", 0)) < 0:
 		return _reject_restore()
 	if float(state.elapsed) < 0.0 or float(state.nextSpawn) < 0.0:
 		return _reject_restore()
@@ -657,7 +865,14 @@ func restore(value: Dictionary) -> bool:
 	var waves := int(config.practiceWaves)
 	var total := int(config.practiceFruits)
 	var per_wave := maxi(1, int(ceil(float(total) / float(waves))))
-	if int(state.wave) < 1 or int(state.wave) > waves or int(state.waveSpawned) > per_wave:
+	if mode == "practice":
+		if int(state.wave) < 1 or int(state.wave) > waves or int(state.waveSpawned) > per_wave:
+			return _reject_restore()
+	else:
+		var max_challenge_wave := 1 + int(ceil(float(config.challengeSeconds) / float(config.challengeWaveSeconds))) + 2
+		if int(state.wave) < 1 or int(state.wave) > max_challenge_wave:
+			return _reject_restore()
+	if not state.get("closing", false) is bool:
 		return _reject_restore()
 	if mode == "practice" and int(state.spawned) > total:
 		return _reject_restore()
@@ -680,8 +895,14 @@ func restore(value: Dictionary) -> bool:
 	state.bombs = maxi(0, int(state.bombs))
 	state.combo = clampi(int(state.combo), 0, int(state.maxCombo))
 	state.spawned = maxi(0, int(state.spawned))
-	state.wave = clampi(int(state.wave), 1, waves)
-	state.waveSpawned = clampi(int(state.waveSpawned), 0, per_wave)
+	if mode == "practice":
+		state.wave = clampi(int(state.wave), 1, waves)
+		state.waveSpawned = clampi(int(state.waveSpawned), 0, per_wave)
+	else:
+		state.waveSpawned = maxi(0, int(state.waveSpawned))
+	state.launchIndex = maxi(0, int(state.get("launchIndex", 0)))
+	state.volleys = maxi(0, int(state.get("volleys", 0)))
+	state.closing = bool(state.get("closing", false))
 	state.reported = bool(state.get("reported", false))
 	state.startedOnce = bool(state.get("startedOnce", false))
 	state.events = []

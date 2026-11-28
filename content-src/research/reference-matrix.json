@@ -1,0 +1,241 @@
+{
+  "schemaVersion": 1,
+  "reviewedAt": "2026-11-28",
+  "policy": "每款近期新增游戏必须记录真实开源仓库、许可证、采用的系统和不采用的内容。MIT/Apache/BSD 代码经审查后可移植；GPL/AGPL 只做行为研究，不复制代码、关卡、美术、音频或文案。",
+  "games": {
+    "tank": {
+      "references": [
+        {"repo": "https://github.com/krystiankaluzny/Tanks", "license": "MIT", "use": "行为与关卡结构参考", "systems": ["基地防守", "敌车波次", "砖墙碰撞", "道具"]},
+        {"repo": "https://github.com/shinima/battle-city", "license": "MIT", "use": "行为与状态机参考", "systems": ["碰撞顺序", "出生点", "关卡推进"]}
+      ],
+      "localFiles": ["apps/android/src/games/tank_rules.gd", "apps/android/src/ui/tank_field.gd"],
+      "copyPolicy": "独立 GDScript 重写；敌方路线和开火节拍由作者数据固定，不引入运行时 AI。"
+    },
+    "sokoban": {
+      "references": [
+        {"repo": "https://github.com/guylangston/SokoSolve", "license": "GPL-2.0", "use": "仅行为与算法研究", "systems": ["静态死锁", "求解器", "撤销"]},
+        {"repo": "https://www.chiark.greenend.org.uk/~sgtatham/puzzles/", "license": "MIT", "use": "玩法与关卡校验参考", "systems": ["推箱移动", "可解性"]}
+      ],
+      "localFiles": ["apps/android/src/games/sokoban_rules.gd", "apps/android/src/ui/sokoban_board.gd"],
+      "copyPolicy": "GPL 项目不复用代码；独立实现连续输入、死锁检测和合作工人。"
+    },
+    "circuit": {
+      "references": [
+        {"repo": "https://www.chiark.greenend.org.uk/~sgtatham/puzzles/", "license": "MIT", "use": "Net 关卡的连通生成与验证思路", "systems": ["连通网络生成", "旋转谜题", "唯一解"]},
+        {"repo": "https://invent.kde.org/games/knetwalk", "license": "GPL-2.0-or-later", "use": "仅行为研究", "systems": ["接线反馈", "触摸旋转"]}
+      ],
+      "localFiles": ["apps/android/src/games/circuit_rules.gd", "apps/android/src/ui/circuit_board.gd"],
+      "copyPolicy": "独立 GDScript 生成器和 BFS 供电；不复制 KNetwalk 代码。"
+    },
+    "pinball": {
+      "references": [
+        {"repo": "https://github.com/godotengine/godot-demo-projects", "license": "MIT", "use": "Godot 物理与输入参考", "systems": ["2D 碰撞", "触摸", "固定步进"]},
+        {"repo": "https://github.com/Shadowfetchapps/shadowfetch-pinball", "license": "MIT", "use": "Godot 弹珠台机构参考", "systems": ["弹板", "弹弓", "目标灯"]}
+      ],
+      "localFiles": ["apps/android/src/games/pinball_rules.gd", "apps/android/src/ui/pinball_field.gd", "apps/android/src/core/arcade_physics.gd"],
+      "copyPolicy": "仅参考物理与机构组织；不使用原游戏台面、名称、音频和图像。"
+    },
+    "breakout": {
+      "references": [
+        {"repo": "https://github.com/Sparrowworks/Breakout4Godot", "license": "核验后决定", "use": "Godot 挡板反弹与关卡组织参考", "systems": ["挡板动量", "砖块布局", "球速"]},
+        {"repo": "https://www.chiark.greenend.org.uk/~sgtatham/puzzles/", "license": "MIT", "use": "反弹与碰撞校验参考", "systems": ["确定性物理"]}
+      ],
+      "localFiles": ["apps/android/src/games/breakout_rules.gd", "apps/android/src/ui/breakout_field.gd"],
+      "copyPolicy": "许可证未锁定前不复制代码；只借鉴挡板动量、多球和道具序列。"
+    },
+    "air_hockey": {
+      "references": [
+        {"repo": "https://github.com/lazysquirrellabs/airhockey", "license": "代码 MIT；美术 CC BY-NC 4.0", "use": "代码层面碰撞与拍面动量参考", "systems": ["圆盘碰撞", "球拍拖动", "比赛模式"]}
+      ],
+      "localFiles": ["apps/android/src/games/air_hockey_rules.gd", "apps/android/src/ui/air_hockey_field.gd"],
+      "copyPolicy": "不使用非商业美术；单人训练用固定发球机，不引入 AI。"
+    },
+    "rhythm": {
+      "references": [
+        {"repo": "https://github.com/FrostSoldier/Guitarrada", "license": "MIT", "use": "Godot 音频同步与谱面参考", "systems": ["音频时钟", "判定窗口", "编辑器"]},
+        {"repo": "https://github.com/ppy/osu", "license": "MIT", "use": "玩法逻辑参考", "systems": ["输入偏移", "长按", "结算"]}
+      ],
+      "localFiles": ["apps/android/src/games/rhythm_rules.gd", "apps/android/src/ui/rhythm_field.gd"],
+      "copyPolicy": "不使用 osu! 曲目、谱面或图像；音乐和谱面全部原创。"
+    },
+    "bubble": {
+      "references": [
+        {"repo": "https://github.com/XINCGer/BubbleShooter", "license": "核验后决定", "use": "六角网格与瞄准参考", "systems": ["吸附", "连锁", "关卡结构"]},
+        {"repo": "https://www.frozen-bubble.org/", "license": "GPL-2.0", "use": "仅行为研究", "systems": ["顶棚压力", "特殊泡泡"]}
+      ],
+      "localFiles": ["apps/android/src/games/bubble_rules.gd", "apps/android/src/ui/bubble_field.gd"],
+      "copyPolicy": "独立实现泡泡、星星和关卡；不复制 Frozen Bubble 代码或素材。"
+    },
+    "garbage_sort": {
+      "references": [
+        {"repo": "https://github.com/TheCoolRobot/Scraptopia", "license": "MIT", "use": "垃圾清理流程与交互参考", "systems": ["传送带", "工作台", "分拣反馈"]}
+      ],
+      "localFiles": ["apps/android/src/games/garbage_sort_rules.gd", "apps/android/src/ui/garbage_sort_field.gd"],
+      "copyPolicy": "独立儿童垃圾分类流程；原创物品、桶和解释文案。"
+    },
+    "kitchen": {
+      "references": [
+        {"repo": "https://github.com/deepgamejam/Cooked", "license": "锁提交后核验", "use": "许可证未确认前仅行为研究", "systems": ["加工台", "订单票", "双人分工"]}
+      ],
+      "localFiles": ["apps/android/src/games/kitchen_rules.gd", "apps/android/src/ui/kitchen_field.gd"],
+      "copyPolicy": "不复制代码和素材；独立实现食材流转、加工和装盘。"
+    },
+    "shop": {
+      "references": [
+        {"repo": "https://invent.kde.org/education/gcompris/-/tree/master/src/activities/money", "license": "AGPL-3.0", "use": "仅行为研究", "systems": ["付款", "找零", "现金抽屉"]},
+        {"repo": "https://github.com/arshadkazmi42/cash-register", "license": "MIT", "use": "找零算法参考", "systems": ["面额组合", "找零盘"]}
+      ],
+      "localFiles": ["apps/android/src/games/shop_rules.gd", "apps/android/src/ui/shop_counter.gd"],
+      "copyPolicy": "GCompris 只做行为参考；商店商品、顾客和收银演出原创。"
+    },
+    "tangram": {
+      "references": [
+        {"repo": "https://invent.kde.org/education/gcompris/-/tree/master/src/activities/tangram", "license": "AGPL-3.0", "use": "仅行为研究", "systems": ["自由拼合", "旋转", "轮廓提示"]}
+      ],
+      "localFiles": ["apps/android/src/games/tangram_rules.gd", "apps/android/src/ui/tangram_board.gd"],
+      "copyPolicy": "独立多边形几何、碰撞与吸附；轮廓和积木素材原创。"
+    },
+    "spot": {
+      "references": [
+        {"repo": "https://invent.kde.org/education/gcompris/-/tree/master/src/activities/photoHunter", "license": "AGPL-3.0", "use": "仅行为研究", "systems": ["双图对照", "差异圈选", "提示"]}
+      ],
+      "localFiles": ["apps/android/src/games/spot_rules.gd", "apps/android/src/ui/spot_board.gd"],
+      "copyPolicy": "场景插画和差异遮罩全部原创，不复制 Photo Hunter 图像。"
+    },
+    "maze": {
+      "references": [
+        {"repo": "https://invent.kde.org/education/gcompris/-/tree/master/src/activities/maze", "license": "AGPL-3.0", "use": "仅行为研究", "systems": ["儿童迷宫节奏", "键盘/触摸移动", "关卡组织"]}
+      ],
+      "localFiles": ["apps/android/src/games/maze_rules.gd", "apps/android/src/ui/maze_field.gd"],
+      "copyPolicy": "独立迷宫、钥匙门、巡逻和检查点实现。"
+    },
+    "slide_puzzle": {
+      "references": [
+        {"repo": "https://www.chiark.greenend.org.uk/~sgtatham/puzzles/", "license": "MIT", "use": "Fifteen 可解性与输入参考", "systems": ["滑格", "可解棋盘", "提示"]}
+      ],
+      "localFiles": ["apps/android/src/games/slide_puzzle_rules.gd", "apps/android/src/ui/slide_puzzle_board.gd"],
+      "copyPolicy": "独立生成和滑动动画；不复制原关卡图形。"
+    },
+    "pixel_art": {
+      "references": [
+        {"repo": "https://github.com/Orama-Interactive/Pixelorama", "license": "MIT", "use": "画布输入与工具组织参考", "systems": ["连续笔刷", "平移缩放", "撤销栈", "调色板"]}
+      ],
+      "localFiles": ["apps/android/src/games/pixel_art_rules.gd", "apps/android/src/ui/pixel_art_board.gd"],
+      "copyPolicy": "只借鉴编辑工具行为；画稿和界面原创。"
+    },
+    "pipes": {
+      "references": [
+        {"repo": "https://www.chiark.greenend.org.uk/~sgtatham/puzzles/", "license": "MIT", "use": "Net 的旋转连通与生成思路", "systems": ["旋转连通", "水流行进", "完成反馈"]}
+      ],
+      "localFiles": ["apps/android/src/games/pipe_rules.gd", "apps/android/src/ui/pipe_board.gd"],
+      "copyPolicy": "独立管件、花园和 BFS 水流实现。"
+    },
+    "robot": {
+      "references": [
+        {"repo": "https://github.com/gcompris/GCompris-qt", "license": "AGPL-3.0", "use": "儿童编程活动节奏参考", "systems": ["指令序列", "逐步执行", "调试反馈"]}
+      ],
+      "localFiles": ["apps/android/src/games/robot_rules.gd", "apps/android/src/ui/robot_board.gd"],
+      "copyPolicy": "不复制 GCompris 代码；机器人、路线和关卡原创。"
+    },
+    "sentence_train": {
+      "references": [
+        {"repo": "https://github.com/gcompris/GCompris-qt", "license": "AGPL-3.0", "use": "儿童阅读练习反馈参考", "systems": ["词序训练", "即时解释"]},
+        {"repo": "https://www.chiark.greenend.org.uk/~sgtatham/puzzles/", "license": "MIT", "use": "交互状态机参考", "systems": ["拖拽排序"]}
+      ],
+      "localFiles": ["apps/android/src/games/sentence_rules.gd", "apps/android/src/ui/sentence_train_board.gd"],
+      "copyPolicy": "句子、词卡切分和解释全部项目原创。"
+    },
+    "fruit_slice": {
+      "references": [
+        {"repo": "https://github.com/godotengine/godot-demo-projects", "license": "MIT", "use": "Godot 触摸轨迹与粒子参考", "systems": ["多点触摸", "轨迹采样", "对象池"]}
+      ],
+      "localFiles": ["apps/android/src/games/fruit_rules.gd", "apps/android/src/ui/fruit_field.gd"],
+      "copyPolicy": "水果、刀光、分数和音效全部原创；不复制 Fruit Ninja 素材。"
+    },
+    "trivia": {
+      "references": [
+        {"repo": "https://github.com/gcompris/GCompris-qt", "license": "AGPL-3.0", "use": "儿童知识问答反馈参考", "systems": ["三选一", "讲解停留", "错题复习"]}
+      ],
+      "localFiles": ["apps/android/src/games/quiz_rules.gd", "apps/android/src/ui/quiz_stage.gd"],
+      "copyPolicy": "题库、解释和界面全部项目原创。"
+    },
+    "gold_hook": {
+      "references": [
+        {"repo": "https://github.com/godotengine/godot-demo-projects", "license": "MIT", "use": "Godot 2D 动画与触摸输入参考", "systems": ["摆动", "拉伸", "抓取", "对象池"]}
+      ],
+      "localFiles": ["apps/android/src/games/gold_hook_rules.gd", "apps/android/src/ui/gold_hook_field.gd"],
+      "copyPolicy": "只参考通用钩爪物理；矿场、物体、数值和界面原创，不使用 4399 素材。"
+    },
+    "match3": {
+      "references": [
+        {"repo": "https://github.com/godotengine/godot-demo-projects", "license": "MIT", "use": "Godot 网格与状态组织参考", "systems": ["网格", "交换", "对象池"]}
+      ],
+      "localFiles": ["apps/android/src/games/match3_rules.gd", "apps/android/src/ui/match3_field.gd"],
+      "copyPolicy": "只参考通用三消规则；糖果、特殊块、关卡和界面原创。"
+    },
+    "tetris": {
+      "references": [
+        {"repo": "https://github.com/godotengine/godot-demo-projects", "license": "MIT", "use": "Godot 2D 输入与网格参考", "systems": ["矩阵旋转", "固定步进", "触摸控制"]}
+      ],
+      "localFiles": ["apps/android/src/games/tetris_rules.gd", "apps/android/src/ui/tetris_field.gd"],
+      "copyPolicy": "只参考通用落块规则；积木、配色、关卡和界面原创。"
+    },
+    "snake": {
+      "references": [
+        {"repo": "https://github.com/godotengine/godot-demo-projects", "license": "MIT", "use": "Godot 输入和网格参考", "systems": ["方向缓冲", "碰撞", "固定步进"]}
+      ],
+      "localFiles": ["apps/android/src/games/snake_rules.gd", "apps/android/src/ui/snake_field.gd"],
+      "copyPolicy": "只参考贪吃蛇通用玩法；彩带角色、食物和界面原创。"
+    },
+    "mole": {
+      "references": [
+        {"repo": "https://github.com/godotengine/godot-demo-projects", "license": "MIT", "use": "Godot 触摸命中与定时事件参考", "systems": ["洞位", "命中窗口", "对象池"]}
+      ],
+      "localFiles": ["apps/android/src/games/mole_rules.gd", "apps/android/src/ui/mole_field.gd"],
+      "copyPolicy": "只参考打地鼠通用玩法；地鼠、草帽和音效原创。"
+    },
+    "merge2048": {
+      "references": [
+        {"repo": "https://github.com/gabrielecirulli/2048", "license": "MIT", "use": "数字合并规则和行为参考", "systems": ["4×4 滑动", "合并", "生成", "无路可走"]}
+      ],
+      "localFiles": ["apps/android/src/games/merge2048_rules.gd", "apps/android/src/ui/merge2048_field.gd"],
+      "copyPolicy": "独立 GDScript 实现；数字配色、岛屿角色和界面原创。"
+    },
+    "shooter": {
+      "references": [
+        {"repo": "https://github.com/godotengine/godot-demo-projects", "license": "MIT", "use": "Godot 2D 飞行与弹幕组织参考", "systems": ["固定波次", "对象池", "碰撞"]}
+      ],
+      "localFiles": ["apps/android/src/games/shooter_rules.gd", "apps/android/src/ui/shooter_field.gd"],
+      "copyPolicy": "不读取玩家位置做 AI；敌机波次、弹幕、云朵角色和界面原创。"
+    },
+    "runner": {
+      "references": [
+        {"repo": "https://github.com/godotengine/godot-demo-projects", "license": "MIT", "use": "Godot 2D 横向移动与输入参考", "systems": ["自动前进", "跳跃", "滑铲", "分块"]}
+      ],
+      "localFiles": ["apps/android/src/games/runner_rules.gd", "apps/android/src/ui/runner_field.gd"],
+      "copyPolicy": "分块和障碍由作者模板确定性生成；角色、森林和金币原创。"
+    },
+    "link": {
+      "references": [
+        {"repo": "https://invent.kde.org/education/gcompris/-/tree/master/src/activities/memory", "license": "AGPL-3.0", "use": "仅行为研究", "systems": ["配对", "提示", "儿童反馈"]},
+        {"repo": "https://github.com/godotengine/godot-demo-projects", "license": "MIT", "use": "网格与触摸参考", "systems": ["输入", "布局"]}
+      ],
+      "localFiles": ["apps/android/src/games/link_rules.gd", "apps/android/src/ui/link_field.gd"],
+      "copyPolicy": "独立两拐角寻路和洗牌；图案、界面和音效原创。"
+    },
+    "jump": {
+      "references": [
+        {"repo": "https://github.com/godotengine/godot-demo-projects", "license": "MIT", "use": "Godot 2D 蓄力与运动参考", "systems": ["蓄力", "抛物线", "落点判定"]}
+      ],
+      "localFiles": ["apps/android/src/games/jump_rules.gd", "apps/android/src/ui/jump_field.gd"],
+      "copyPolicy": "只参考通用跳跃玩法；方块、平台和界面原创。"
+    },
+    "rope_candy": {
+      "references": [
+        {"repo": "https://github.com/godotengine/godot-demo-projects", "license": "MIT", "use": "Godot 2D 物理与约束参考", "systems": ["绳索", "重力", "碰撞"]}
+      ],
+      "localFiles": ["apps/android/src/games/rope_candy_rules.gd", "apps/android/src/ui/rope_candy_field.gd"],
+      "copyPolicy": "独立房间和物理规则；糖果、篮子、绳子与界面原创。"
+    }
+  }
+}

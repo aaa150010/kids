@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420" role="img" aria-label="天气播报 变化图">
+  
+    <defs>
+      <linearGradient id="sky-classroom-right" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#eef4fb"/>
+        <stop offset="1" stop-color="#fff7ec"/>
+      </linearGradient>
+      <filter id="soft-classroom-right" x="-30%" y="-30%" width="160%" height="160%">
+        <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#2f271f" flood-opacity="0.18"/>
+      </filter>
+    </defs>
+    <rect width="640" height="420" fill="url(#sky-classroom-right)"/>
+    <rect x="42" y="220" width="556" height="16" rx="6" fill="#6b5b4c"/><rect x="60" y="236" width="520" height="70" rx="5" fill="#efe0c5" stroke="#bc9d75" stroke-width="2"/><rect x="80" y="250" width="150" height="10" rx="5" fill="#bdd8e5"/><rect x="250" y="250" width="250" height="10" rx="5" fill="#e7c69b"/>
+    <rect x="0" y="286" width="640" height="134" fill="#caa77d"/><path d="M0 330 H640 M0 375 H640" stroke="#aa8762" stroke-width="3" opacity="0.55"/>
+    <rect x="12" y="12" width="616" height="396" rx="22" fill="none" stroke="#ffffff" stroke-width="4" opacity="0.35"/>
+  
+  
+      <g filter="url(#soft-classroom-right)" transform="translate(486.40 94.00) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <circle r="25.688" fill="#f4c84c" opacity="0.20"/>
+          <circle r="16.796" fill="#f4c84c"/>
+          <line x1="22.23" y1="0" x2="30.133999999999997" y2="0" stroke="#f4c84c" stroke-width="2.717" stroke-linecap="round"/><line x1="15.718983745776953" y1="15.71898374577695" x2="21.307955744275425" y2="21.307955744275418" stroke="#f4c84c" stroke-width="2.717" stroke-linecap="round"/><line x1="1.361194917252283e-15" y1="22.23" x2="1.845175332275317e-15" y2="30.133999999999997" stroke="#f4c84c" stroke-width="2.717" stroke-linecap="round"/><line x1="-15.71898374577695" y1="15.718983745776953" x2="-21.307955744275418" y2="21.307955744275425" stroke="#f4c84c" stroke-width="2.717" stroke-linecap="round"/><line x1="-22.23" y1="2.722389834504566e-15" x2="-30.133999999999997" y2="3.690350664550634e-15" stroke="#f4c84c" stroke-width="2.717" stroke-linecap="round"/><line x1="-15.718983745776956" y1="-15.71898374577695" x2="-21.30795574427543" y2="-21.307955744275418" stroke="#f4c84c" stroke-width="2.717" stroke-linecap="round"/><line x1="-4.083584751756849e-15" y1="-22.23" x2="-5.5355259968259505e-15" y2="-30.133999999999997" stroke="#f4c84c" stroke-width="2.717" stroke-linecap="round"/><line x1="15.718983745776946" y1="-15.718983745776956" x2="21.307955744275414" y2="-21.30795574427543" stroke="#f4c84c" stroke-width="2.717" stroke-linecap="round"/>
+        </g>
+      </g>
+      <g filter="url(#soft-classroom-right)" transform="translate(249.60 101.20) rotate(0.00) scale(1 1)">
+        
+        <g fill="#d2e5f0" opacity="0.94">
+          <circle cx="-13.68" cy="1.824" r="9.120000000000001"/>
+          <circle cx="-2.7359999999999998" cy="-3.648" r="11.856000000000002"/>
+          <circle cx="10.032" cy="0.912" r="9.576"/>
+          <rect x="-17.328" y="0" width="32.832" height="8.208" rx="4.104"/>
+        </g>
+      </g>
+      <g filter="url(#soft-classroom-right)" transform="translate(128.00 292.00) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <rect x="-18.772" y="-13.832" width="17.784" height="27.664" rx="1.976" fill="#b77b5c" stroke="#526f88" stroke-width="1.235"/>
+          <rect x="0.988" y="-13.832" width="17.784" height="27.664" rx="1.976" fill="#b77b5c" stroke="#526f88" stroke-width="1.235"/>
+          <line x1="0" y1="-11.856" x2="0" y2="12.35" stroke="#526f88" stroke-width="1.235"/>
+        </g>
+      </g>
+      <g filter="url(#soft-classroom-right)" transform="translate(544.00 284.80) rotate(20.00) scale(1 1)">
+        
+        <g>
+          <circle cy="-11.704" r="12.54" fill="#dfb45a" opacity="0.12"/>
+          <polygon points="-10.45,-9.196 10.45,-9.196 6.688,-20.063999999999997 -6.688,-20.063999999999997" fill="#dfb45a" stroke="#526f88" stroke-width="1.2539999999999998"/>
+          <line x1="0" y1="-8.36" x2="0" y2="14.212" stroke="#526f88" stroke-width="2.5079999999999996"/>
+          <rect x="-9.196" y="12.54" width="18.392" height="4.18" rx="2.09" fill="#526f88"/>
+        </g>
+      </g>
+      <g filter="url(#soft-classroom-right)" transform="translate(428.80 324.40) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <path d="M -9.120000000000001 -4.256000000000001 H 7.6000000000000005 L 6.080000000000001 10.336000000000002 H -7.296 Z" fill="#76a4c4" stroke="#526f88" stroke-width="0.912"/>
+          <path d="M 6.384 -0.912 Q 13.984000000000002 -0.6080000000000001 11.856000000000002 5.472" fill="none" stroke="#526f88" stroke-width="1.5200000000000002"/>
+          <path d="M -3.9520000000000004 -7.6000000000000005 Q -7.296 -13.984000000000002 -0.6080000000000001 -17.632" fill="none" stroke="#ffffff" stroke-width="1.2160000000000002" opacity="0.58"/>
+        </g>
+      </g>
+      <g filter="url(#soft-classroom-right)" transform="translate(416.00 166.00) rotate(-20.00) scale(1 1)">
+        <polygon points="6.701267284934316e-16,-10.943999999999999 2.6803007504536778,-3.6891174943497607 10.40836251433416,-3.381881986439424 4.336817714305901,1.4091174943497602 6.432721801088825,8.853881986439424 2.7921947020559655e-16,4.5600000000000005 -6.4327218010888245,8.853881986439424 -4.336817714305901,1.4091174943497609 -10.408362514334161,-3.381881986439423 -2.680300750453678,-3.68911749434976" fill="#e6c34e" stroke="#526f88" stroke-width="0.5700000000000001"/>
+      </g>
+</svg>

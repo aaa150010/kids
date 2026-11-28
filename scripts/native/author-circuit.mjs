@@ -1,13 +1,11 @@
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
 const root = resolve(import.meta.dirname, '../..')
 const outputs = [
   resolve(root, 'content-src/data/circuit.json'),
-  resolve(root, 'apps/android/content/circuit.json'),
 ]
-const coverSource = resolve(root, 'content-src/assets/covers/circuit.svg')
-const coverTarget = resolve(root, 'apps/android/assets/covers/circuit.svg')
+const VERSION = 2
 
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]
 const OPPOSITE = [2, 3, 0, 1]
@@ -82,14 +80,14 @@ const SINGLE_SPECS = [
   { band: 'normal', minAge: 8, width: 7, height: 5, goals: 2, switches: 2, resistors: 1, inter: 5, types: ['bulb', 'fan'] },
   { band: 'normal', minAge: 9, width: 7, height: 5, goals: 3, switches: 2, resistors: 1, inter: 5, types: ['bulb', 'fan', 'buzzer'] },
   { band: 'normal', minAge: 9, width: 7, height: 5, goals: 3, switches: 3, resistors: 1, inter: 6, types: ['bulb', 'buzzer', 'fan'] },
-  { band: 'challenge', minAge: 10, width: 6, height: 5, goals: 2, switches: 2, resistors: 1, inter: 5, types: ['bulb', 'bulb'] },
-  { band: 'challenge', minAge: 10, width: 7, height: 5, goals: 3, switches: 2, resistors: 1, inter: 6, types: ['bulb', 'buzzer', 'fan'] },
-  { band: 'challenge', minAge: 10, width: 7, height: 5, goals: 3, switches: 3, resistors: 1, inter: 6, types: ['fan', 'bulb', 'buzzer'] },
-  { band: 'challenge', minAge: 11, width: 7, height: 6, goals: 3, switches: 3, resistors: 1, inter: 7, types: ['bulb', 'fan', 'bulb'] },
-  { band: 'challenge', minAge: 11, width: 8, height: 5, goals: 3, switches: 3, resistors: 1, inter: 7, types: ['buzzer', 'bulb', 'fan'] },
-  { band: 'challenge', minAge: 11, width: 8, height: 6, goals: 3, switches: 3, resistors: 1, inter: 7, types: ['fan', 'buzzer', 'bulb'] },
-  { band: 'challenge', minAge: 12, width: 8, height: 6, goals: 3, switches: 3, resistors: 1, inter: 8, types: ['bulb', 'fan', 'buzzer'] },
-  { band: 'challenge', minAge: 12, width: 8, height: 6, goals: 3, switches: 3, resistors: 1, inter: 8, types: ['bulb', 'buzzer', 'fan'] },
+  { band: 'challenge', minAge: 10, width: 7, height: 5, goals: 2, switches: 2, resistors: 1, inter: 6, types: ['bulb', 'bulb'] },
+  { band: 'challenge', minAge: 10, width: 8, height: 5, goals: 3, switches: 2, resistors: 1, inter: 7, types: ['bulb', 'buzzer', 'fan'] },
+  { band: 'challenge', minAge: 10, width: 8, height: 6, goals: 3, switches: 3, resistors: 1, inter: 8, types: ['fan', 'bulb', 'buzzer'] },
+  { band: 'challenge', minAge: 11, width: 8, height: 6, goals: 3, switches: 3, resistors: 1, inter: 8, types: ['bulb', 'fan', 'bulb'] },
+  { band: 'challenge', minAge: 11, width: 9, height: 5, goals: 3, switches: 3, resistors: 1, inter: 9, types: ['buzzer', 'bulb', 'fan'] },
+  { band: 'challenge', minAge: 11, width: 9, height: 6, goals: 3, switches: 3, resistors: 1, inter: 9, types: ['fan', 'buzzer', 'bulb'] },
+  { band: 'challenge', minAge: 12, width: 9, height: 7, goals: 3, switches: 3, resistors: 1, inter: 10, types: ['bulb', 'fan', 'buzzer'] },
+  { band: 'challenge', minAge: 12, width: 9, height: 7, goals: 3, switches: 3, resistors: 1, inter: 10, types: ['bulb', 'buzzer', 'fan'] },
 ]
 
 const COOP_SPECS = [
@@ -439,6 +437,37 @@ function poweredGoals(built, pieces) {
   return { powered, reached, all: reached === built.goals.length }
 }
 
+
+function redundancyFree(level) {
+  const built = {
+    width: level.width,
+    height: level.height,
+    source: level.source,
+    goals: level.goals,
+  }
+  const solved = applySolution({ ...built, parts: level.parts, solution: level.solution })
+  if (!poweredGoals(built, solved).all) return false
+  for (let index = 0; index < solved.length; index += 1) {
+    const piece = solved[index]
+    if (piece.locked) continue
+    const variants = []
+    if (piece.type === 'wire') {
+      for (let rotation = 0; rotation < 4; rotation += 1) {
+        if (rotation !== piece.rotation) variants.push({ rotation })
+      }
+    } else if (piece.type === 'switch') {
+      variants.push({ closed: !piece.closed })
+    }
+    for (const variant of variants) {
+      const probe = solved.map((entry) => ({ ...entry }))
+      Object.assign(probe[index], variant)
+      if (poweredGoals(built, probe).all) return false
+    }
+  }
+  return true
+}
+
+
 function parActions(built) {
   let total = 0
   for (const part of built.parts) {
@@ -511,6 +540,12 @@ function validateLevel(levelNumber, level) {
   }
   if (!poweredGoals(built, solutionPieces).all) throw new Error(`第 ${levelNumber} 关 solution 无法点亮全部目标`)
   if (poweredGoals(built, level.parts).all) throw new Error(`第 ${levelNumber} 关初始状态已经完成`)
+  if (level.band === 'challenge' && level.solutionUnique !== true) {
+    throw new Error(`第 ${levelNumber} 关挑战内容必须声明 solutionUnique`)
+  }
+  if (level.solutionUnique === true && !redundancyFree(level)) {
+    throw new Error(`第 ${levelNumber} 关存在单个元件的替代解`)
+  }
   return true
 }
 
@@ -526,7 +561,7 @@ function describeGoals(goals) {
 }
 
 function buildLevel(number, title, spec, seed) {
-  const minActions = spec.band === 'easy' ? 2 : spec.band === 'normal' ? 3 : 5
+  const minActions = spec.band === 'easy' ? 2 : spec.band === 'normal' ? 3 : 7
   const minParts = spec.band === 'easy' ? 4 : spec.band === 'normal' ? 7 : 10
   for (let attempt = 0; attempt < 160; attempt += 1) {
     const rng = makeRng(seed + attempt * 7919)
@@ -568,6 +603,8 @@ function buildLevel(number, title, spec, seed) {
       narration: `${isCoop ? '协作' : '单人'}第${modeNumber}关，${title}。从 3 伏玩具电池出发，接通${goalCopy}。${isCoop ? '两个人轮流转动元件，一起完成。' : (spec.switches > 0 ? '点导线转一转，点开关合上闸刀。' : '点导线转一转，让接口对齐。')}`,
       explanation: `电流只沿着接口对上的铜件前进。${goalCopy}全部通电后，这一关就完成了。还有目标不亮时，看看提示指出的导线或开关；这里只使用安全的低压玩具电池，不碰家里的插座。`,
     }
+    level.solutionUnique = redundancyFree(level)
+    if (spec.band === 'challenge' && !level.solutionUnique) continue
     try {
       validateLevel(number, level)
       return level
@@ -594,7 +631,7 @@ function buildAll() {
     const count = adventure.filter((level) => level.band === band).length
     if (count !== 8) throw new Error(`单人 ${band} 关卡数必须为 8，实际 ${count}`)
   }
-  return { version: 1, levels }
+  return { version: VERSION, levels }
 }
 
 async function writeOutputs(data) {
@@ -603,15 +640,13 @@ async function writeOutputs(data) {
     await mkdir(resolve(output, '..'), { recursive: true })
     await writeFile(output, text, 'utf8')
   }
-  await mkdir(resolve(coverTarget, '..'), { recursive: true })
-  await copyFile(coverSource, coverTarget)
-  console.log(`已生成 ${data.levels.length} 关电路内容：${outputs.join(', ')}；封面已同步到安卓资源目录。`)
+  console.log(`已生成 ${data.levels.length} 关电路内容：${outputs.join(', ')}`)
 }
 
 if (process.argv.includes('--check')) {
   const text = await readFile(outputs[0], 'utf8')
   const data = JSON.parse(text)
-  if (data.version !== 1 || !Array.isArray(data.levels) || data.levels.length !== SINGLE_COUNT + COOP_COUNT) {
+  if (data.version !== VERSION || !Array.isArray(data.levels) || data.levels.length !== SINGLE_COUNT + COOP_COUNT) {
     throw new Error('电路内容版本或关卡总数错误')
   }
   data.levels.forEach((level, index) => validateLevel(index + 1, level))

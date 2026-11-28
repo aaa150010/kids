@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="576" viewBox="0 0 1024 576">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#4d6f91"/>
+      <stop offset="1" stop-color="#263f5c"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="576" rx="42" fill="url(#bg)"/>
+  <rect x="88" y="62" width="520" height="424" rx="28" fill="#f8f4e9" stroke="#a9c0d8" stroke-width="6"/>
+  <g fill="#7189a5" opacity=".16">
+    <path d="M124 106h448M124 166h448M124 226h448M124 286h448M124 346h448M124 406h448"/>
+    <path d="M164 82v384M244 82v384M324 82v384M404 82v384M484 82v384"/>
+  </g>
+  <g transform="translate(624 126)">
+    <rect x="0" y="0" width="104" height="104" rx="16" fill="#56b7c9" stroke="#2f7184" stroke-width="6"/>
+    <rect x="112" y="0" width="104" height="104" rx="16" fill="#e2b84d" stroke="#9f7b22" stroke-width="6"/>
+    <rect x="0" y="112" width="104" height="104" rx="16" fill="#9a70c4" stroke="#5d3f82" stroke-width="6"/>
+    <rect x="112" y="112" width="104" height="104" rx="16" fill="#79ae59" stroke="#4d7839" stroke-width="6"/>
+    <rect x="224" y="68" width="104" height="104" rx="16" fill="#d26e5d" stroke="#8e4338" stroke-width="6"/>
+    <rect x="224" y="180" width="104" height="104" rx="16" fill="#547fbf" stroke="#334e7b" stroke-width="6"/>
+  </g>
+  <text x="512" y="536" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="36" font-weight="700" fill="#fff9ed">积木落落乐 · 一块一块搭成小城堡</text>
+</svg>

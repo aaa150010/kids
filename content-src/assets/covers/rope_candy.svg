@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="576" viewBox="0 0 1024 576">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#9b5a7e"/>
+      <stop offset="1" stop-color="#5e3558"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fffaf4"/>
+      <stop offset="1" stop-color="#f4e2ec"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="576" rx="42" fill="url(#bg)"/>
+  <path d="M82 105c0-23 19-42 42-42h560c23 0 42 19 42 42v330H82z" fill="url(#paper)" stroke="#d8b4cb" stroke-width="6"/>
+  <path d="M260 130l-36 38M764 130l36 38" stroke="#8d6a51" stroke-width="9" stroke-linecap="round"/>
+  <path d="M278 164c78 54 140 68 202 60 55-7 100-30 194-72" fill="none" stroke="#8d6a51" stroke-width="7"/>
+  <circle cx="512" cy="274" r="46" fill="#d97393" stroke="#8f4865" stroke-width="7"/>
+  <path d="M480 258c24-16 56-13 72 8" fill="none" stroke="#fff0f4" stroke-width="8" stroke-linecap="round" opacity=".5"/>
+  <g transform="translate(402 346)">
+    <path d="M0-28l7 15 17 2-12 12 3 17-15-8-15 8 3-17-12-12 17-2z" fill="#e7b53d" stroke="#fff1a5" stroke-width="3"/>
+  </g>
+  <g transform="translate(604 330)">
+    <path d="M0-28l7 15 17 2-12 12 3 17-15-8-15 8 3-17-12-12 17-2z" fill="#e7b53d" stroke="#fff1a5" stroke-width="3"/>
+  </g>
+  <path d="M438 442h148l-20 42H458z" fill="#e8bd68" stroke="#9b653d" stroke-width="7" stroke-linejoin="round"/>
+  <text x="512" y="540" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="34" font-weight="700" fill="#fff9ed">糖果吊绳 · 剪准绳子，送糖入篮</text>
+</svg>

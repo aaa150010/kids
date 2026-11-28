@@ -3,6 +3,7 @@ extends Control
 
 signal chunk_pressed(chunk_id: String)
 signal carriage_pressed(chunk_id: String)
+signal chunk_dropped(chunk_id: String, slot_index: int, source: String)
 
 const WOOD_DARK := Color("#70401f")
 const WOOD_MID := Color("#9c6135")
@@ -24,6 +25,11 @@ var _last_touch_msec := -1000
 var _touch_index := -1
 var _pressed_kind := ""
 var _pressed_id := ""
+var _drag_start := Vector2.ZERO
+var _drag_position := Vector2.ZERO
+var _dragging := false
+var _drag_id := ""
+var _drag_source := ""
 
 var _prompt_rect := Rect2()
 var _train_rect := Rect2()
@@ -55,6 +61,9 @@ func set_state(value: Dictionary) -> void:
 	interactive = str(state.get("phase", "")) == "playing"
 	_pressed_kind = ""
 	_pressed_id = ""
+	_dragging = false
+	_drag_id = ""
+	_drag_source = ""
 	_layout()
 	queue_redraw()
 
@@ -63,6 +72,9 @@ func stop_interaction() -> void:
 	interactive = false
 	_pressed_kind = ""
 	_pressed_id = ""
+	_dragging = false
+	_drag_id = ""
+	_drag_source = ""
 	queue_redraw()
 
 
@@ -164,26 +176,42 @@ func _gui_input(event: InputEvent) -> void:
 			if _touch_index < 0:
 				_touch_index = event.index
 				_press(event.position)
+				_drag_start = event.position
+				_drag_position = event.position
 		elif event.index == _touch_index:
-			_release(event.position)
+			if _dragging:
+				_finish_drag(event.position)
+			else:
+				_release(event.position)
 		accept_event()
 	elif event is InputEventScreenDrag:
 		_last_touch_msec = Time.get_ticks_msec()
 		if event.index == _touch_index:
-			_cancel_press()
+			if _drag_start.distance_to(event.position) > 14.0:
+				_begin_drag(event.position)
+			if _dragging:
+				_drag_position = event.position
+				queue_redraw()
 		accept_event()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if Time.get_ticks_msec() - _last_touch_msec < 500:
 			return
 		if event.pressed:
 			_press(event.position)
+			_drag_start = event.position
+			_drag_position = event.position
 		else:
-			_release(event.position)
+			if _dragging:
+				_finish_drag(event.position)
+			else:
+				_release(event.position)
 		accept_event()
 	elif event is InputEventMouseMotion and not _pressed_id.is_empty():
-		var target := _hit_target(event.position)
-		if str(target.get("kind", "")) != _pressed_kind or str(target.get("id", "")) != _pressed_id:
-			_cancel_press()
+		if _drag_start.distance_to(event.position) > 14.0:
+			_begin_drag(event.position)
+		if _dragging:
+			_drag_position = event.position
+			queue_redraw()
 
 
 func _press(position: Vector2) -> void:
@@ -212,7 +240,47 @@ func _cancel_press() -> void:
 	_touch_index = -1
 	_pressed_kind = ""
 	_pressed_id = ""
+	_dragging = false
+	_drag_id = ""
+	_drag_source = ""
 	queue_redraw()
+
+
+func _begin_drag(position: Vector2) -> void:
+	if _dragging or _pressed_id.is_empty():
+		return
+	if _pressed_kind in ["tray", "car"]:
+		_dragging = true
+		_drag_id = _pressed_id
+		_drag_source = _pressed_kind
+		_drag_position = position
+		_pressed_kind = ""
+		_pressed_id = ""
+		queue_redraw()
+
+
+func _finish_drag(position: Vector2) -> void:
+	var chunk_id := _drag_id
+	var source := _drag_source
+	var slot_index := _slot_index_at(position)
+	_dragging = false
+	_drag_id = ""
+	_drag_source = ""
+	_touch_index = -1
+	queue_redraw()
+	if chunk_id.is_empty():
+		return
+	if slot_index >= 0:
+		chunk_dropped.emit(chunk_id, slot_index, source)
+	elif source == "car" and _tray_rect.has_point(position):
+		carriage_pressed.emit(chunk_id)
+
+
+func _slot_index_at(position: Vector2) -> int:
+	for index in _slot_rects.size():
+		if _slot_rects[index].grow(6.0).has_point(position):
+			return index
+	return -1
 
 
 func _hit_target(position: Vector2) -> Dictionary:
@@ -251,6 +319,18 @@ func _draw() -> void:
 		_draw_feedback()
 	else:
 		_draw_tray()
+	_draw_drag_ghost()
+
+
+func _draw_drag_ghost() -> void:
+	if not _dragging or _drag_id.is_empty():
+		return
+	var text := str(_chunk_lookup().get(_drag_id, ""))
+	var rect := Rect2(_drag_position - Vector2(82, 42), Vector2(164, 84))
+	draw_style_box(PlaygroundUI.style(Color("#fff8e9"), 18, accent, 3, 6, Color(0.2, 0.1, 0.03, 0.24)), rect)
+	var font := PlaygroundUI.font()
+	_draw_lines(_wrap_text(text, rect.size.x - 22.0, 20, 2), rect.position + Vector2(11, 22), rect.size.x - 22.0, 20, CARD_INK, HORIZONTAL_ALIGNMENT_CENTER, 2.0)
+	draw_circle(rect.position + Vector2(rect.size.x - 14, 14), 7.0, accent)
 
 
 func _draw_paper_speckles(rect: Rect2) -> void:

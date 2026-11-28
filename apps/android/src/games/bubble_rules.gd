@@ -1,7 +1,7 @@
 class_name BubbleRules
 extends GameSession
 
-const VERSION := 1
+const VERSION := 2
 const MODES := ["adventure", "classic"]
 const BANDS := ["easy", "normal", "challenge"]
 const LOGIC_HZ := ArcadePhysics.STEP_HZ
@@ -96,6 +96,10 @@ func create_session(context: Dictionary) -> Dictionary:
 		"aim": {"x": 0.0, "y": -1.0},
 		"turn": 0,
 		"turnCount": 0,
+		"pressureEvery": maxi(0, _int_value(level.get("pressureEvery", 0), 0)),
+		"pressureRows": 0,
+		"pressureCounter": 0,
+		"pressureColors": level.get("pressureColors", []).duplicate(),
 		"physicsAccumulator": 0.0,
 		"events": [],
 		"reported": false,
@@ -404,6 +408,16 @@ func restore(value: Dictionary) -> bool:
 	state.currentColor = str(queue[queue_cursor]) if queue_cursor < queue.size() else ""
 	state.turn = turn
 	state.turnCount = turn_count
+	state.pressureEvery = maxi(0, _strict_int(state.get("pressureEvery", level.get("pressureEvery", 0))))
+	state.pressureRows = maxi(0, _strict_int(state.get("pressureRows", 0)))
+	state.pressureCounter = maxi(0, _strict_int(state.get("pressureCounter", 0)))
+	state.pressureColors = _normalize_color_id_list(state.get("pressureColors", level.get("pressureColors", [])), colors)
+	if state.pressureEvery != int(level.get("pressureEvery", 0)):
+		return _reject_restore()
+	if int(state.pressureRows) > int(level.get("maxRows", MAX_ROWS)):
+		return _reject_restore()
+	if int(state.pressureCounter) > maxi(0, int(state.pressureEvery)):
+		return _reject_restore()
 	state.boardColorCounts = board_colors
 	state.dropped = dropped
 	state.popped = popped
@@ -528,6 +542,13 @@ func goals_complete() -> bool:
 
 func remaining_moves() -> int:
 	return maxi(0, int(state.get("movesLimit", 0)) - int(state.get("movesUsed", 0)))
+
+
+func pressure_in() -> int:
+	var every := maxi(0, int(state.get("pressureEvery", 0)))
+	if every <= 0:
+		return -1
+	return maxi(0, every - int(state.get("pressureCounter", 0)))
 
 
 func current_color() -> String:
@@ -964,6 +985,9 @@ func _finish_shot() -> void:
 	if int(state.get("movesUsed", 0)) >= int(state.get("movesLimit", 1)):
 		_finish(false, "步数用完了，再试一次")
 		return
+	if _apply_ceiling_pressure():
+		if str(state.get("phase", "")) == "finished":
+			return
 	if _danger_reached():
 		_finish(false, "泡泡落得太低了，再试一次")
 		return
@@ -975,6 +999,95 @@ func _finish_shot() -> void:
 		"y":0.5,
 		"movesLeft":remaining_moves(),
 	})
+
+
+func _apply_ceiling_pressure() -> bool:
+	var every := maxi(0, int(state.get("pressureEvery", 0)))
+	if every <= 0:
+		return false
+	state.pressureCounter = int(state.get("pressureCounter", 0)) + 1
+	if int(state.pressureCounter) < every:
+		return false
+	state.pressureCounter = 0
+	var level := _level()
+	var max_rows := maxi(1, int(level.get("maxRows", MAX_ROWS)))
+	var board: Array = state.get("board", [])
+	for raw in board:
+		if raw is Dictionary and int(raw.get("row", 0)) >= max_rows - 2:
+			_finish(false, "泡泡顶到发射台了，换个角度再试")
+			return true
+	var shifted: Array = []
+	for raw in board:
+		if not raw is Dictionary:
+			continue
+		var cell: Dictionary = raw.duplicate(true)
+		cell.row = int(cell.get("row", 0)) + 2
+		shifted.append(cell)
+	var pressure_colors := _pressure_color_ids(level)
+	if pressure_colors.is_empty():
+		return false
+	var outgoing: Array = []
+	for pressure_row in 2:
+		var columns := int(level.get("columns", 1)) if pressure_row % 2 == 0 else maxi(1, int(level.get("columns", 1)) - 1)
+		for column in columns:
+			var color := _pick_pressure_color(shifted, pressure_row, column, pressure_colors)
+			var cell := {
+				"row": pressure_row,
+				"col": column,
+				"color": color,
+				"star": false,
+			}
+			shifted.append(cell)
+			var center := _cell_center(level, pressure_row, column)
+			outgoing.append({
+				"row": pressure_row,
+				"col": column,
+				"color": color,
+				"hex": _color_hex(color),
+				"star": false,
+				"x": center.x,
+				"y": center.y,
+			})
+	state.board = shifted
+	state.boardColorCounts = _board_color_counts(shifted)
+	state.pressureRows = int(state.get("pressureRows", 0)) + 2
+	_add_event({
+		"type": "pressure",
+		"cells": outgoing,
+		"count": outgoing.size(),
+		"rows": int(state.pressureRows),
+		"x": 0.5,
+		"y": _finite_float(level.get("ceiling", 0.035)),
+	})
+	return true
+
+
+func _pressure_color_ids(level: Dictionary) -> Array:
+	var configured := _normalize_color_id_list(level.get("pressureColors", []), state.get("colors", FALLBACK_COLORS))
+	if not configured.is_empty():
+		return configured
+	var result: Array = []
+	for color in state.get("colors", FALLBACK_COLORS):
+		if color is Dictionary:
+			result.append(str(color.get("id", "")))
+	return result
+
+
+func _pick_pressure_color(board: Array, row: int, column: int, colors: Array) -> String:
+	if colors.is_empty():
+		return ""
+	var forbidden := {}
+	var by_key := _board_lookup(board)
+	for neighbor in _neighbors(row, column):
+		var key := _cell_key(int(neighbor.y), int(neighbor.x))
+		if by_key.has(key):
+			forbidden[str(by_key[key].get("color", ""))] = true
+	var offset := (column + int(state.get("pressureRows", 0))) % colors.size()
+	for step in colors.size():
+		var candidate := str(colors[(offset + step) % colors.size()])
+		if not forbidden.has(candidate):
+			return candidate
+	return str(colors[offset])
 
 
 func _finish(success: bool, reason: String) -> void:
@@ -1237,6 +1350,15 @@ static func validate_level(value: Variant, colors: Variant = FALLBACK_COLORS) ->
 		var hint_angle := _finite_float(level.get("hintAngle", 0.0))
 		if absf(hint_angle) > 80.0:
 			return {"ok": false, "message": "%s 的 hintAngle 超出瞄准范围" % identifier}
+	var pressure_every := _strict_int(level.get("pressureEvery", 0))
+	if pressure_every < 0 or pressure_every > 12:
+		return {"ok": false, "message": "%s 的 pressureEvery 超出范围" % identifier}
+	var pressure_colors: Variant = level.get("pressureColors", [])
+	if not pressure_colors is Array:
+		return {"ok": false, "message": "%s 的 pressureColors 必须是数组" % identifier}
+	for raw_color in pressure_colors:
+		if not color_ids.has(str(raw_color)):
+			return {"ok": false, "message": "%s 的 pressureColors 含未知颜色" % identifier}
 	if level.has("solution"):
 		var solution_value: Variant = level.get("solution", [])
 		if not solution_value is Array or solution_value.is_empty() or solution_value.size() > moves:
@@ -1352,6 +1474,8 @@ static func _normalize_level(value: Variant, colors: Array) -> Dictionary:
 		"starCells":star_cells_value.duplicate(true),
 		"queue":queue,
 		"moves":_int_value(raw.get("moves", 0), 0),
+		"pressureEvery":clampi(_int_value(raw.get("pressureEvery", 0), 0), 0, 12),
+		"pressureColors":_normalize_color_id_list(raw.get("pressureColors", []), colors),
 		"goals":goals,
 		"coop":bool(raw.get("coop", false)),
 		"hint":str(raw.get("hint", "把同色泡泡连成三个，就能一起消掉。")),
@@ -1362,6 +1486,21 @@ static func _normalize_level(value: Variant, colors: Array) -> Dictionary:
 	if raw.get("solution") is Array:
 		normalized.solution = raw.get("solution").duplicate()
 	return normalized
+
+
+static func _normalize_color_id_list(value: Variant, colors: Array) -> Array:
+	if not value is Array:
+		return []
+	var color_ids := _color_ids(colors)
+	var color_letters := _color_letters(colors)
+	var result: Array = []
+	for raw in value:
+		var identifier := str(raw)
+		if color_ids.has(identifier):
+			result.append(identifier)
+		elif color_letters.has(identifier):
+			result.append(str(color_letters[identifier]))
+	return result
 
 
 static func _normalize_palette(value: Variant) -> Array:

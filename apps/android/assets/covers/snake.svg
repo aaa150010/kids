@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="576" viewBox="0 0 1024 576">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#4f8f59"/>
+      <stop offset="1" stop-color="#2e5638"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fbfff5"/>
+      <stop offset="1" stop-color="#e2f1dc"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="576" rx="42" fill="url(#bg)"/>
+  <path d="M82 105c0-23 19-42 42-42h560c23 0 42 19 42 42v338H82z" fill="url(#paper)" stroke="#a6d3a8" stroke-width="6"/>
+  <g opacity=".38" stroke="#b8d9b3" stroke-width="2">
+    <path d="M110 155h560M110 220h560M110 285h560M110 350h560"/>
+    <path d="M110 155v250M185 155v250M260 155v250M335 155v250M410 155v250M485 155v250M560 155v250M635 155v250"/>
+  </g>
+  <path d="M300 410c-55-74 20-157 105-135 91 23 82 138 180 138 62 0 90-52 64-94-15-25-53-31-76-9-26 25-11 65 22 65 22 0 36-19 27-39" fill="none" stroke="#4f8f59" stroke-width="58" stroke-linecap="round"/>
+  <circle cx="278" cy="329" r="50" fill="#70b57b" stroke="#2e5638" stroke-width="7"/>
+  <circle cx="261" cy="316" r="7" fill="#fff9ed"/>
+  <circle cx="293" cy="316" r="7" fill="#fff9ed"/>
+  <path d="M267 345c10 10 22 10 32 0" fill="none" stroke="#2e5638" stroke-width="6" stroke-linecap="round"/>
+  <g transform="translate(734 210)">
+    <path d="M0-58l14 30 33 4-24 23 6 34-29-16-29 16 6-34-24-23 33-4z" fill="#f0ce69" stroke="#fff4b6" stroke-width="5"/>
+  </g>
+  <circle cx="884" cy="405" r="48" fill="#f0ce69" stroke="#fff4b6" stroke-width="6"/>
+  <text x="512" y="540" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="34" font-weight="700" fill="#fff9ed">彩带小蛇 · 一口一口变长</text>
+</svg>

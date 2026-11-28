@@ -84,9 +84,16 @@ if [[ "${CHECK_ONLY:-0}" == "1" ]]; then
 fi
 
 cd "$project_root"
+node scripts/native/audit-references.mjs
+node scripts/native/audit-casual-games.mjs
 node scripts/native/audit-stories.mjs
 node scripts/native/generate-story-layout.mjs
 node scripts/native/author-stories.mjs
+node scripts/native/author-tank.mjs
+node scripts/native/author-sokoban.mjs
+node scripts/native/author-circuit.mjs
+node scripts/native/author-arcade-plus.mjs
+node scripts/native/author-spot-art.mjs
 node scripts/native/export-content.mjs
 node scripts/native/signing.mjs
 

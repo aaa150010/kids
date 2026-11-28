@@ -1,7 +1,7 @@
 class_name AirHockeyRules
 extends GameSession
 
-const VERSION := 1
+const VERSION := 2
 const LOGIC_HZ := ArcadePhysics.STEP_HZ
 const LOGIC_STEP := ArcadePhysics.STEP_DELTA
 const MAX_FRAME_STEPS := 24
@@ -92,6 +92,12 @@ func create_session(context: Dictionary) -> Dictionary:
 		"elapsed": 0.0,
 		"serveTimer": SERVE_DELAY,
 		"nextServeX": 0,
+		"servePatterns": arena.get("servePatterns", []).duplicate(true),
+		"servePatternIndex": 0,
+		"wallHitsSinceServe": 0,
+		"drill": str(arena.get("drill", "targets")),
+		"matchRule": str(arena.get("matchRule", "first")),
+		"goldenGoal": false,
 		"lastScorer": -1,
 		"maxScore": target_total if mode == "practice" else int(arena.get("targetScore", 5)),
 		"goals": [0, 0],
@@ -325,7 +331,8 @@ func restore(value: Dictionary) -> bool:
 	var table_seconds := _float_value(arena.get("tableSeconds", 45.0), 45.0)
 	var time_left := _finite_float(state.get("timeLeft", -1.0))
 	var elapsed := _finite_float(state.get("elapsed", -1.0))
-	if time_left < 0.0 or time_left > table_seconds + 0.1 or elapsed < 0.0 or elapsed > table_seconds + 1.0:
+	var golden_extension := 20.1 if str(arena.get("matchRule", "first")) == "golden" else 0.1
+	if time_left < 0.0 or time_left > table_seconds + golden_extension or elapsed < 0.0 or elapsed > table_seconds + golden_extension + 1.0:
 		return _reject_restore()
 	state.timeLeft = time_left
 	state.elapsed = elapsed
@@ -380,6 +387,13 @@ func restore(value: Dictionary) -> bool:
 	state.levelKey = str(arena.get("id", ""))
 	state.levelTitle = str(arena.get("title", "冰球碰碰台"))
 	state.levelBand = str(arena.get("band", "easy"))
+	state.servePatterns = arena.get("servePatterns", []).duplicate(true)
+	var pattern_count := (state.servePatterns as Array).size() if state.servePatterns is Array else 0
+	state.servePatternIndex = clampi(_strict_int(state.get("servePatternIndex", 0)), 0, maxi(0, pattern_count + 1))
+	state.wallHitsSinceServe = clampi(_strict_int(state.get("wallHitsSinceServe", 0)), 0, 99)
+	state.drill = str(arena.get("drill", "targets"))
+	state.matchRule = str(arena.get("matchRule", "first"))
+	state.goldenGoal = bool(state.get("goldenGoal", false))
 	state.view = "board"
 	state.events = []
 	state.physicsAccumulator = clampf(_finite_float(value.get("physicsAccumulator", 0.0)), 0.0, LOGIC_STEP)
@@ -405,6 +419,8 @@ func result() -> Dictionary:
 		"targetsHit": int(state.get("targetsHit", 0)),
 		"targetTotal": int(state.get("targetTotal", 0)),
 		"timeLeft": float(state.get("timeLeft", 0.0)),
+		"drill": str(state.get("drill", "targets")),
+		"matchRule": str(state.get("matchRule", "first")),
 		"modeId": str(state.get("modeId", "")),
 	}
 
@@ -528,6 +544,47 @@ func _serve_puck() -> void:
 	var mode := str(state.get("modeId", "practice"))
 	var direction_x := 0.0
 	if mode == "practice":
+		var patterns: Array = state.get("servePatterns", [])
+		if not patterns.is_empty():
+			var pattern_index := posmod(int(state.get("servePatternIndex", 0)), patterns.size())
+			var pattern_value: Variant = patterns[pattern_index]
+			if pattern_value is Dictionary:
+				var pattern: Dictionary = pattern_value
+				var direction_value := Vector2(
+					_float_value(pattern.get("dirX", -1.0), -1.0),
+					_float_value(pattern.get("dirY", 0.0), 0.0)
+				)
+				if direction_value.length_squared() <= 0.000001:
+					direction_value = Vector2.LEFT
+				var pattern_speed := clampf(
+					_float_value(pattern.get("speed", arena.get("puckSpeed", 0.62)), 0.62),
+					MIN_PUCK_SPEED,
+					MAX_PUCK_SPEED
+				)
+				var pattern_position := Vector2(
+					clampf(_float_value(pattern.get("x", 0.5), 0.5), 0.12, 0.88),
+					clampf(_float_value(pattern.get("y", 0.5), 0.5), 0.12, 0.88)
+				)
+				state.puck = {
+					"x": pattern_position.x,
+					"y": pattern_position.y,
+					"vx": direction_value.normalized().x * pattern_speed / PLAY_ASPECT,
+					"vy": direction_value.normalized().y * pattern_speed,
+					"speed": pattern_speed,
+					"radius": PUCK_RADIUS,
+				}
+				state.serveTimer = 0.0
+				state.nextServeX = 0
+				state.wallHitsSinceServe = 0
+				state.servePatternIndex = pattern_index + 1
+				_add_event({
+					"type": "serve",
+					"x": pattern_position.x,
+					"y": pattern_position.y,
+					"speed": pattern_speed,
+					"pattern": pattern_index,
+				})
+				return
 		direction_x = -1.0
 	else:
 		var next_value := int(state.get("nextServeX", 0))
@@ -552,6 +609,7 @@ func _serve_puck() -> void:
 	}
 	state.serveTimer = 0.0
 	state.nextServeX = 0
+	state.wallHitsSinceServe = 0
 	_add_event({"type": "serve", "x": 0.5, "y": 0.5, "speed": speed})
 
 
@@ -675,6 +733,8 @@ func _earliest_hit(center: Vector2, velocity: Vector2, max_time: float) -> Dicti
 				var target: Dictionary = targets_value[index]
 				if bool(target.get("lit", false)):
 					continue
+				if int(state.get("wallHitsSinceServe", 0)) < int(target.get("requiresBounce", 0)):
+					continue
 				var target_hit := ArcadePhysics.sweep_circle_circle(
 					center, velocity, PUCK_RADIUS,
 					Vector2(_float_value(target.get("x", 0.5)) * PLAY_ASPECT, _float_value(target.get("y", 0.5))),
@@ -720,6 +780,7 @@ func _resolve_hit(hit: Dictionary, velocity: Vector2, speed: float) -> Dictionar
 			reflected = normal.normalized() * speed
 		reflected = reflected.normalized() * speed
 		state.wallHits = int(state.get("wallHits", 0)) + 1
+		state.wallHitsSinceServe = int(state.get("wallHitsSinceServe", 0)) + 1
 		_add_event({
 			"type": "wall",
 			"x": point.x / PLAY_ASPECT,
@@ -787,6 +848,7 @@ func _hit_target(index: int) -> void:
 	targets[index] = target
 	state.targets = targets
 	state.targetsHit = int(state.get("targetsHit", 0)) + 1
+	state.wallHitsSinceServe = 0
 	state.scores[0] = int(state.scores[0]) + 1
 	state.playerScores = state.scores.duplicate()
 	_add_event({
@@ -878,6 +940,15 @@ func _finish_for_time() -> void:
 		winner = 0
 	elif int(scores[1]) > int(scores[0]):
 		winner = 1
+	if winner < 0 and str(state.get("matchRule", "first")) == "golden" and not bool(state.get("goldenGoal", false)):
+		state.goldenGoal = true
+		state.timeLeft = 20.0
+		state.puck = {}
+		state.serveTimer = SERVE_DELAY
+		state.reason = "平局进入金球加时，下一分决定胜负！"
+		_add_event({"type": "golden_goal", "x": 0.5, "y": 0.5})
+		_add_event({"type": "serve_ready", "x": 0.5, "y": 0.5})
+		return
 	_finish_classic(winner)
 	if winner < 0:
 		state.outcome = "draw"
@@ -940,6 +1011,7 @@ func _build_targets(arena: Dictionary) -> Array:
 			"x": _float_value(target.get("x", 0.65), 0.65),
 			"y": _float_value(target.get("y", 0.5), 0.5),
 			"radius": _float_value(target.get("radius", 0.06), 0.06),
+			"requiresBounce": clampi(_int_value(target.get("requiresBounce", 0), 0), 0, 2),
 			"lit": false,
 		})
 	return result
@@ -975,7 +1047,21 @@ func _normalize_arena(value: Variant) -> Dictionary:
 			"x": _finite_float(target.get("x", 0.65)),
 			"y": _finite_float(target.get("y", 0.5)),
 			"radius": _finite_float(target.get("radius", 0.06)),
+			"requiresBounce": clampi(_int_value(target.get("requiresBounce", 0), 0), 0, 2),
 		})
+	var serve_patterns: Array = []
+	var patterns_value: Variant = source.get("servePatterns", [])
+	if patterns_value is Array:
+		for raw in patterns_value:
+			if not raw is Dictionary:
+				continue
+			serve_patterns.append({
+				"x": clampf(_finite_float(raw.get("x", 0.5)), 0.12, 0.88),
+				"y": clampf(_finite_float(raw.get("y", 0.5)), 0.12, 0.88),
+				"dirX": clampf(_finite_float(raw.get("dirX", -1.0)), -1.0, 1.0),
+				"dirY": clampf(_finite_float(raw.get("dirY", 0.0)), -1.0, 1.0),
+				"speed": clampf(_finite_float(raw.get("speed", 0.62)), MIN_PUCK_SPEED, MAX_PUCK_SPEED),
+			})
 	return {
 		"id": str(source.get("id", "")),
 		"levelNumber": _int_value(source.get("levelNumber", 0), 0),
@@ -989,6 +1075,9 @@ func _normalize_arena(value: Variant) -> Dictionary:
 		"goalHeight": _finite_float(source.get("goalHeight", 0.24)),
 		"paddleRadius": _finite_float(source.get("paddleRadius", 0.052)),
 		"targets": targets,
+		"servePatterns": serve_patterns,
+		"drill": str(source.get("drill", "targets")),
+		"matchRule": str(source.get("matchRule", "first")),
 		"hint": str(source.get("hint", "把球拍放在冰球后方，再向球门方向滑过去。")),
 		"explanation": str(source.get("explanation", "轻推球拍控制方向，快速滑过冰球可以让它跑得更快。")),
 	}
@@ -1122,6 +1211,32 @@ static func validate_arena(value: Variant) -> Dictionary:
 			issues.append("目标 %s 超出场地" % identifier)
 		if radius < 0.035 or radius > 0.08:
 			issues.append("目标 %s 半径超出范围" % identifier)
+		var required_bounces := _value_int(target.get("requiresBounce", 0), 0)
+		if required_bounces < 0 or required_bounces > 2:
+			issues.append("目标 %s 的 requiresBounce 超出范围" % identifier)
+	var drill := str(arena.get("drill", "targets"))
+	if mode == "practice" and drill not in ["targets", "rebound", "angles", "goalkeeper"]:
+		issues.append("practice drill 必须是 targets、rebound、angles 或 goalkeeper")
+	var match_rule := str(arena.get("matchRule", "first"))
+	if mode == "classic" and match_rule not in ["first", "timed", "golden"]:
+		issues.append("classic matchRule 必须是 first、timed 或 golden")
+	var patterns_value: Variant = arena.get("servePatterns", [])
+	if not patterns_value is Array or (patterns_value as Array).size() > 8:
+		issues.append("servePatterns 必须是 0–8 项的数组")
+	else:
+		for index in (patterns_value as Array).size():
+			var raw_pattern: Variant = patterns_value[index]
+			if not raw_pattern is Dictionary:
+				issues.append("servePatterns 第 %s 项不是对象" % (index + 1))
+				continue
+			var pattern: Dictionary = raw_pattern
+			var px := _value_float(pattern.get("x", -1.0), -1.0)
+			var py := _value_float(pattern.get("y", -1.0), -1.0)
+			if px < 0.1 or px > 0.9 or py < 0.1 or py > 0.9:
+				issues.append("servePatterns 第 %s 项位置越界" % (index + 1))
+			var pattern_speed := _value_float(pattern.get("speed", 0.6), 0.6)
+			if pattern_speed < MIN_PUCK_SPEED or pattern_speed > MAX_PUCK_SPEED:
+				issues.append("servePatterns 第 %s 项速度越界" % (index + 1))
 	return {"ok": issues.is_empty(), "issues": issues}
 
 

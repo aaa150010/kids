@@ -275,6 +275,21 @@ func consume_events(events: Array) -> void:
 					var seat := clampi(int(event.get("seat", 0)), 0, maxi(0, players.size() - 1))
 					var player_name := str(players[seat].get("name", "下一位")) if seat < players.size() else "下一位"
 					flash_notice("轮到 %s 发射" % player_name, 1.35)
+			"pressure":
+				flash_notice("顶棚降下一排新泡泡，快清出空间！", 1.8)
+				if is_instance_valid(fx):
+					fx.shake(4.5, 0.28)
+					fx.ring(_world_to_pixel(Vector2(0.5, 0.08)), Color("#e9c36b"), _world_side * 0.32, 0.55, 4.0)
+					for raw_cell in event.get("cells", []):
+						if raw_cell is Dictionary:
+							var cell_point := _event_point(raw_cell)
+							fx.emit_burst(cell_point, _event_color(raw_cell), 5, {
+								"speed": 36.0,
+								"life": 0.34,
+								"size": maxf(2.0, _bubble_radius() * 0.10),
+								"kind": "bubble",
+							})
+				AudioFX.play("drop")
 			"complete":
 				_completed = true
 				_trail_active = false
@@ -536,6 +551,10 @@ func _draw_header() -> void:
 	draw_string(font, Vector2(right - 240, 25), band_label, HORIZONTAL_ALIGNMENT_RIGHT, 240, 14, Color(accent, 0.82))
 	draw_string(font, Vector2(right - 330, 47), score_text, HORIZONTAL_ALIGNMENT_RIGHT, 180, 17, PlaygroundUI.INK_SOFT)
 	draw_string(font, Vector2(right - 144, 47), moves_text, HORIZONTAL_ALIGNMENT_RIGHT, 144, 18, accent)
+	var pressure := engine.pressure_in()
+	if pressure >= 0:
+		var pressure_text := "顶棚 %s 发后下压" % pressure if pressure > 0 else "下一发顶棚下压"
+		draw_string(font, Vector2(right - 250, 68), pressure_text, HORIZONTAL_ALIGNMENT_RIGHT, 250, 14, Color("#9a6521"))
 
 
 func _draw_hud() -> void:
@@ -661,7 +680,7 @@ func _event_point(event: Dictionary) -> Vector2:
 
 
 func _event_color(event: Dictionary) -> Color:
-	var value := str(event.get("color", ""))
+	var value := str(event.get("hex", event.get("color", "")))
 	if value.is_valid_html_color():
 		return Color(value)
 	return accent

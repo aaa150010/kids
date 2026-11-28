@@ -26,9 +26,7 @@ remote_root="/opt/kids-playground/dist/play-app"
 remote_stage="/opt/kids-playground/.native-upload-${code}-${stamp}"
 
 ssh aliyun "set -eu
-mkdir -p '$remote_root' /opt/kids-playground/backups
-# Immutable artifacts share storage; replacing public files below preserves this snapshot.
-cp -al '$remote_root' '/opt/kids-playground/backups/play-app-${stamp}'
+mkdir -p '$remote_root'
 mkdir -p '$remote_stage' '$remote_root/releases/${code}'"
 
 cleanup_upload() {
@@ -92,11 +90,46 @@ test -L '$remote_root/latest.apk'"
 # Publish the page only after its APK, content and update manifest are complete.
 ssh aliyun "set -eu
 mv -Tf '$remote_stage/index.html' '$remote_root/index.html'
-rmdir '$remote_stage'
-find '$remote_root/releases' -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\\n' 2>/dev/null | sort -nr | tail -n +4 | cut -d' ' -f2- | xargs -r rm -rf"
+rmdir '$remote_stage'"
 trap - EXIT
+
+public_base="https://lynote.xyz/play-app"
+verify_dir="$(mktemp -d "${TMPDIR:-/tmp}/kids-playground-public.XXXXXX")"
+trap 'rm -rf "$verify_dir"' EXIT
+curl --fail --silent --show-error --location "$public_base/latest.json" -o "$verify_dir/latest.json"
+node - "$verify_dir/latest.json" "$code" "$apk_name" "$content_name" <<'NODE'
+const fs = require('fs');
+const [path, code, apkName, contentName] = process.argv.slice(2);
+const payload = JSON.parse(fs.readFileSync(path, 'utf8'));
+if (Number(payload?.apk?.versionCode) !== Number(code)) throw new Error('公网 latest.json 的 APK 版本不正确');
+if (String(payload?.apk?.url) !== String(apkName)) throw new Error('公网 latest.json 的 APK 文件名不正确');
+if (String(payload?.content?.url) !== String(contentName)) throw new Error('公网 latest.json 的内容包文件名不正确');
+NODE
+curl --fail --silent --show-error --location "$public_base/$apk_name" -o "$verify_dir/$apk_name"
+curl --fail --silent --show-error --location "$public_base/$content_name" -o "$verify_dir/$content_name"
+printf '%s  %s\n' "$apk_sha" "$verify_dir/$apk_name" | sha256sum -c -
+printf '%s  %s\n' "$content_sha" "$verify_dir/$content_name" | sha256sum -c -
+curl --fail --silent --show-error --location "$public_base/" -o "$verify_dir/index.html"
+test -s "$verify_dir/index.html"
+
+# The public release is fully verified. Keep only the current package set, both
+# locally and on the server, so old APK/content artifacts cannot accumulate.
+for artifact in \
+  "$release_dir"/*.apk \
+  "$release_dir"/content-*.pck; do
+  [[ -e "$artifact" ]] || continue
+  name="$(basename "$artifact")"
+  if [[ "$name" != "$apk_name" && "$name" != "$content_name" ]]; then
+    rm -f "$artifact"
+  fi
+done
+ssh aliyun "set -eu
+find '$remote_root' -maxdepth 1 -type f \\( -name 'kids-playground-*.apk' -o -name 'content-*.pck' \\) ! -name '$apk_name' ! -name '$content_name' -delete
+find '$remote_root/releases' -mindepth 1 -maxdepth 1 -type d ! -name '$code' -exec rm -rf {} +
+rm -rf /opt/kids-playground/backups/play-app-*"
 
 printf '\nAPK 下载页：https://lynote.xyz/play-app/\n'
 printf '旧网页入口：https://lynote.xyz/play/（自动跳转到下载页）\n'
 printf '固定 APK 链接：https://lynote.xyz/play-app/latest.apk\n'
 printf '版本：%s (%s)\n' "$version" "$code"
+printf '旧包清理：本地和云端只保留当前 APK 与内容包\n'

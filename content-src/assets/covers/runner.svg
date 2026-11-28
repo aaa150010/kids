@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="576" viewBox="0 0 1024 576">
+  <defs>
+    <linearGradient id="forestsky" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#edf7dc"/>
+      <stop offset="1" stop-color="#a9d08a"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="576" rx="42" fill="url(#forestsky)"/>
+  <path d="M0 435c150-78 260-40 390-25 130 14 230-65 360-38 110 23 190 23 274-8v212H0z" fill="#7db46f"/>
+  <path d="M0 480c170-36 295 28 454 1 159-27 284-42 410-6 60 18 111 19 160 9v92H0z" fill="#5f9f5c"/>
+  <g fill="#4b8652">
+    <circle cx="140" cy="250" r="76"/><circle cx="215" cy="290" r="58"/>
+    <circle cx="860" cy="235" r="83"/><circle cx="780" cy="280" r="55"/>
+  </g>
+  <g fill="#f4c94f">
+    <circle cx="320" cy="345" r="13"/><circle cx="585" cy="320" r="12"/><circle cx="720" cy="370" r="13"/>
+  </g>
+  <g transform="translate(330 380)">
+    <circle cx="0" cy="-70" r="30" fill="#f2c89c"/>
+    <path d="M-34-105h68l17 42-20 25h-62l-20-25z" fill="#5d743c"/>
+    <rect x="-30" y="-38" width="60" height="74" rx="20" fill="#5d743c" stroke="#354c2e" stroke-width="9"/>
+    <path d="M-20 34l-20 58M20 34l20 58" stroke="#354c2e" stroke-width="13" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(705 390)">
+    <rect x="-52" y="-36" width="104" height="72" rx="12" fill="#bc7b4f" stroke="#77452e" stroke-width="8"/>
+    <path d="M-52-10h104M32-36v72" stroke="#77452e" stroke-width="5"/>
+  </g>
+  <text x="512" y="535" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="34" font-weight="700" fill="#354c2e">森林小飞跑 · 跳过木桩，收集金币</text>
+</svg>

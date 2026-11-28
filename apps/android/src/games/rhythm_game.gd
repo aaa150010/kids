@@ -282,7 +282,18 @@ func _process(delta: float) -> void:
 	if str(engine.state.get("phase", "")) != "playing":
 		_save_clock = 0.0
 		return
-	var changed: bool = engine.tick(delta)
+	var changed := false
+	if (
+		field != null
+		and is_instance_valid(field)
+		and field.uses_audio_clock()
+		and float(engine.state.get("countdown", 0.0)) <= 0.0
+	):
+		changed = engine.sync_playhead(field.song_position())
+	else:
+		if bool(engine.state.get("audioClock", false)):
+			engine.state.audioClock = false
+		changed = engine.tick(delta)
 	if changed:
 		var timed_feedback: Dictionary = engine.state.get("feedback", {}) if engine.state.get("feedback") is Dictionary else {}
 		if str(timed_feedback.get("judgement", "")) == "miss":

@@ -1,0 +1,158 @@
+class_name Merge2048Field
+extends Control
+
+signal action_requested(action: Dictionary)
+
+var engine
+var accent := Color("#3f7f72")
+var soft := Color("#dff0eb")
+var interactive := true
+
+var _board_rect := Rect2()
+var _origin := Vector2.ZERO
+var _cell := 1.0
+var _gap := 8.0
+var _pointer_start := Vector2.ZERO
+var _pointer_used := false
+var _touch_device := -1
+var _last_touch_msec := -1000
+var _mouse_down := false
+
+const TILE_COLORS := {
+	2: Color("#f8f1db"),
+	4: Color("#f5e4bd"),
+	8: Color("#f3c978"),
+	16: Color("#edae63"),
+	32: Color("#e58c5a"),
+	64: Color("#d86b4f"),
+	128: Color("#d5b74d"),
+	256: Color("#c9a33f"),
+	512: Color("#9e9f52"),
+	1024: Color("#6e9d66"),
+	2048: Color("#3f8c79"),
+}
+
+
+func _ready() -> void:
+	custom_minimum_size = Vector2(440, 440)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	clip_contents = true
+	resized.connect(_layout)
+	_layout()
+
+
+func bind(value) -> void:
+	engine = value
+	_layout()
+	queue_redraw()
+
+
+func set_interaction_enabled(value: bool) -> void:
+	interactive = value
+	if not value:
+		cancel_gesture()
+	queue_redraw()
+
+
+func cancel_gesture() -> void:
+	_pointer_used = false
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST]:
+		cancel_gesture()
+
+
+func _layout() -> void:
+	if size.x < 1.0 or size.y < 1.0:
+		return
+	var margin := clampf(minf(size.x, size.y) * 0.045, 14.0, 30.0)
+	var room := size - Vector2.ONE * margin * 2.0
+	_cell = minf((room.x - _gap * 3.0) / 4.0, (room.y - _gap * 3.0) / 4.0)
+	var extent := Vector2(_cell * 4.0 + _gap * 3.0, _cell * 4.0 + _gap * 3.0)
+	_board_rect = Rect2((size - extent) * 0.5, extent)
+	_origin = _board_rect.position
+
+
+func _draw() -> void:
+	if engine == null or engine.state.is_empty() or _cell <= 1.0:
+		return
+	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(accent, Color("#1d3d38"), 0.28), 26, PlaygroundUI.mix(accent, Color.WHITE, 0.30), 3), _board_rect.grow(14.0))
+	draw_style_box(PlaygroundUI.style(Color("#f7f4e8"), 20, PlaygroundUI.mix(accent, Color.WHITE, 0.34), 1), _board_rect)
+	for y in 4:
+		for x in 4:
+			var value := int(engine.board_cell(x, y))
+			var rect := Rect2(_origin + Vector2(float(x), float(y)) * (_cell + _gap), Vector2.ONE * _cell)
+			_draw_tile(rect, value)
+	if str(engine.state.get("phase", "")) == "result":
+		draw_string(PlaygroundUI.font(), Vector2(_board_rect.position.x, _board_rect.end.y + 30.0), "没有可以合并的数字啦", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, accent)
+
+
+func _draw_tile(rect: Rect2, value: int) -> void:
+	var tint: Color = TILE_COLORS.get(value, Color("#326c61"))
+	if value == 0:
+		draw_style_box(PlaygroundUI.style(Color("#e5e4da"), 13, Color("#d0d3c7"), 1), rect)
+		return
+	draw_style_box(PlaygroundUI.style(tint.darkened(0.10), 13, tint.darkened(0.24), 2, 3, Color(0, 0, 0, 0.12)), rect)
+	var font_size := 40 if value < 100 else 31 if value < 1000 else 25 if value < 10000 else 19
+	var text_color := Color("#29473f") if value <= 4 else Color("#fff9ed")
+	var text := str(value)
+	var font := PlaygroundUI.font()
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	draw_string(font, rect.get_center() + Vector2(-width * 0.5, font_size * 0.34), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, text_color)
+	draw_line(rect.position + Vector2(9, 9), rect.position + Vector2(rect.size.x - 9, 9), Color(1, 1, 1, 0.24), 1.5, true)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if not interactive or engine == null or str(engine.state.get("phase", "")) != "playing":
+		return
+	if event is InputEventScreenTouch:
+		if event.device == InputEvent.DEVICE_ID_EMULATION:
+			return
+		_last_touch_msec = Time.get_ticks_msec()
+		if event.pressed:
+			_touch_device = event.index
+			_pointer_start = event.position
+			_pointer_used = false
+		elif event.index == _touch_device:
+			_release_gesture(event.position)
+			_touch_device = -1
+		accept_event()
+	elif event is InputEventScreenDrag:
+		_last_touch_msec = Time.get_ticks_msec()
+		if event.index == _touch_device:
+			_drag_gesture(event.position)
+		accept_event()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if Time.get_ticks_msec() - _last_touch_msec < 500:
+			return
+		if event.pressed:
+			_mouse_down = true
+			_pointer_start = event.position
+			_pointer_used = false
+		else:
+			var was_down := _mouse_down
+			_mouse_down = false
+			if was_down:
+				_release_gesture(event.position)
+		accept_event()
+	elif event is InputEventMouseMotion and _mouse_down:
+		_drag_gesture(event.position)
+		accept_event()
+
+
+func _drag_gesture(point: Vector2) -> void:
+	if _pointer_used:
+		return
+	var delta := point - _pointer_start
+	if delta.length() < 24.0:
+		return
+	_pointer_used = true
+	if absf(delta.x) > absf(delta.y):
+		action_requested.emit({"type": "move", "dir": "right" if delta.x > 0.0 else "left"})
+	else:
+		action_requested.emit({"type": "move", "dir": "down" if delta.y > 0.0 else "up"})
+
+
+func _release_gesture(point: Vector2) -> void:
+	_pointer_used = false

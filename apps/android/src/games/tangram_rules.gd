@@ -13,6 +13,7 @@ const PIECE_NAMES := {
 	"parallelogram": "平行四边形",
 }
 const SNAP_DISTANCE := 0.16
+const GEOMETRY_TOLERANCE := 0.052
 const VALID_ROTATIONS := [0, 1, 2, 3]
 
 var target_pieces: Array = []
@@ -161,17 +162,19 @@ func place_piece(index: int, x: float, y: float) -> Dictionary:
 	var old_slot := int(piece.get("slot", -1))
 	if old_slot >= 0:
 		piece.slot = -1
-	var slot := _nearest_slot(str(piece.kind), x, y)
+	if _collides_with_placed(index, x, y):
+		piece.x = float(piece.get("x", -1.0))
+		piece.y = float(piece.get("y", -1.0))
+		piece.slot = old_slot
+		return {"ok": false, "message": "这里和另一块积木压在一起了，挪开一点点。"}
+	var slot := _nearest_slot(str(piece.kind), x, y, int(piece.get("rotation", 0)), bool(piece.get("mirror", false)))
 	piece.placed = true
+	piece.x = x
+	piece.y = y
 	if slot >= 0:
-		var target := _target(slot)
 		piece.slot = slot
-		piece.x = float(target.get("x", x))
-		piece.y = float(target.get("y", y))
 	else:
 		piece.slot = -1
-		piece.x = x
-		piece.y = y
 		state.mistakes = int(state.get("mistakes", 0)) + 1
 	state.selected = -1
 	state.hintSlot = -1
@@ -255,7 +258,7 @@ func stars() -> int:
 	return 1
 
 
-func _nearest_slot(kind: String, x: float, y: float) -> int:
+func _nearest_slot(kind: String, x: float, y: float, rotation: int, mirror: bool) -> int:
 	var used := {}
 	for piece in piece_states:
 		var slot := int(piece.get("slot", -1))
@@ -269,8 +272,10 @@ func _nearest_slot(kind: String, x: float, y: float) -> int:
 		var target: Dictionary = target_pieces[index]
 		if str(target.get("kind", "")) != kind:
 			continue
+		if int(target.get("rotation", 0)) != rotation or bool(target.get("mirror", false)) != mirror:
+			continue
 		var distance := Vector2(x - float(target.get("x", 0.0)), y - float(target.get("y", 0.0))).length()
-		if distance <= best_distance:
+		if distance <= best_distance and distance <= GEOMETRY_TOLERANCE:
 			best = index
 			best_distance = distance
 	return best
@@ -297,22 +302,53 @@ func _piece_for_slot(slot: int) -> Dictionary:
 func _check_complete() -> void:
 	if str(state.get("phase", "")) != "playing":
 		return
-	for index in target_pieces.size():
-		var target: Dictionary = target_pieces[index]
-		var piece := _piece_for_slot(index)
-		if piece.is_empty():
+	var used_pieces := {}
+	for target_value in target_pieces:
+		if not target_value is Dictionary:
 			return
-		if str(piece.get("kind", "")) != str(target.get("kind", "")):
+		var target: Dictionary = target_value
+		var matched := -1
+		var best_distance := GEOMETRY_TOLERANCE
+		for index in piece_states.size():
+			if used_pieces.has(index):
+				continue
+			var piece: Dictionary = piece_states[index]
+			if not bool(piece.get("placed", false)) or str(piece.get("kind", "")) != str(target.get("kind", "")):
+				continue
+			if int(piece.get("rotation", 0)) != int(target.get("rotation", 0)):
+				continue
+			if bool(piece.get("mirror", false)) != bool(target.get("mirror", false)):
+				continue
+			var distance := Vector2(
+				float(piece.get("x", -2.0)) - float(target.get("x", 0.0)),
+				float(piece.get("y", -2.0)) - float(target.get("y", 0.0))
+			).length()
+			if distance <= best_distance:
+				best_distance = distance
+				matched = index
+		if matched < 0:
 			return
-		if int(piece.get("rotation", 0)) != int(target.get("rotation", 0)):
-			return
-		if bool(piece.get("mirror", false)) != bool(target.get("mirror", false)):
-			return
+		used_pieces[matched] = true
+		var matched_piece: Dictionary = piece_states[matched]
+		matched_piece.slot = target_pieces.find(target)
 	state.phase = "finished"
 	state.winner = 0
 	state.reason = "七块拼好啦！"
 	state.stars = stars()
 	state.hintSlot = -1
+
+
+func _collides_with_placed(index: int, x: float, y: float) -> bool:
+	for other_index in piece_states.size():
+		if other_index == index:
+			continue
+		var other: Dictionary = piece_states[other_index]
+		if not bool(other.get("placed", false)):
+			continue
+		var distance := Vector2(x - float(other.get("x", -2.0)), y - float(other.get("y", -2.0))).length()
+		if distance < 0.022:
+			return true
+	return false
 
 
 func handle_input(action: Dictionary) -> Dictionary:

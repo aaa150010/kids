@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "title": "草帽地鼠",
+  "config": {
+    "roundSeconds": 60,
+    "stageSeconds": 12,
+    "columns": 3,
+    "rows": 3,
+    "spawnDelay": 0.72,
+    "lifeSeconds": 1.25,
+    "maxActive": 2,
+    "bombChance": 0.10,
+    "goldenChance": 0.08,
+    "bombPenalty": 10
+  }
+}

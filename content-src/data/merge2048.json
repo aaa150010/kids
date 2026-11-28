@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "merge2048",
+  "title": "数字合并岛",
+  "config": {
+    "easy": {"fourChance": 0.04},
+    "normal": {"fourChance": 0.10},
+    "challenge": {"fourChance": 0.18}
+  },
+  "boardSize": 4
+}

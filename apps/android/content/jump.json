@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "title": "跳跳小方块",
+  "config": {
+    "gapMin": 0.13,
+    "gapMax": 0.25,
+    "chargeSeconds": 0.72,
+    "gravity": 1.75,
+    "perfectWindow": 0.045
+  }
+}

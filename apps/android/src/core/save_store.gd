@@ -8,15 +8,22 @@ const BACKUP_PATH := "user://save-v1.backup.json"
 const TEMP_SUFFIX := ".tmp"
 const STORE_SCHEMA_VERSION := 2
 const MAX_PROFILES := 8
+const EXTERNAL_BACKUP_INTERVAL := 8.0
+const EXTERNAL_BACKUP_FORMAT := 1
 
 var data: Dictionary = {}
 var contexts: Dictionary = {}
 var last_save_ok := true
 var last_save_error := ""
+var last_external_backup_ok := true
+var last_external_backup_error := ""
 var _primary_was_valid := false
 var _save_path := SAVE_PATH
 var _backup_path := BACKUP_PATH
 var _flush_pending := false
+var _external_backup_pending := false
+var _external_backup_elapsed := 0.0
+var _external_backup_writing := false
 
 
 func _ready() -> void:
@@ -27,6 +34,9 @@ func _ready() -> void:
 		_save_path = override_path
 		_backup_path = override_path + ".backup"
 	data = _default_data() if OS.get_environment("KIDS_PLAYGROUND_AUDIT") == "1" else _load()
+	set_process(false)
+	if not profiles().is_empty():
+		_mark_external_backup_pending()
 
 
 func _notification(what: int) -> void:
@@ -36,6 +46,7 @@ func _notification(what: int) -> void:
 		NOTIFICATION_WM_CLOSE_REQUEST,
 	]:
 		flush()
+		_write_external_backup()
 
 
 func _default_data() -> Dictionary:
@@ -372,6 +383,7 @@ func flush() -> bool:
 	_primary_was_valid = true
 	last_save_ok = true
 	last_save_error = ""
+	_mark_external_backup_pending()
 	return true
 
 
@@ -394,6 +406,112 @@ func save_status_text() -> String:
 
 func storage_paths() -> Dictionary:
 	return {"save": _save_path, "backup": _backup_path}
+
+
+func external_backup_location() -> String:
+	return "系统下载目录"
+
+
+func external_backup_info() -> Dictionary:
+	var payload := _read_external_backup_payload()
+	if payload.is_empty():
+		return {}
+	var save: Variant = payload.get("data", null)
+	if not save is Dictionary or not _valid_envelope(save):
+		return {}
+	var profiles_value: Variant = save.get("profiles", [])
+	if not profiles_value is Array or profiles_value.is_empty():
+		return {}
+	return {
+		"createdAt": int(payload.get("createdAt", 0)),
+		"profiles": profiles_value.size(),
+		"version": str(payload.get("appVersion", "")),
+	}
+
+
+func restore_external_backup() -> bool:
+	var payload := _read_external_backup_payload()
+	if payload.is_empty():
+		return false
+	var save: Variant = payload.get("data", null)
+	if not save is Dictionary or not _valid_envelope(save):
+		return false
+	var restored := _normalize(save)
+	if restored.get("profiles", []).is_empty():
+		return false
+	data = restored
+	if not flush():
+		return false
+	changed.emit()
+	return true
+
+
+func _process(delta: float) -> void:
+	if not _external_backup_pending or _external_backup_writing:
+		return
+	_external_backup_elapsed += delta
+	if _external_backup_elapsed < EXTERNAL_BACKUP_INTERVAL:
+		return
+	_write_external_backup()
+
+
+func _mark_external_backup_pending() -> void:
+	if OS.get_environment("KIDS_PLAYGROUND_AUDIT") == "1":
+		return
+	_external_backup_pending = true
+	_external_backup_elapsed = 0.0
+	set_process(true)
+
+
+func _write_external_backup() -> bool:
+	if _external_backup_writing:
+		return false
+	if OS.get_environment("KIDS_PLAYGROUND_AUDIT") == "1":
+		last_external_backup_ok = true
+		last_external_backup_error = ""
+		return true
+	if data.is_empty():
+		return false
+	_external_backup_writing = true
+	_external_backup_pending = false
+	var payload := {
+		"backupFormat": EXTERNAL_BACKUP_FORMAT,
+		"createdAt": int(Time.get_unix_time_from_system()),
+		"appVersion": str(ProjectSettings.get_setting("application/config/version", "")),
+		"data": data,
+	}
+	var plugin := _backup_plugin()
+	var ok := false
+	if plugin != null:
+		ok = bool(plugin.call("writeExternalBackup", JSON.stringify(payload, "\t")))
+	last_external_backup_ok = ok
+	last_external_backup_error = "" if ok else "无法写入系统下载目录备份"
+	_external_backup_writing = false
+	if not ok:
+		push_warning(last_external_backup_error)
+	return ok
+
+
+func _read_external_backup_payload() -> Dictionary:
+	var plugin := _backup_plugin()
+	if plugin == null:
+		return {}
+	var text := str(plugin.call("readExternalBackup"))
+	if text.strip_edges().is_empty():
+		return {}
+	var parsed: Variant = JSON.parse_string(text)
+	if not parsed is Dictionary:
+		return {}
+	var payload: Dictionary = parsed
+	if int(payload.get("backupFormat", 0)) != EXTERNAL_BACKUP_FORMAT:
+		return {}
+	return payload
+
+
+func _backup_plugin() -> Object:
+	if not Engine.has_singleton("UpdateInstaller"):
+		return null
+	return Engine.get_singleton("UpdateInstaller")
 
 
 func profiles() -> Array:

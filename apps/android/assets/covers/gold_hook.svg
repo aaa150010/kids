@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="576" viewBox="0 0 1024 576">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#b0782a"/>
+      <stop offset="1" stop-color="#6d431e"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fff4d5"/>
+      <stop offset="1" stop-color="#f3e5c6"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="576" rx="42" fill="url(#bg)"/>
+  <circle cx="88" cy="82" r="9" fill="#ffe59a" opacity=".8"/>
+  <circle cx="930" cy="110" r="13" fill="#ffdc73" opacity=".45"/>
+  <path d="M84 96c0-28 22-50 50-50h640c28 0 50 22 50 50v350H84z" fill="url(#paper)" stroke="#8d6a3d" stroke-width="6"/>
+  <path d="M84 292h740v154H84z" fill="#6f5036" opacity=".22"/>
+  <path d="M112 330h686M112 382h686M112 434h686" stroke="#98754b" stroke-width="2" opacity=".55"/>
+  <g stroke="#6d4b2f" stroke-width="8" stroke-linecap="round">
+    <path d="M512 450L330 222"/>
+    <path d="M512 450L680 208"/>
+  </g>
+  <circle cx="512" cy="452" r="24" fill="#f3d477" stroke="#6d4b2f" stroke-width="6"/>
+  <path d="M512 452l-18 22 18 10 18-10z" fill="#9b5e33" stroke="#5c3c28" stroke-width="5"/>
+  <g transform="translate(708 278)">
+    <path d="M0-72l62 34v68L0 102-62 64V-38z" fill="#67c7a4" stroke="#3d806d" stroke-width="7"/>
+    <path d="M0-42l30 17v35L0 73-30 28V-25z" fill="#b9f0d4" opacity=".70"/>
+    <circle cx="-18" cy="-2" r="7" fill="#fffbe0"/>
+  </g>
+  <g transform="translate(318 332)">
+    <path d="M0-58l52 26v48L0 73-52 38V-30z" fill="#e5bd47" stroke="#8d6b1f" stroke-width="7"/>
+    <path d="M-22-30l22-13 22 13v26L0 12-22-5z" fill="#fff3a8" opacity=".8"/>
+  </g>
+  <g transform="translate(438 188)">
+    <circle cx="0" cy="0" r="26" fill="#8f949b" stroke="#565d64" stroke-width="6"/>
+    <circle cx="-8" cy="-8" r="8" fill="#c1c5c7" opacity=".7"/>
+  </g>
+  <g transform="translate(780 410)">
+    <rect x="-35" y="-34" width="70" height="54" rx="10" fill="#b36c3e" stroke="#6e3e25" stroke-width="7"/>
+    <path d="M-35-12h70M0-34v54" stroke="#f2c968" stroke-width="5"/>
+  </g>
+  <text x="512" y="532" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="34" font-weight="700" fill="#fff9ed">矿场小钩手 · 看准宝物再放下钩子</text>
+</svg>

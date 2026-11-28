@@ -60,10 +60,24 @@
   <g transform="translate(880 280)">
     <path d="M0-34l10 21 23 3-17 16 4 23-20-11-20 11 4-23-17-16 23-3z" fill="#e9c66b" stroke="#fff5c8" stroke-width="3"/>
   </g>
+  <g transform="translate(704 214) scale(.58)">
+    <rect x="-78" y="-14" width="28" height="78" rx="12" fill="#733e34"/>
+    <rect x="50" y="-14" width="28" height="78" rx="12" fill="#733e34"/>
+    <rect x="-66" y="-18" width="132" height="76" rx="24" fill="#c96d52" stroke="#5c342d" stroke-width="7"/>
+    <circle cx="0" cy="-24" r="34" fill="#e6a083" stroke="#5c342d" stroke-width="7"/>
+    <rect x="-12" y="-88" width="24" height="50" rx="10" fill="#9f5d4f" stroke="#5c342d" stroke-width="6"/>
+  </g>
+  <g transform="translate(790 356) scale(.46)">
+    <rect x="-78" y="-14" width="28" height="78" rx="12" fill="#733e34"/>
+    <rect x="50" y="-14" width="28" height="78" rx="12" fill="#733e34"/>
+    <rect x="-66" y="-18" width="132" height="76" rx="24" fill="#b9644c" stroke="#5c342d" stroke-width="7"/>
+    <circle cx="0" cy="-24" r="34" fill="#d98d73" stroke="#5c342d" stroke-width="7"/>
+    <rect x="-12" y="-88" width="24" height="50" rx="10" fill="#8f5145" stroke="#5c342d" stroke-width="6"/>
+  </g>
   <g fill="#dff2f8" stroke="#8abdcf" stroke-width="2">
     <circle cx="602" cy="238" r="10"/>
     <circle cx="652" cy="262" r="7"/>
     <circle cx="692" cy="238" r="5"/>
   </g>
-  <text x="512" y="535" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="34" font-weight="700" fill="#fff9ed">坦克小卫士 · 开着泡泡坦克去冒险</text>
+  <text x="512" y="535" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="34" font-weight="700" fill="#fff9ed">坦克小卫士 · 守住基地，打退敌车</text>
 </svg>

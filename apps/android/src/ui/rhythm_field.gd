@@ -3,7 +3,7 @@ extends Control
 
 signal action_requested(action: Dictionary)
 
-const AUDIO_RATE := 44100
+const AUDIO_RATE := 16000
 const APPROACH_SECONDS := 2.25
 const LANE_COUNT := 4
 
@@ -22,6 +22,8 @@ var _clock := 0.0
 var _beat_player: AudioStreamPlayer
 var _beat_stream: AudioStreamWAV
 var _beat_bpm := 0.0
+var _beat_song_key := ""
+var _song_offset := 0.0
 var _last_touch_msec := -1000
 var _notice := ""
 var _notice_until := 0.0
@@ -58,6 +60,8 @@ func bind(rules: RhythmRules, tint: Color, soft_color: Color) -> void:
 	_pointer_lanes.clear()
 	_lane_held.clear()
 	_beat_bpm = 0.0
+	_beat_song_key = ""
+	_song_offset = 0.0
 	_notice = ""
 	queue_redraw()
 
@@ -69,20 +73,36 @@ func start_beat() -> void:
 	if _beat_player.playing:
 		return
 	var chart: Dictionary = engine.state.get("chart", {})
-	var bpm := float(chart.get("bpm", 90.0))
-	if _beat_stream == null or not is_equal_approx(_beat_bpm, bpm):
-		_beat_bpm = bpm
-		_beat_stream = _build_beat_stream(bpm, int(chart.get("beatsPerBar", 4)))
+	var song_key := "%s:%s:%s" % [
+		str(chart.get("id", "")),
+		str(chart.get("bpm", 90)),
+		str(chart.get("totalBeats", 0)),
+	]
+	if _beat_stream == null or _beat_song_key != song_key:
+		_beat_song_key = song_key
+		_beat_bpm = float(chart.get("bpm", 90.0))
+		_beat_stream = _build_chart_stream(chart)
 	_beat_player.stream = _beat_stream
 	AudioFX.stop_music()
 	var stream_length := maxf(0.1, _beat_stream.get_length())
-	var offset := fmod(maxf(0.0, float(engine.state.get("playhead", 0.0))), stream_length)
-	_beat_player.play(offset)
+	_song_offset = clampf(float(engine.state.get("playhead", 0.0)), 0.0, maxf(0.0, stream_length - 0.05))
+	_beat_player.play(_song_offset)
 
 
 func stop_beat() -> void:
 	if _beat_player != null:
 		_beat_player.stop()
+
+
+func song_position() -> float:
+	if engine == null:
+		return 0.0
+	if _beat_player == null or not _beat_player.playing:
+		return float(engine.state.get("playhead", 0.0))
+	var position := _beat_player.get_playback_position()
+	position += AudioServer.get_time_since_last_mix()
+	position -= AudioServer.get_output_latency()
+	return maxf(_song_offset, position)
 
 
 func set_paused(value: bool) -> void:
@@ -155,7 +175,7 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _trigger_lane_key(lane: int) -> void:
-	action_requested.emit({"type": "tap", "lane": lane})
+	action_requested.emit({"type": "tap", "lane": lane, "seat": _seat_for_lane(lane)})
 
 
 func _handle_pointer(index: int, position: Vector2, pressed: bool, touch: bool) -> void:
@@ -165,14 +185,14 @@ func _handle_pointer(index: int, position: Vector2, pressed: bool, touch: bool) 
 			return
 		_pointer_lanes[index] = lane
 		_lane_held[lane] = true
-		action_requested.emit({"type": "press", "lane": lane, "touch": touch})
+		action_requested.emit({"type": "press", "lane": lane, "seat": _seat_for_lane(lane), "touch": touch})
 	else:
 		if not _pointer_lanes.has(index):
 			return
 		var held_lane := int(_pointer_lanes[index])
 		_pointer_lanes.erase(index)
 		_lane_held.erase(held_lane)
-		action_requested.emit({"type": "release", "lane": held_lane, "touch": touch})
+		action_requested.emit({"type": "release", "lane": held_lane, "seat": _seat_for_lane(held_lane), "touch": touch})
 
 
 func _handle_drag(index: int, position: Vector2) -> void:
@@ -183,7 +203,7 @@ func _handle_drag(index: int, position: Vector2) -> void:
 	if not _lane_rects.is_empty() and not _lane_rects[lane].grow(28.0).has_point(position):
 		_pointer_lanes.erase(index)
 		_lane_held.erase(lane)
-		action_requested.emit({"type": "release", "lane": lane, "cancelled": true})
+		action_requested.emit({"type": "release", "lane": lane, "seat": _seat_for_lane(lane), "cancelled": true})
 
 
 func _lane_at(position: Vector2) -> int:
@@ -191,6 +211,14 @@ func _lane_at(position: Vector2) -> int:
 		if _lane_rects[index].has_point(position):
 			return index
 	return -1
+
+
+func _seat_for_lane(lane: int) -> int:
+	return 0 if lane < 2 else 1
+
+
+func uses_audio_clock() -> bool:
+	return _music_enabled and _beat_player != null and _beat_player.playing
 
 
 func _notification(what: int) -> void:
@@ -248,6 +276,17 @@ func _draw_header(width: float) -> void:
 	draw_string(font, Vector2(28, 46), title, HORIZONTAL_ALIGNMENT_LEFT, width - 360.0, 25, PlaygroundUI.INK)
 	var bpm := int(chart.get("bpm", 90))
 	draw_string(font, Vector2(28, 68), "四轨节拍 · %s BPM · %s" % [bpm, engine.current_player_name() if engine != null else "小乐手"], HORIZONTAL_ALIGNMENT_LEFT, width - 380.0, 15, PlaygroundUI.INK_SOFT)
+	if engine != null and str(engine.state.get("modeId", "")) == "classic":
+		var seat_scores: Array = engine.state.get("seatScore", [0, 0])
+		draw_string(
+			font,
+			Vector2(28, 90),
+			"左二轨 %s 分  ·  右二轨 %s 分" % [int(seat_scores[0]) if seat_scores.size() > 0 else 0, int(seat_scores[1]) if seat_scores.size() > 1 else 0],
+			HORIZONTAL_ALIGNMENT_LEFT,
+			width - 380.0,
+			13,
+			Color(accent, 0.78)
+		)
 	_draw_stat(width - 328.0, 20.0, "节拍分", str(int(engine.state.get("score", 0))) if engine != null else "0")
 	_draw_stat(width - 226.0, 20.0, "连击", str(int(engine.state.get("combo", 0))) if engine != null else "0")
 	var accuracy := int(round(float(engine.state.get("accuracy", 0.0)) * 100.0)) if engine != null else 0
@@ -277,6 +316,9 @@ func _draw_track() -> void:
 		if _lane_held.has(index):
 			lane_fill = PlaygroundUI.mix(lane_fill, accent, 0.22)
 		draw_rect(rect, lane_fill)
+		if engine != null and str(engine.state.get("modeId", "")) == "classic":
+			var seat_tint := Color("#d56c29") if index < 2 else Color("#5b63b2")
+			draw_rect(Rect2(rect.position, Vector2(rect.size.x, 8.0)), Color(seat_tint, 0.72))
 		if index > 0:
 			draw_line(Vector2(rect.position.x, rect.position.y + 18.0), Vector2(rect.position.x, rect.end.y - 18.0), Color(accent, 0.20), 1.5, true)
 		var font := PlaygroundUI.font()
@@ -409,31 +451,50 @@ func _draw_countdown(width: float, height: float) -> void:
 	draw_string(PlaygroundUI.font(), center + Vector2(-70.0, 13.0), text, HORIZONTAL_ALIGNMENT_CENTER, 140.0, size, PlaygroundUI.INK)
 
 
-func _build_beat_stream(bpm: float, beats_per_bar: int) -> AudioStreamWAV:
-	var beat_seconds := 60.0 / maxf(45.0, bpm)
-	var bar_seconds := beat_seconds * float(maxi(1, beats_per_bar))
-	var total_seconds := bar_seconds * 4.0
-	var frames := maxi(1, int(total_seconds * AUDIO_RATE))
+func _build_chart_stream(chart: Dictionary) -> AudioStreamWAV:
+	var bpm := maxf(45.0, float(chart.get("bpm", 90.0)))
+	var beats_per_bar := maxi(1, int(chart.get("beatsPerBar", 4)))
+	var total_beats := maxf(32.0, float(chart.get("totalBeats", 32.0)))
+	var beat_seconds := 60.0 / bpm
+	var duration := total_beats * beat_seconds + 2.2
+	var frames := maxi(1, int(duration * AUDIO_RATE))
+	var samples := PackedFloat32Array()
+	samples.resize(frames)
+	var song_seed: int = absi(int(chart.get("levelNumber", 1))) * 37 + int(chart.get("songSeed", 0))
+	var roots := [130.81, 146.83, 174.61, 196.0, 220.0, 174.61, 146.83, 196.0]
+	var bar_count := int(ceil(total_beats / float(beats_per_bar)))
+	for bar in bar_count:
+		var bar_start := float(bar * beats_per_bar) * beat_seconds
+		var root: float = roots[(bar + song_seed) % roots.size()]
+		_add_tone(samples, bar_start, minf(bar_seconds(beats_per_bar, beat_seconds), duration - bar_start), root * 0.5, 0.045, 0.55, "pad")
+		_add_tone(samples, bar_start, 0.42, root, 0.055, 1.8, "bass")
+		for beat_offset in beats_per_bar:
+			var beat_index := bar * beats_per_bar + beat_offset
+			if float(beat_index) >= total_beats:
+				break
+			var at := float(beat_index) * beat_seconds
+			_add_tone(samples, at, 0.16, 62.0 + float(beat_offset % 2) * 8.0, 0.17, 7.0, "kick")
+			_add_tone(samples, at + beat_seconds * 0.5, 0.055, 4200.0, 0.018, 20.0, "tick")
+			if beat_offset % 2 == 1:
+				_add_tone(samples, at, 0.12, 310.0, 0.052, 8.0, "snare")
+	var scale := [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33]
+	for raw in chart.get("notes", []) if chart.get("notes") is Array else []:
+		if not raw is Array or raw.size() != 3:
+			continue
+		var beat := float(raw[0])
+		var lane := clampi(int(raw[1]), 0, LANE_COUNT - 1)
+		var hold := maxf(0.0, float(raw[2]))
+		var at := beat * beat_seconds
+		if at < 0.0 or at >= duration:
+			continue
+		var frequency: float = scale[(lane + int(beat / float(beats_per_bar)) + song_seed) % scale.size()]
+		_add_tone(samples, at, 0.24, frequency, 0.09, 4.8, "pluck")
+		if hold > 0.0:
+			_add_tone(samples, at, minf(hold * beat_seconds, duration - at), frequency * 0.5, 0.032, 1.2, "pad")
 	var bytes := PackedByteArray()
 	bytes.resize(frames * 2)
-	var scale := [261.63, 329.63, 392.0, 440.0, 523.25]
 	for frame in frames:
-		var time := float(frame) / AUDIO_RATE
-		var beat_pos := time / beat_seconds
-		var pulse: float = beat_pos - float(floor(beat_pos))
-		var beat_in_bar := int(floor(beat_pos)) % maxi(1, beats_per_bar)
-		var bar_index := int(floor(time / bar_seconds)) % 4
-		var kick_env := exp(-pulse * 18.0)
-		var kick := sin(TAU * (72.0 - pulse * 18.0) * time) * kick_env * 0.22
-		var tick_env := exp(-pulse * 44.0)
-		var tick_frequency := 1320.0 if beat_in_bar == 0 or beat_in_bar == 2 else 980.0
-		var tick := sin(TAU * tick_frequency * time) * tick_env * 0.08
-		var half_pulse := fmod(beat_pos * 2.0, 1.0)
-		var shaker := sin(TAU * 5700.0 * time) * exp(-half_pulse * 38.0) * 0.027
-		var melody_note := int((beat_in_bar + bar_index * 2) % scale.size())
-		var melody_env := exp(-pulse * 2.8)
-		var melody := sin(TAU * float(scale[melody_note]) * time) * melody_env * 0.105
-		var sample := clampf(kick + tick + shaker + melody, -1.0, 1.0)
+		var sample := clampf(samples[frame], -1.0, 1.0)
 		var encoded := int(sample * 32767.0)
 		bytes[frame * 2] = encoded & 0xff
 		bytes[frame * 2 + 1] = (encoded >> 8) & 0xff
@@ -442,7 +503,42 @@ func _build_beat_stream(bpm: float, beats_per_bar: int) -> AudioStreamWAV:
 	stream.mix_rate = AUDIO_RATE
 	stream.stereo = false
 	stream.data = bytes
-	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	stream.loop_begin = 0
-	stream.loop_end = frames
+	stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
 	return stream
+
+
+func bar_seconds(beats_per_bar: int, beat_seconds: float) -> float:
+	return float(maxi(1, beats_per_bar)) * beat_seconds
+
+
+func _add_tone(samples: PackedFloat32Array, start_seconds: float, seconds: float, frequency: float, amplitude: float, decay: float, kind: String) -> void:
+	if seconds <= 0.0 or amplitude <= 0.0:
+		return
+	var start := maxi(0, int(start_seconds * AUDIO_RATE))
+	var count := mini(samples.size() - start, maxi(1, int(seconds * AUDIO_RATE)))
+	if count <= 0:
+		return
+	var phase := 0.0
+	for index in count:
+		var time := float(index) / AUDIO_RATE
+		var envelope := exp(-time * decay)
+		var value := 0.0
+		match kind:
+			"kick":
+				var swept := frequency - clampf(time / maxf(0.001, seconds), 0.0, 1.0) * 24.0
+				value = sin(TAU * swept * time) * envelope
+			"snare":
+				var noise := sin(TAU * 7919.0 * float(start + index)) * sin(TAU * 37.0 * time)
+				value = (noise * 0.72 + sin(TAU * frequency * time) * 0.28) * envelope
+			"tick":
+				value = sin(TAU * frequency * time) * envelope
+			"pad":
+				value = (sin(TAU * frequency * time) + sin(TAU * frequency * 1.5 * time) * 0.34) * envelope
+			"bass":
+				value = sin(TAU * frequency * time) * envelope
+			"pluck":
+				phase = TAU * frequency * time
+				value = (sin(phase) + sin(phase * 2.0) * 0.24) * envelope
+			_:
+				value = sin(TAU * frequency * time) * envelope
+		samples[start + index] += value * amplitude

@@ -40,14 +40,14 @@ func _run() -> void:
 	for script_path in all_scripts("res://src"):
 		var script: GDScript = load(script_path)
 		check(script != null and script.can_instantiate(), "%s parses and can be instantiated" % script_path)
-	check(content.games.size() == 34, "catalog contains 34 entries including the ten 3.0 games")
-	check(int(content.content_version) == 25, "content package version is 25")
+	check(content.games.size() == 45, "catalog contains 45 entries including the 11 arcade games")
+	check(int(content.content_version) == 27, "content package version is 27")
 	var app_version_value: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://version.json"))
 	check(
 		app_version_value is Dictionary
-		and int(app_version_value.get("versionCode", 0)) == 22
-		and str(app_version_value.get("versionName", "")) == "3.0.0",
-		"app version is 3.0.0 (22)"
+		and int(app_version_value.get("versionCode", 0)) == 24
+		and str(app_version_value.get("versionName", "")) == "3.2.0",
+		"app version is 3.2.0 (24)"
 	)
 	check(content.tuning.get("games", {}).size() == content.games.size(), "tuning covers all catalog entries")
 	for content_issue in content.content_issues():
@@ -409,6 +409,7 @@ func _run() -> void:
 	_check_refactor_rules(content, fake_player, fake_player_two)
 	_check_new_games(content, fake_player, fake_player_two)
 	_check_action_games(content, fake_player, fake_player_two)
+	_check_arcade_catalog(content)
 
 	var save_store := get_tree().root.get_node_or_null("/root/SaveStore")
 	check(save_store != null, "SaveStore autoload is available")
@@ -887,110 +888,98 @@ func _check_action_games(content: Node, player_one: Dictionary, player_two: Dict
 	_check_circuit_rules(content, player_one, player_two)
 
 
+func _check_arcade_catalog(content: Node) -> void:
+	var arcade_ids := ["gold_hook", "match3", "tetris", "snake", "mole", "merge2048", "shooter", "runner", "link", "jump", "rope_candy"]
+	for game_id in arcade_ids:
+		var meta: Dictionary = content.game(game_id)
+		check(not meta.is_empty(), "%s is registered in the lobby" % game_id)
+		check(str(meta.get("group", "")) == "games", "%s is grouped with games" % game_id)
+		check(int(meta.get("player_range", [0, 0])[0]) == 1 and int(meta.get("player_range", [0, 0])[1]) == 1, "%s is a one-child game" % game_id)
+		check(FileAccess.file_exists("res://content/%s.json" % game_id), "%s content file exists" % game_id)
+		check(content.tuning.get("games", {}).has(game_id), "%s has arcade tuning" % game_id)
+		var modes: Array = content.modes(game_id)
+		check(modes.size() == 1 and str(modes[0].get("id", "")) == "arcade", "%s only exposes arcade mode" % game_id)
+		check(modes.size() == 1 and int(modes[0].get("player_range", [0, 0])[0]) == 1 and int(modes[0].get("player_range", [0, 0])[1]) == 1, "%s arcade mode is single-child" % game_id)
+
+
 func _check_tank_rules(content: Node, player_one: Dictionary, player_two: Dictionary) -> void:
 	var levels: Array = content.tank_levels()
-	var validation: Dictionary = TankRules.validate_catalog({"schemaVersion": 1, "levels": levels})
-	check(bool(validation.get("ok", false)), "tank catalog validates every authored maze and fixed solution")
-	check(levels.filter(func(level): return str(level.get("mode", "")) == "adventure").size() == 24, "tank has 24 solo mazes")
-	check(levels.filter(func(level): return str(level.get("mode", "")) == "classic").size() == 6, "tank has 6 cooperative mazes")
+	var validation: Dictionary = TankRules.validate_catalog({"schemaVersion": 2, "levels": levels})
+	check(bool(validation.get("ok", false)), "tank catalog validates every authored base-defense level")
+	check(levels.filter(func(level): return str(level.get("mode", "")) == "adventure").size() == 24, "tank has 24 solo base-defense levels")
+	check(levels.filter(func(level): return str(level.get("mode", "")) == "classic").size() == 6, "tank has 6 cooperative base-defense levels")
 	check(not levels.is_empty(), "tank levels are available to the rules test")
 	if levels.is_empty():
 		return
-	var wall_rules = TankRules.new()
-	wall_rules.create_session({
+	var solo_level: Dictionary = levels[0]
+	var tank = TankRules.new()
+	tank.create_session({
 		"gameId": "tank", "modeId": "adventure", "players": [player_one],
-		"levelId": 1, "level": levels[0], "seed": 1001,
+		"levelId": 1, "level": solo_level, "seed": 1001,
 	})
-	var before_wall: Dictionary = wall_rules.tank_at(0)
-	var blocked: Dictionary = wall_rules.move_tank(0, "left")
-	check(bool(blocked.get("ok", false)) and not bool(blocked.get("moved", true)), "tank reports a wall without rejecting the turn")
-	check(int(wall_rules.tank_at(0).get("x", -1)) == int(before_wall.get("x", -2)) and int(wall_rules.tank_at(0).get("y", -1)) == int(before_wall.get("y", -2)), "tank wall collision keeps the tank in place")
+	check(tank.base_alive() and tank.base_cell().x >= 0, "tank starts with a defendable base")
+	check(int(tank.wave_total()) >= 3 and int(tank.total_enemy_count()) >= 12, "tank level exposes multiple authored enemy waves")
+	var before_wall: Dictionary = tank.tank_at(0)
+	var blocked: Dictionary = tank.move_tank(0, "up")
+	check(bool(blocked.get("ok", false)) and not bool(blocked.get("moved", true)), "tank reports a brick wall without rejecting the turn")
+	check(int(tank.tank_at(0).get("x", -1)) == int(before_wall.get("x", -2)) and int(tank.tank_at(0).get("y", -1)) == int(before_wall.get("y", -2)), "tank wall collision keeps the tank in place")
+	var fired: Dictionary = tank.fire(0)
+	check(bool(fired.get("ok", false)) and (tank.state.bullets as Array).size() == 1, "tank creates a foam shot in the rules state")
+	var flight_snapshot: Dictionary = tank.snapshot()
+	var flight_restore = TankRules.new()
+	check(flight_restore.restore(flight_snapshot), "tank mid-flight base-defense snapshot restores")
+	check(flight_restore.state.bullets == flight_snapshot.bullets, "tank restore keeps foam shots and trajectory")
+	var wrong_tank_level: Dictionary = flight_snapshot.duplicate(true)
+	wrong_tank_level.levelId = int(wrong_tank_level.levelId) + 1
+	check(not TankRules.new().restore(wrong_tank_level), "tank rejects a snapshot whose level id does not match its level")
+	for _hit_index in 3:
+		tank.state.tanks[0].invuln = 0.0
+		tank._damage_tank(0, "fixture")
+	check(int(tank.state.tanks[0].shield) == 3 and int(tank.state.shieldBreaks) == 1, "tank bubble shield refills after three hits")
 
-	var fixture: Dictionary = {}
-	for level in levels:
-		if str(level.get("mode", "")) != "adventure":
-			continue
-		if not (level.get("targets", []) as Array).is_empty() and not (level.get("gates", []) as Array).is_empty():
-			fixture = level
-			break
-	check(not fixture.is_empty(), "tank exposes a target-and-gate fixture")
-	if not fixture.is_empty():
-		var tank = TankRules.new()
-		tank.create_session({
+	var wave_a = TankRules.new()
+	var wave_b = TankRules.new()
+	for rules in [wave_a, wave_b]:
+		rules.create_session({
 			"gameId": "tank", "modeId": "adventure", "players": [player_one],
-			"levelId": 2, "level": fixture, "seed": 1002,
+			"levelId": 1, "level": solo_level, "seed": 1019,
 		})
-		var fired: Dictionary = tank.fire(0)
-		check(bool(fired.get("ok", false)) and (tank.state.bullets as Array).size() == 1, "tank creates a foam shot in the rules state")
-		var flight_snapshot: Dictionary = tank.snapshot()
-		var flight_restore = TankRules.new()
-		check(flight_restore.restore(flight_snapshot), "tank mid-flight shot snapshot restores")
-		check(flight_restore.state.bullets == flight_snapshot.bullets, "tank restore keeps foam shots and their trajectory")
-		var wrong_tank_level: Dictionary = flight_snapshot.duplicate(true)
-		wrong_tank_level.levelId = int(wrong_tank_level.levelId) + 1
-		check(not TankRules.new().restore(wrong_tank_level), "tank rejects a snapshot whose level id does not match its level")
-		var corrupt_flight: Dictionary = flight_snapshot.duplicate(true)
-		corrupt_flight.gatesOpen = {}
-		corrupt_flight.events = {}
-		var corrupt_restore = TankRules.new()
-		check(corrupt_restore.restore(corrupt_flight), "tank repair-restores malformed gate and event containers")
-		check(corrupt_restore.state.get("gatesOpen") is Array and corrupt_restore.state.get("events") is Array, "tank rebuilds safe collections after a malformed snapshot")
-		for _hit_index in 3:
-			tank.state.tanks[0].invuln = 0.0
-			tank._damage_tank(0, "fixture")
-		check(int(tank.state.tanks[0].shield) == 3 and int(tank.state.shieldBreaks) == 1, "tank bubble shield refills at its checkpoint after three hits")
-		var replayed = _replay_tank_level(fixture, [player_one], 2)
-		check(str(replayed.state.get("phase", "")) == "finished", "tank target-and-gate fixed solution reaches its goal")
-		check(not (replayed.state.get("targetsActive", []) as Array).is_empty(), "tank fixed solution activates its signal target")
-		check(not (replayed.state.get("gatesOpen", []) as Array).is_empty(), "tank signal target opens its linked gate")
-		check(not (replayed.state.get("pickupsCollected", []) as Array).is_empty(), "tank fixed solution collects its star badges")
-		var finished_snapshot: Dictionary = replayed.snapshot()
-		var finished_restore = TankRules.new()
-		check(finished_restore.restore(finished_snapshot), "tank completed snapshot restores")
-		check(str(finished_restore.state.get("phase", "")) == "finished", "restored tank keeps every endpoint lit")
+	_tick_tank_seconds(wave_a, 2.6)
+	_tick_tank_seconds(wave_b, 2.6)
+	check(int(wave_a.enemy_count()) > 0, "tank waves spawn authored enemy tanks")
+	check(wave_a.state.get("enemies") == wave_b.state.get("enemies"), "tank enemy routes and fire clocks are deterministic without reading the player")
+	var base_snapshot: Dictionary = wave_a.snapshot()
+	var base_restore = TankRules.new()
+	check(base_restore.restore(base_snapshot), "tank in-progress wave snapshot restores")
+	check(base_restore.state.get("enemies") == wave_a.state.get("enemies"), "tank restore keeps enemy wave state")
 
 	var coop_level: Dictionary = {}
 	for level in levels:
 		if str(level.get("mode", "")) == "classic":
 			coop_level = level
 			break
-	check(not coop_level.is_empty(), "tank exposes a cooperative fixture")
+	check(not coop_level.is_empty(), "tank exposes a cooperative base-defense level")
 	if not coop_level.is_empty():
-		var coop = _replay_tank_level(coop_level, [player_one, player_two], 25)
-		check(coop.tank_count() == 2, "tank cooperative maze starts two independent tanks")
-		check(str(coop.state.get("phase", "")) == "finished", "tank cooperative fixed solution lights both endpoints")
-		check(str(coop.result().get("outcome", "")) == "played", "tank cooperative completion is recorded as played instead of a winner")
+		var coop = TankRules.new()
+		coop.create_session({
+			"gameId": "tank", "modeId": "classic", "players": [player_one, player_two],
+			"levelId": 1, "level": coop_level, "seed": 1011,
+		})
+		check(coop.tank_count() == 2, "tank cooperative level starts two independent tanks")
 		var wrong_mode = TankRules.new()
 		wrong_mode.create_session({
 			"gameId": "tank", "modeId": "adventure", "players": [player_one],
 			"levelId": 1, "level": coop_level, "seed": 1011,
 		})
-		check(str(wrong_mode.state.get("phase", "")) == "empty", "tank rejects a cooperative maze in solo mode")
-	var patrol_level: Dictionary = {}
-	for level in levels:
-		if str(level.get("mode", "")) == "adventure" and not (level.get("movers", []) as Array).is_empty():
-			patrol_level = level
-			break
-	if not patrol_level.is_empty():
-		var patrol_a = TankRules.new()
-		var patrol_b = TankRules.new()
-		for rules in [patrol_a, patrol_b]:
-			rules.create_session({
-				"gameId": "tank", "modeId": "adventure", "players": [player_one],
-				"levelId": 1, "level": patrol_level, "seed": 1019,
-			})
-		patrol_a.move_tank(0, "right")
-		for _step_index in 15:
-			patrol_a.tick(0.05)
-			patrol_b.tick(0.05)
-		var patrol_path_a: Array = []
-		var patrol_path_b: Array = []
-		for mover_value in patrol_level.get("movers", []):
-			var mover: Dictionary = mover_value
-			patrol_path_a.append(patrol_a.mover_cell(mover))
-			patrol_path_b.append(patrol_b.mover_cell(mover))
-		check(patrol_path_a == patrol_path_b, "tank patrol paths follow the same fixed timeline regardless of player movement")
-		check(patrol_a.state.get("emitterTimers", []) == patrol_b.state.get("emitterTimers", []), "tank fixed emitters do not depend on player position")
+		check(str(wrong_mode.state.get("phase", "")) == "empty", "tank rejects a cooperative level in solo mode")
+
+	var defeat = TankRules.new()
+	defeat.create_session({
+		"gameId": "tank", "modeId": "adventure", "players": [player_one],
+		"levelId": 1, "level": solo_level, "seed": 1022,
+	})
+	defeat._base_destroyed("fixture")
+	check(str(defeat.state.get("phase", "")) == "finished" and str(defeat.result().get("outcome", "")) == "loss", "tank base destruction ends the level as a loss")
 
 
 func _replay_tank_level(level: Dictionary, players: Array, level_id: int = 1):
@@ -1033,7 +1022,7 @@ func _tick_tank_seconds(rules, seconds: float) -> void:
 
 func _check_sokoban_rules(content: Node, player_one: Dictionary, player_two: Dictionary) -> void:
 	var levels: Array = content.sokoban_levels()
-	var validation: Dictionary = SokobanRules.validate_catalog({"version": 1, "levels": levels})
+	var validation: Dictionary = SokobanRules.validate_catalog({"version": 2, "levels": levels})
 	check(bool(validation.get("ok", false)), "sokoban catalog validates all 48 authored solutions")
 	check(levels.filter(func(level): return not bool(level.get("coop", false))).size() == 36, "sokoban has 36 solo warehouses")
 	check(levels.filter(func(level): return bool(level.get("coop", false))).size() == 12, "sokoban has 12 cooperative warehouses")
@@ -1085,18 +1074,21 @@ func _check_sokoban_rules(content: Node, player_one: Dictionary, player_two: Dic
 			"gameId": "sokoban", "modeId": "classic", "players": [player_one, player_two],
 			"levelId": 1, "level": coop_level, "seed": 1021,
 		})
-		var opening := str((coop_level.get("solution", []) as Array)[0])
-		check(bool(coop.move(opening).get("ok", false)), "sokoban cooperative warehouse accepts its opening move")
-		check(coop.is_cooperative() and int(coop.state.get("turn", -1)) == 1, "sokoban cooperative move hands the shared turn to the second child")
+		var opening_step: Dictionary = (coop_level.get("solution", []) as Array)[0]
+		var opening_direction := str(opening_step.get("direction", opening_step.get("dir", "")))
+		var opening_seat := int(opening_step.get("seat", 0))
+		var opening_result: Dictionary = coop.move(opening_direction, opening_seat)
+		check(bool(opening_result.get("ok", false)), "sokoban cooperative warehouse accepts its opening move")
+		check(coop.is_cooperative() and int(coop.state.get("turn", -1)) == 1 - opening_seat, "sokoban cooperative move hands the active worker seat to the other child")
 		var coop_snapshot: Dictionary = coop.snapshot()
 		var coop_restored = SokobanRules.new()
 		check(coop_restored.restore(coop_snapshot), "sokoban cooperative snapshot restores")
-		check(int(coop_restored.state.get("turn", -1)) == 1, "restored sokoban keeps the cooperative turn order")
+		check(int(coop_restored.state.get("turn", -1)) == int(coop.state.get("turn", -2)), "restored sokoban keeps the cooperative turn order")
 
 
 func _check_circuit_rules(content: Node, player_one: Dictionary, player_two: Dictionary) -> void:
 	var levels: Array = content.circuit_levels()
-	var validation: Dictionary = CircuitRules.validate_catalog({"version": 1, "levels": levels})
+	var validation: Dictionary = CircuitRules.validate_catalog({"version": 2, "levels": levels})
 	check(bool(validation.get("ok", false)), "circuit catalog validates all 32 solved low-voltage boards")
 	check(levels.filter(func(level): return str(level.get("mode", "adventure")) == "adventure").size() == 24, "circuit workshop has 24 solo boards")
 	check(levels.filter(func(level): return str(level.get("mode", "")) == "classic").size() == 8, "circuit workshop has 8 cooperative boards")

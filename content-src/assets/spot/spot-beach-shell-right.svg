@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420" role="img" aria-label="贝壳收藏家 变化图">
+  
+    <defs>
+      <linearGradient id="sky-beach-right" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#d7f3ff"/>
+        <stop offset="1" stop-color="#fff7df"/>
+      </linearGradient>
+      <filter id="soft-beach-right" x="-30%" y="-30%" width="160%" height="160%">
+        <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#2f271f" flood-opacity="0.18"/>
+      </filter>
+    </defs>
+    <rect width="640" height="420" fill="url(#sky-beach-right)"/>
+    
+    <rect x="0" y="272" width="640" height="55" fill="#77c7df"/><rect x="0" y="320" width="640" height="100" fill="#efd19b"/><path d="M0 320 Q 120 303 240 320 T 480 320 T 720 320" fill="none" stroke="#fff8e5" stroke-width="6" opacity="0.8"/>
+    <rect x="12" y="12" width="616" height="396" rx="22" fill="none" stroke="#ffffff" stroke-width="4" opacity="0.35"/>
+  
+  
+      <g filter="url(#soft-beach-right)" transform="translate(115.20 86.80) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <circle r="25.688" fill="#f2c84d" opacity="0.20"/>
+          <circle r="16.796" fill="#f2c84d"/>
+          <line x1="22.23" y1="0" x2="30.133999999999997" y2="0" stroke="#f2c84d" stroke-width="2.717" stroke-linecap="round"/><line x1="15.718983745776953" y1="15.71898374577695" x2="21.307955744275425" y2="21.307955744275418" stroke="#f2c84d" stroke-width="2.717" stroke-linecap="round"/><line x1="1.361194917252283e-15" y1="22.23" x2="1.845175332275317e-15" y2="30.133999999999997" stroke="#f2c84d" stroke-width="2.717" stroke-linecap="round"/><line x1="-15.71898374577695" y1="15.718983745776953" x2="-21.307955744275418" y2="21.307955744275425" stroke="#f2c84d" stroke-width="2.717" stroke-linecap="round"/><line x1="-22.23" y1="2.722389834504566e-15" x2="-30.133999999999997" y2="3.690350664550634e-15" stroke="#f2c84d" stroke-width="2.717" stroke-linecap="round"/><line x1="-15.718983745776956" y1="-15.71898374577695" x2="-21.30795574427543" y2="-21.307955744275418" stroke="#f2c84d" stroke-width="2.717" stroke-linecap="round"/><line x1="-4.083584751756849e-15" y1="-22.23" x2="-5.5355259968259505e-15" y2="-30.133999999999997" stroke="#f2c84d" stroke-width="2.717" stroke-linecap="round"/><line x1="15.718983745776946" y1="-15.718983745776956" x2="21.307955744275414" y2="-21.30795574427543" stroke="#f2c84d" stroke-width="2.717" stroke-linecap="round"/>
+        </g>
+      </g>
+      <g filter="url(#soft-beach-right)" transform="translate(358.40 176.80) rotate(0.00) scale(1 1)">
+        
+        <g>
+          <ellipse rx="12.16" ry="6.84" fill="#d8a53c" stroke="#2f859c" stroke-width="0.9500000000000001"/>
+          <polygon points="10.64,0 19,-6.84 19,6.84" fill="#d8a53c" stroke="#2f859c" stroke-width="0.9500000000000001"/>
+          <circle cx="-6.08" cy="-1.14" r="1.14" fill="#2f859c"/>
+        </g>
+      </g>
+      <g filter="url(#soft-beach-right)" transform="translate(153.60 302.80) rotate(0.00) scale(1 1)">
+        
+        <g fill="#f3c8a7" stroke="#2f859c" stroke-width="0.9500000000000001">
+          <path d="M 0 11.4 L -14.44 -6.08 Q 0 -18.24 14.44 -6.08 Z"/>
+          <path d="M 0 9.88 L -6.84 -6.460000000000001 M 0 9.88 L 0 -12.920000000000002 M 0 9.88 L 6.84 -6.460000000000001" fill="none"/>
+        </g>
+      </g>
+      <g filter="url(#soft-beach-right)" transform="translate(454.40 306.40) rotate(25.00) scale(1 1)">
+        <polygon points="8.935023046579089e-16,-14.592 3.573734333938237,-4.918823325799681 13.87781668577888,-4.509175981919233 5.782423619074534,1.8788233257996805 8.576962401451768,11.805175981919234 3.7229262694079544e-16,6.080000000000001 -8.576962401451766,11.805175981919234 -5.782423619074534,1.8788233257996811 -13.877816685778882,-4.509175981919231 -3.573734333938238,-4.91882332579968" fill="#e9c24c" stroke="#2f859c" stroke-width="0.7600000000000001"/>
+      </g>
+      <g filter="url(#soft-beach-right)" transform="translate(537.60 241.60) rotate(0.00) scale(1 1)">
+        
+        <g fill="#cf6452" stroke="#2f859c" stroke-width="0.665">
+          <ellipse cy="2.128" rx="7.448000000000001" ry="4.788"/>
+          <circle cx="-7.448000000000001" cy="1.064" r="3.7240000000000006"/>
+          <circle cx="7.448000000000001" cy="1.064" r="3.7240000000000006"/>
+          <line x1="-5.32" y1="5.852" x2="-9.576" y2="10.64" stroke-width="1.33"/>
+          <line x1="5.32" y1="5.852" x2="9.576" y2="10.64" stroke-width="1.33"/>
+        </g>
+        <circle cx="-2.394" cy="0.532" r="0.5851999999999999" fill="#2f859c"/>
+        <circle cx="2.394" cy="0.532" r="0.5851999999999999" fill="#2f859c"/>
+      </g>
+      <g filter="url(#soft-beach-right)" transform="translate(441.60 79.60) rotate(0.00) scale(1 1)">
+        
+        <g fill="#fffdf2" opacity="0.94">
+          <circle cx="-9.120000000000001" cy="1.2160000000000002" r="6.080000000000001"/>
+          <circle cx="-1.824" cy="-2.4320000000000004" r="7.904000000000001"/>
+          <circle cx="6.688000000000001" cy="0.6080000000000001" r="6.384"/>
+          <rect x="-11.552000000000001" y="0" width="21.888" height="5.472" rx="2.736"/>
+        </g>
+      </g>
+      <g filter="url(#soft-beach-right)" transform="translate(576.00 320.80) rotate(0.00) scale(1 1)">
+        <polygon points="-14.363999999999997,8.207999999999998 -7.866,-7.523999999999999 1.3679999999999999,-12.995999999999999 12.995999999999999,-3.42 15.732,8.549999999999999" fill="#dc9255" stroke="#2f859c" stroke-width="1.0259999999999998"/>
+      </g>
+</svg>

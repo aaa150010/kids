@@ -9,6 +9,8 @@ var soft := Color("#e4f1e6")
 var paused := false
 
 var _item_rect := Rect2()
+var _conveyor_rect := Rect2()
+var _conveyor_item_rects: Array[Rect2] = []
 var _bin_rects: Array[Rect2] = []
 var _drag_pointer := -1
 var _drag_position := Vector2.ZERO
@@ -96,6 +98,7 @@ func _handle_pointer(pointer: int, position: Vector2, pressed: bool) -> void:
 			_drag_position = position
 			_drag_active = false
 			_hover_bin = -1
+			action_requested.emit({"type": "pick"})
 		return
 	if _drag_pointer != pointer:
 		if pointer == 0 and not pressed:
@@ -152,6 +155,7 @@ func _draw() -> void:
 	)
 	_layout()
 	_draw_header()
+	_draw_conveyor()
 	_draw_item_card()
 	_draw_bins()
 	_draw_drag_ghost()
@@ -161,15 +165,33 @@ func _draw() -> void:
 func _layout() -> void:
 	var width := maxf(900.0, size.x)
 	var height := maxf(560.0, size.y)
-	_item_rect = Rect2(Vector2(width * 0.5 - 128.0, 118.0), Vector2(256.0, 250.0))
+	var compact := height < 700.0
+	var conveyor_height := 104.0 if compact else 132.0
+	_conveyor_rect = Rect2(Vector2(24.0, 78.0), Vector2(width - 48.0, conveyor_height))
+	var item_height := 206.0 if compact else 244.0
+	var item_width := 270.0 if compact else 320.0
+	var item_y := _conveyor_rect.end.y + 14.0
+	_item_rect = Rect2(Vector2(width * 0.5 - item_width * 0.5, item_y), Vector2(item_width, item_height))
 	var bin_gap := 14.0
 	var bin_width := minf(268.0, (width - 92.0 - bin_gap * 3.0) / 4.0)
 	var total_width := bin_width * 4.0 + bin_gap * 3.0
 	var start_x := (width - total_width) * 0.5
-	var bin_y := maxf(_item_rect.end.y + 38.0, height - 218.0)
+	var bin_height := 154.0 if compact else 178.0
+	var bin_y := maxf(_item_rect.end.y + 18.0, height - bin_height - 22.0)
 	_bin_rects.clear()
 	for index in 4:
-		_bin_rects.append(Rect2(Vector2(start_x + (bin_width + bin_gap) * float(index), bin_y), Vector2(bin_width, 158.0)))
+		_bin_rects.append(Rect2(Vector2(start_x + (bin_width + bin_gap) * float(index), bin_y), Vector2(bin_width, bin_height)))
+	_conveyor_item_rects.clear()
+	var preview := engine.next_items(3) if engine != null else []
+	var preview_count := maxi(1, preview.size())
+	var card_width := minf(206.0, (_conveyor_rect.size.x - 290.0) / float(preview_count))
+	var total_cards := card_width * float(preview_count) + 12.0 * float(preview_count - 1)
+	var card_x := _conveyor_rect.end.x - total_cards - 18.0
+	for index in preview_count:
+		_conveyor_item_rects.append(Rect2(
+			Vector2(card_x + float(index) * (card_width + 12.0), _conveyor_rect.position.y + 18.0),
+			Vector2(card_width, _conveyor_rect.size.y - 34.0)
+		))
 
 
 func _draw_header() -> void:
@@ -194,6 +216,44 @@ func _draw_header() -> void:
 	draw_string(font, Vector2(size.x - 360, 65), score_text, HORIZONTAL_ALIGNMENT_LEFT, 320.0, 14, PlaygroundUI.INK_SOFT)
 
 
+func _draw_conveyor() -> void:
+	if engine == null:
+		return
+	draw_style_box(
+		PlaygroundUI.style(Color("#e8dfcc"), 18, Color("#b9aa8d"), 2),
+		_conveyor_rect
+	)
+	var belt := _conveyor_rect.grow(-8.0)
+	draw_style_box(PlaygroundUI.style(Color("#c9bfa8"), 12, Color("#9e927b"), 1), belt)
+	for row in 2:
+		var y := belt.position.y + 23.0 + float(row) * 42.0
+		var shift := fmod(_clock * (18.0 if not paused else 0.0), 54.0)
+		var x := belt.position.x + 12.0 - shift
+		while x < belt.end.x:
+			draw_line(Vector2(x, y), Vector2(x + 18.0, y), Color(1, 1, 1, 0.20), 3.0, true)
+			x += 54.0
+	draw_string(PlaygroundUI.font(), _conveyor_rect.position + Vector2(17.0, 24.0), "慢速传送带 · 物品不会催你", HORIZONTAL_ALIGNMENT_LEFT, 250.0, 15, Color("#5d5544"))
+	var preview := engine.next_items(3)
+	for index in mini(preview.size(), _conveyor_item_rects.size()):
+		var item: Dictionary = preview[index]
+		var rect: Rect2 = _conveyor_item_rects[index]
+		draw_style_box(
+			PlaygroundUI.style(PlaygroundUI.mix(soft, Color.WHITE, 0.24), 13, Color(accent, 0.25), 1),
+			rect
+		)
+		_draw_item_art(item, rect.position + Vector2(32.0, rect.size.y * 0.46), minf(23.0, rect.size.y * 0.27))
+		draw_string(PlaygroundUI.font(), rect.position + Vector2(58.0, rect.size.y * 0.50), str(item.get("name", "物品")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 64.0, 15, PlaygroundUI.INK)
+		if index == 0:
+			draw_line(rect.position + Vector2(6, rect.size.y + 4), Vector2(rect.position.x + 6, _item_rect.position.y + 6), Color(accent, 0.22), 2.0, true)
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(rect.position.x + 6, _item_rect.position.y - 2),
+				Vector2(rect.position.x + 1, _item_rect.position.y + 8),
+				Vector2(rect.position.x + 11, _item_rect.position.y + 8),
+			]), Color(accent, 0.55))
+	if preview.size() > 1:
+		draw_string(PlaygroundUI.font(), _conveyor_rect.position + Vector2(17.0, _conveyor_rect.size.y - 13.0), "右边是后面会送来的物品", HORIZONTAL_ALIGNMENT_LEFT, 260.0, 13, Color("#6d6555"))
+
+
 func _draw_item_card() -> void:
 	if engine == null:
 		return
@@ -204,11 +264,21 @@ func _draw_item_card() -> void:
 		PlaygroundUI.style(PlaygroundUI.mix(soft, Color.WHITE, 0.18), 26, PlaygroundUI.mix(accent, Color.WHITE, 0.35), 2, 6, Color(0, 0, 0, 0.12)),
 		_item_rect
 	)
-	var art_rect := Rect2(_item_rect.position + Vector2(55, 26), Vector2(146, 142))
-	_draw_item_art(item, art_rect.get_center(), 66.0)
+	var picked := bool(engine.state.get("picked", false))
+	if picked:
+		draw_style_box(
+			PlaygroundUI.style(Color(accent, 0.16), 24, Color(accent, 0.70), 3, 5, Color(accent, 0.18)),
+			_item_rect
+		)
+	var art_center := _item_rect.position + Vector2(_item_rect.size.x * 0.5, 82.0)
+	draw_circle(art_center + Vector2(0, 10), 78.0, Color(0, 0, 0, 0.08))
+	_draw_item_art(item, art_center, 64.0)
 	var font := PlaygroundUI.font()
-	draw_string(font, Vector2(_item_rect.position.x + 20.0, _item_rect.position.y + 192.0), str(item.get("name", "生活物品")), HORIZONTAL_ALIGNMENT_CENTER, _item_rect.size.x - 40.0, 24, PlaygroundUI.INK)
-	draw_string(font, Vector2(_item_rect.position.x + 24.0, _item_rect.position.y + 220.0), "拖到桶里，或点下面的桶", HORIZONTAL_ALIGNMENT_CENTER, _item_rect.size.x - 48.0, 15, PlaygroundUI.INK_SOFT)
+	draw_string(font, Vector2(_item_rect.position.x + 20.0, _item_rect.position.y + 178.0), str(item.get("name", "生活物品")), HORIZONTAL_ALIGNMENT_CENTER, _item_rect.size.x - 40.0, 24, PlaygroundUI.INK)
+	draw_string(font, Vector2(_item_rect.position.x + 24.0, _item_rect.position.y + 203.0), "拿起来，送进正确的桶", HORIZONTAL_ALIGNMENT_CENTER, _item_rect.size.x - 48.0, 15, PlaygroundUI.INK_SOFT)
+	if not picked:
+		var pulse := 0.5 + sin(_clock * 4.0) * 0.5
+		draw_arc(_item_rect.get_center(), minf(_item_rect.size.x, _item_rect.size.y) * 0.36, 0, TAU, 44, Color(accent, 0.10 + pulse * 0.10), 3.0, true)
 
 
 func _draw_bins() -> void:
