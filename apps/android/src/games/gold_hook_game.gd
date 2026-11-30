@@ -106,9 +106,9 @@ func _refresh_hud() -> void:
 	hud.set_values(
 		int(engine.state.get("score", 0)),
 		maxi(_previous_best, int(engine.state.get("score", 0))),
-		float(engine.state.get("remaining", 0.0)),
-		"第 %s 轮" % int(engine.state.get("stage", 1)),
-		"已抓 %s 件" % int(engine.state.get("objectsCollected", 0))
+		maxf(0.0, float(engine.state.get("roundSeconds", 0.0)) - float(engine.state.get("roundElapsed", 0.0))),
+		"第 %s 轮 · 钩爪 Lv.%s" % [int(engine.state.get("round", 1)), int(engine.state.get("hookLevel", 1))],
+		"目标 %s/%s" % [int(engine.state.get("roundScore", 0)), int(engine.state.get("targetScore", 0))]
 	)
 
 
@@ -162,10 +162,13 @@ func _show_result() -> void:
 	content.add_theme_constant_override("separation", 12)
 	content.add_child(PlaygroundUI.label("得分 %s" % score, 42, accent, 700))
 	content.add_child(PlaygroundUI.label(
-		"抓到 %s 件宝物 · 第 %s 轮 · 用了 %s 秒" % [
+		"抓到 %s 件宝物 · 第 %s 轮 · 钩爪 Lv.%s\n宝箱连锁 %s 次 · 时间宝石 %s 次 · 障碍 %s 次" % [
 			int(summary.get("objectsCollected", 0)),
-			int(summary.get("stage", 1)),
-			int(round(float(summary.get("elapsed", 0.0)))),
+			int(summary.get("round", 1)),
+			int(summary.get("hookLevel", 1)),
+			int(summary.get("chains", 0)),
+			int(summary.get("timeGems", 0)),
+			int(summary.get("obstaclesHit", 0)),
 		],
 		20,
 		PlaygroundUI.INK,

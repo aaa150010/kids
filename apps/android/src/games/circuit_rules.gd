@@ -1378,7 +1378,7 @@ func _normalize_level(raw_value: Variant, requested_level: int) -> Dictionary:
 	var min_age := _integer(raw.get("minAge", 0))
 	if title.is_empty() or identifier.is_empty() or band not in ["easy", "normal", "challenge"]:
 		return {}
-	if min_age < 4 or min_age > 12:
+	if min_age < 6 or min_age > 12:
 		return {}
 	for field in ["hint", "narration", "explanation"]:
 		if str(raw.get(field, "")).strip_edges().is_empty():

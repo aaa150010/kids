@@ -1,11 +1,22 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "title": "跳跳小方块",
   "config": {
     "gapMin": 0.13,
     "gapMax": 0.25,
     "chargeSeconds": 0.72,
     "gravity": 1.75,
-    "perfectWindow": 0.045
+    "perfectWindow": 0.045,
+    "rescueCharges": 1,
+    "difficulty": {
+      "easy": {"gapMin": 0.10, "gapMax": 0.20, "chargeSeconds": 0.82, "gravity": 1.50, "perfectWindow": 0.065},
+      "normal": {"gapMin": 0.13, "gapMax": 0.25, "chargeSeconds": 0.72, "gravity": 1.75, "perfectWindow": 0.045},
+      "challenge": {"gapMin": 0.16, "gapMax": 0.30, "chargeSeconds": 0.62, "gravity": 2.05, "perfectWindow": 0.035}
+    },
+    "stages": [
+      {"name": "晨光草原", "sky": "#fffaf0", "cloud": "#f4d8b8", "ground": "#b25f3f"},
+      {"name": "糖果山谷", "sky": "#fdeee9", "cloud": "#f0c3cf", "ground": "#9b5a7e"},
+      {"name": "星空高塔", "sky": "#e2ecf8", "cloud": "#b9cbe3", "ground": "#4a5c82"}
+    ]
   }
 }

@@ -1,7 +1,7 @@
 class_name SnakeRules
 extends GameSession
 
-const VERSION := 1
+const VERSION := 2
 const MODE := "arcade"
 const DIRECTIONS := ["up", "down", "left", "right"]
 const VECTORS := {
@@ -47,6 +47,13 @@ func create_session(context: Dictionary) -> Dictionary:
 		"reason": "",
 		"reported": false,
 		"winner": -1,
+		"wave": 1,
+		"stage": 1,
+		"waveFood": 0,
+		"waveTarget": 6,
+		"specialFood": {},
+		"shields": 2,
+		"rescues": 0,
 	}, true)
 	_spawn_food()
 	_sync_rng_state()
@@ -177,12 +184,15 @@ func _step() -> void:
 	var vector: Vector2i = VECTORS.get(str(state.get("direction", "right")), Vector2i.RIGHT)
 	var next := Vector2i(int(head.x), int(head.y)) + vector
 	if next.x < 0 or next.y < 0 or next.x >= width() or next.y >= height():
+		if _rescue_snake(next):
+			return
 		_finish("小蛇撞到了花园边缘")
 		return
 	var food_value: Variant = state.get("food", {})
 	var food: Dictionary = food_value if food_value is Dictionary else {}
 	var food_cell := Vector2i(int(food.get("x", -1)), int(food.get("y", -1)))
 	var eating := next == food_cell
+	var special := str(food.get("kind", "normal")) != "normal"
 	var occupied := {}
 	for index in body.size():
 		var cell: Dictionary = body[index]
@@ -190,12 +200,35 @@ func _step() -> void:
 			continue
 		occupied["%s:%s" % [int(cell.x), int(cell.y)]] = true
 	if occupied.has("%s:%s" % [next.x, next.y]):
+		if _rescue_snake(next):
+			return
 		_finish("小蛇碰到了自己")
 		return
 	body.push_front({"x": next.x, "y": next.y})
 	if eating:
 		state.foodEaten = int(state.get("foodEaten", 0)) + 1
-		state.score = int(state.get("score", 0)) + _food_score()
+		state.waveFood = int(state.get("waveFood", 0)) + 1
+		var points := _food_score()
+		if special:
+			match str(food.get("kind", "")):
+				"golden":
+					points *= 2
+				"time":
+					state.stepSeconds = minf(0.20, float(state.stepSeconds) + 0.03)
+				"long":
+					body.append({"x": next.x, "y": next.y})
+		state.score = int(state.get("score", 0)) + points
+		state.specialFood = {}
+		if int(state.get("waveFood", 0)) >= int(state.get("waveTarget", 6)):
+			state.wave = int(state.get("wave", 1)) + 1
+			state.stage = 1 + int((int(state.wave) - 1) / 3)
+			state.waveFood = 0
+			state.waveTarget = int(state.get("waveTarget", 6)) + 2
+			state.score = int(state.get("score", 0)) + 80 + int(state.wave) * 20
+			state.stepSeconds = maxf(float(config.get("minStepSeconds", 0.06)), float(state.stepSeconds) - 0.01)
+			if int(state.wave) % 4 == 0 and int(state.shields) < int(config.get("maxShields", 3)):
+				state.shields = int(state.shields) + 1
+			state.events = (state.get("events", []) as Array) + [{"type": "wave", "wave": int(state.wave), "stage": int(state.stage), "shields": int(state.shields)}]
 		_spawn_food()
 	else:
 		body.pop_back()
@@ -212,6 +245,23 @@ func _food_score() -> int:
 	return int(config.get("foodScore", 10)) + (int(state.get("foodEaten", 0)) / 5) * 2
 
 
+func _rescue_snake(next: Vector2i) -> bool:
+	if int(state.get("shields", 0)) <= 0:
+		return false
+	state.shields = int(state.shields) - 1
+	state.rescues = int(state.get("rescues", 0)) + 1
+	var body: Array = state.get("body", [])
+	var head: Dictionary = body[0].duplicate(true)
+	head.x = clampi(next.x, 1, width() - 2)
+	head.y = clampi(next.y, 1, height() - 2)
+	body[0] = head
+	state.body = body
+	state.pendingDirection = str(state.get("direction", "right"))
+	state.moveClock = 0.0
+	state.events = (state.get("events", []) as Array) + [{"type": "shield", "shields": int(state.shields), "rescues": int(state.rescues), "x": next.x, "y": next.y}]
+	return true
+
+
 func _spawn_food() -> void:
 	var occupied := {}
 	for raw in state.get("body", []):
@@ -226,7 +276,15 @@ func _spawn_food() -> void:
 		_finish("花园里没有空位啦")
 		return
 	var chosen: Vector2i = candidates[random.generator.randi_range(0, candidates.size() - 1)]
-	state.food = {"x": chosen.x, "y": chosen.y}
+	var kind := "normal"
+	var roll := random.generator.randf()
+	if roll < 0.08:
+		kind = "golden"
+	elif roll < 0.14:
+		kind = "time"
+	elif roll < 0.18:
+		kind = "long"
+	state.food = {"x": chosen.x, "y": chosen.y, "kind": kind}
 
 
 func _finish(reason: String) -> void:
@@ -262,7 +320,19 @@ func _make_config(content: Dictionary, difficulty: String) -> Dictionary:
 		"stepSeconds": clampf(speed, 0.05, 0.30),
 		"minStepSeconds": clampf(float(GameTuning.value("snake", difficulty, "minStepSeconds", source.get("minStepSeconds", 0.060))), 0.04, 0.14),
 		"foodScore": maxi(1, int(source.get("foodScore", 10))),
+		"maxShields": clampi(int(_difficulty_value(source, difficulty, "maxShields", 3)), 1, 5),
 	}
+
+
+func _difficulty_value(source: Dictionary, difficulty: String, key: String, fallback: Variant) -> Variant:
+	var table_value: Variant = source.get("difficulty", {})
+	if not table_value is Dictionary:
+		return source.get(key, fallback)
+	var table: Dictionary = table_value
+	var values: Variant = table.get(difficulty, {})
+	if values is Dictionary:
+		return values.get(key, source.get(key, fallback))
+	return source.get(key, fallback)
 
 
 func _sync_rng_state() -> void:

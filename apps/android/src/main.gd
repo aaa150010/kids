@@ -1321,7 +1321,7 @@ func _show_profile_form(existing: Dictionary) -> void:
 	var age_row := HFlowContainer.new()
 	age_row.add_theme_constant_override("h_separation", 8)
 	age_row.add_theme_constant_override("v_separation", 8)
-	for age in range(4, 13):
+	for age in range(6, 13):
 		age_row.add_child(PlaygroundUI.choice_button(
 			"%s 岁" % age,
 			brand,

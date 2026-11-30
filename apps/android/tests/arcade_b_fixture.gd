@@ -67,6 +67,8 @@ func _test_match3(content: Dictionary) -> void:
 			break
 	check(swapped, "match3 legal adjacent swap resolves")
 	check(int(rules.state.get("score", 0)) > 0, "match3 swap adds score")
+	check(int(rules.state.get("waveTarget", 0)) >= 300, "match3 starts a wave target")
+	check(int(rules.config.get("shuffleCost", 0)) > 0, "match3 shuffle has a score cost")
 	var shuffled := rules.shuffle_board()
 	check(bool(shuffled.get("ok", false)), "match3 shuffle succeeds while playing")
 	var snapshot: Dictionary = rules.snapshot()
@@ -102,6 +104,9 @@ func _test_link(content: Dictionary) -> void:
 		check(bool(first.get("ok", false)) and bool(second.get("ok", false)), "link accepts selected pair")
 		check(int(rules.state.get("pairs", 0)) == 1, "link removes matched pair")
 		check(int(rules.state.get("score", 0)) > 0, "link pair adds score")
+	check(int(rules.state.get("combo", 0)) >= 1, "link tracks pair combo")
+	check(int(rules.state.get("waveTarget", 0)) >= 10, "link starts a wave target")
+	check(int(rules.config.get("shuffleCost", 0)) > 0, "link shuffle has a score cost")
 	var snapshot: Dictionary = rules.snapshot()
 	var restored = LinkRules.new()
 	check(restored.restore(snapshot), "link snapshot restores")

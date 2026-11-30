@@ -814,7 +814,7 @@ static func validate_level(raw: Variant) -> Dictionary:
 	if not str(level.get("band", "")) in BANDS:
 		return {"ok": false, "message": "%s 的 band 不合法" % identifier}
 	if int(level.get("minAge", 0)) < 4 or int(level.get("minAge", 0)) > 12:
-		return {"ok": false, "message": "%s 的 minAge 必须在 4–12" % identifier}
+		return {"ok": false, "message": "%s 的 minAge 必须在 6–12" % identifier}
 	if int(level.get("levelNumber", 0)) < 1:
 		return {"ok": false, "message": "%s 的 levelNumber 无效" % identifier}
 	var width := int(level.get("width", 0))

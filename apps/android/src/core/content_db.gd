@@ -511,7 +511,7 @@ func _validate_content() -> void:
 		_content_issues.append("数独题库不足 32 题")
 	if trivia_questions.size() < 160:
 		_content_issues.append("知识竞赛题库不足 160 题")
-	for age in range(4, 13):
+	for age in range(6, 13):
 		if trivia_questions.filter(func(item): return int(item.get("age", 0)) == age).size() < 8:
 			_content_issues.append("知识竞赛缺少 %s 岁题目" % age)
 	if tangram_levels.size() < 24:

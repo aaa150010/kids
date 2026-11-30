@@ -682,8 +682,8 @@ static func validate_level(raw: Variant) -> Dictionary:
 	if not str(level.get("band", "")) in BANDS:
 		return _invalid("%s 的 band 不正确" % level_id)
 	var min_age := _strict_int(level.get("minAge", null))
-	if min_age < 4 or min_age > 12:
-		return _invalid("%s 的 minAge 应为 4–12" % level_id)
+	if min_age < 6 or min_age > 12:
+		return _invalid("%s 的 minAge 应为 6–12" % level_id)
 	var width_value := _strict_int(level.get("width", null))
 	var height_value := _strict_int(level.get("height", null))
 	if width_value < 4 or width_value > 14 or height_value < 4 or height_value > 12:

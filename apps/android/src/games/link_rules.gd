@@ -1,7 +1,7 @@
 class_name LinkRules
 extends GameSession
 
-const VERSION := 1
+const VERSION := 2
 const SIZE := 8
 const MAX_PATH_TURNS := 2
 const FALLBACK_ICONS := [
@@ -39,6 +39,12 @@ func create_session(context: Dictionary) -> Dictionary:
 		"remaining": float(config.get("runSeconds", 75.0)),
 		"pairs": 0,
 		"rounds": 0,
+		"combo": 0,
+		"maxCombo": 0,
+		"specialPairs": 0,
+		"wave": 1,
+		"wavePairs": 0,
+		"waveTarget": 10,
 		"hints": 0,
 		"shuffles": 0,
 		"events": [],
@@ -114,7 +120,17 @@ func tap_cell(index: int) -> Dictionary:
 	state.lastPath = _path_dicts(path)
 	state.hintPair = []
 	state.pairs = int(state.get("pairs", 0)) + 1
-	state.score = int(state.get("score", 0)) + int(config.get("pairScore", 10))
+	state.combo = int(state.get("combo", 0)) + 1
+	state.maxCombo = maxi(int(state.get("maxCombo", 0)), int(state.combo))
+	var points := int(config.get("pairScore", 10))
+	var path_turns := maxi(0, path.size() - 2)
+	points += path_turns * int(config.get("turnBonus", 4))
+	if path_turns == 2:
+		points += int(config.get("specialPairBonus", 15))
+		state.specialPairs = int(state.get("specialPairs", 0)) + 1
+	points = int(round(float(points) * (1.0 + minf(1.0, float(int(state.combo) - 1) * 0.08))))
+	state.score = int(state.get("score", 0)) + points
+	state.wavePairs = int(state.get("wavePairs", 0)) + 1
 	_sync_rng_state()
 	if _remaining_tiles(board) <= 0:
 		state.score = int(state.get("score", 0)) + int(config.get("roundBonus", 30))
@@ -122,6 +138,14 @@ func tap_cell(index: int) -> Dictionary:
 		state.board = _generate_board(int(config.get("iconTypes", 8)))
 		state.lastPath = []
 		state.events.append({"type": "new_round"})
+	if int(state.get("wavePairs", 0)) >= int(state.get("waveTarget", 10)):
+		var bonus := int(config.get("waveBonus", 80)) + int(state.get("wave", 1)) * 20
+		state.score = int(state.get("score", 0)) + bonus
+		state.wave = int(state.get("wave", 1)) + 1
+		state.wavePairs = 0
+		state.waveTarget = int(state.get("waveTarget", 10)) + int(config.get("waveTargetGrowth", 3))
+		state.remaining = minf(float(config.get("runSeconds", 75.0)), float(state.get("remaining", 0.0)) + float(config.get("waveTimeBonus", 5.0)))
+		state.events.append({"type": "wave_clear", "wave": int(state.wave), "bonus": bonus})
 		return {"ok": true, "changed": true, "round": int(state.rounds), "score": int(state.score)}
 	if not _has_any_pair(board):
 		state.board = _shuffle_remaining(board)
@@ -136,6 +160,7 @@ func hint() -> Dictionary:
 	if pair.is_empty():
 		return {"ok": false, "changed": false, "message": "现在没有可连的图案，点洗牌吧"}
 	state.hints = int(state.get("hints", 0)) + 1
+	state.score = maxi(0, int(state.get("score", 0)) - int(config.get("hintCost", 8)))
 	state.hintPair = pair
 	return {"ok": true, "changed": true, "cells": pair, "message": "这两个图案可以连起来"}
 
@@ -147,6 +172,7 @@ func shuffle_board() -> Dictionary:
 	state.selected = -1
 	state.hintPair = []
 	state.shuffles = int(state.get("shuffles", 0)) + 1
+	state.score = maxi(0, int(state.get("score", 0)) - int(config.get("shuffleCost", 20)))
 	_sync_rng_state()
 	return {"ok": true, "changed": true, "message": "图案重新排好了"}
 
@@ -326,6 +352,9 @@ func result() -> Dictionary:
 		"score": int(state.get("score", 0)),
 		"pairs": int(state.get("pairs", 0)),
 		"rounds": int(state.get("rounds", 0)),
+		"wave": int(state.get("wave", 1)),
+		"maxCombo": int(state.get("maxCombo", 0)),
+		"specialPairs": int(state.get("specialPairs", 0)),
 		"hints": int(state.get("hints", 0)),
 		"shuffles": int(state.get("shuffles", 0)),
 		"elapsed": float(state.get("elapsed", 0.0)),
@@ -382,6 +411,14 @@ func _config_for(content: Dictionary, difficulty: String) -> Dictionary:
 		"iconTypes": clampi(int(_value(source, "iconTypes", 8, difficulty)), 4, 12),
 		"pairScore": maxi(1, int(_value(source, "pairScore", 10, difficulty))),
 		"roundBonus": maxi(0, int(_value(source, "roundBonus", 30, difficulty))),
+		"hintCost": maxi(0, int(_value(source, "hintCost", 8, difficulty))),
+		"shuffleCost": maxi(0, int(_value(source, "shuffleCost", 20, difficulty))),
+		"turnBonus": maxi(0, int(_value(source, "turnBonus", 4, difficulty))),
+		"specialPairBonus": maxi(0, int(_value(source, "specialPairBonus", 15, difficulty))),
+		"waveBonus": maxi(0, int(_value(source, "waveBonus", 80, difficulty))),
+		"waveTarget": maxi(3, int(_value(source, "waveTarget", 10, difficulty))),
+		"waveTargetGrowth": maxi(1, int(_value(source, "waveTargetGrowth", 3, difficulty))),
+		"waveTimeBonus": clampf(float(_value(source, "waveTimeBonus", 5.0, difficulty)), 0.0, 20.0),
 	}
 
 

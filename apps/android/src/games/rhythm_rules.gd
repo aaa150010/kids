@@ -636,10 +636,10 @@ static func validate_chart(chart: Dictionary, check_fixed_solution: bool = true)
 	if not (band in ["easy", "normal", "challenge"]):
 		issues.append("band 无效")
 	var age := int(chart.get("minAge", 0))
-	if age < 4 or age > 12:
-		issues.append("minAge 必须在 4–12 岁之间")
+	if age < 6 or age > 12:
+		issues.append("minAge 必须在 6–12 岁之间")
 	elif band == "easy" and age > 6:
-		issues.append("easy 谱的 minAge 应为 4–6")
+		issues.append("easy 谱的 minAge 应为 6–7")
 	elif band == "normal" and (age < 7 or age > 9):
 		issues.append("normal 谱的 minAge 应为 7–9")
 	elif band == "challenge" and age < 10:

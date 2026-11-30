@@ -1,25 +1,69 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "title": "矿场小钩手",
+  "experience": "target-layers-upgrades",
   "config": {
-    "roundSeconds": 60,
-    "stageSeconds": 12,
+    "roundSeconds": 42,
+    "roundTarget": 260,
+    "targetGrowth": 70,
+    "roundTimeGrowth": 2,
     "swingSpeed": 0.92,
     "swingLimit": 1.02,
     "extendSpeed": 1.15,
     "retractSpeed": 1.2,
     "maxLength": 1.02,
     "grabPadding": 0.025,
-    "objectsPerStage": 9,
-    "comboWindow": 2.4,
-    "columns": 4,
-    "rows": [0.20, 0.37, 0.55, 0.74]
+    "objectsPerRound": 16,
+    "comboWindow": 2.2,
+    "columns": 5,
+    "rows": [0.20, 0.37, 0.55, 0.74],
+    "hookUpgradeCost": 240,
+    "chainRadius": 0.16,
+    "chainBonus": 18,
+    "timeGemSeconds": 3,
+    "timeGemLife": 7,
+    "obstaclePenaltySeconds": 2,
+    "roundClearBonus": 120,
+    "difficulty": {
+      "easy": {
+        "roundSeconds": 52,
+        "roundTarget": 180,
+        "targetGrowth": 45,
+        "roundTimeGrowth": 1.2,
+        "swingSpeed": 0.78,
+        "objectsPerRound": 14,
+        "obstaclePenaltySeconds": 1,
+        "hookUpgradeCost": 180
+      },
+      "normal": {
+        "roundSeconds": 42,
+        "roundTarget": 260,
+        "targetGrowth": 70,
+        "roundTimeGrowth": 2,
+        "swingSpeed": 0.92,
+        "objectsPerRound": 16,
+        "obstaclePenaltySeconds": 2,
+        "hookUpgradeCost": 240
+      },
+      "challenge": {
+        "roundSeconds": 34,
+        "roundTarget": 340,
+        "targetGrowth": 95,
+        "roundTimeGrowth": 2.8,
+        "swingSpeed": 1.10,
+        "objectsPerRound": 20,
+        "obstaclePenaltySeconds": 3,
+        "hookUpgradeCost": 300
+      }
+    }
   },
   "objects": [
-    {"kind":"gem_small","name":"小宝石","color":"#64c3a0","value":20,"radius":0.032,"weight":28},
-    {"kind":"gem_large","name":"大宝石","color":"#e1b741","value":60,"radius":0.047,"weight":13},
-    {"kind":"rock","name":"石头","color":"#8f949b","value":4,"radius":0.052,"weight":24},
+    {"kind":"gem_small","name":"小宝石","color":"#64c3a0","value":20,"radius":0.032,"weight":24},
+    {"kind":"gem_large","name":"大宝石","color":"#e1b741","value":60,"radius":0.047,"weight":12},
+    {"kind":"rock","name":"石头","color":"#8f949b","value":4,"radius":0.052,"weight":18},
     {"kind":"chest","name":"宝箱","color":"#b36c3e","value":120,"radius":0.044,"weight":4},
-    {"kind":"star","name":"星星","color":"#efcf5b","value":40,"radius":0.034,"weight":8}
+    {"kind":"star","name":"星星","color":"#efcf5b","value":40,"radius":0.034,"weight":8},
+    {"kind":"time_gem","name":"时间宝石","color":"#79b7d4","value":35,"radius":0.034,"weight":6},
+    {"kind":"obstacle","name":"木箱障碍","color":"#8a5f3d","value":0,"radius":0.056,"weight":8}
   ]
 }

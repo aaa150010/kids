@@ -46,7 +46,7 @@ func run(content: Node, check: Callable) -> void:
 			"illustrations": [],
 		},
 	}
-	var player := {"id":"story-fixture-a","name":"小禾","age":5,"avatar":"🐰","color":"#a72e40"}
+	var player := {"id":"story-fixture-a","name":"小禾","age":6,"avatar":"🐰","color":"#a72e40"}
 	var first = Session.new()
 	first.create_session(player, catalog)
 	check.call(bool(first.state.pinyin), "young children start with pinyin")
@@ -69,7 +69,7 @@ func run(content: Node, check: Callable) -> void:
 	var restored = Session.new()
 	restored.create_session(updated_profile, catalog)
 	check.call(restored.restore(saved), "reading snapshot restores")
-	check.call(restored.state.player.name == "小禾" and int(restored.state.player.age) == 5, "in-progress player remains the snapshot participant")
+	check.call(restored.state.player.name == "小禾" and int(restored.state.player.age) == 6, "in-progress player remains the snapshot participant")
 	check.call(
 		str(restored.reading_anchor().paragraphId) == "ending"
 		and int(restored.reading_anchor().characterIndex) == 1

@@ -1,11 +1,14 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "id": "tetris",
   "title": "积木落落乐",
   "config": {
     "easy": {"baseFallSeconds": 1.02, "fallStepSeconds": 0.055, "minimumFallSeconds": 0.14, "linesPerLevel": 8},
     "normal": {"baseFallSeconds": 0.82, "fallStepSeconds": 0.065, "minimumFallSeconds": 0.11, "linesPerLevel": 10},
     "challenge": {"baseFallSeconds": 0.64, "fallStepSeconds": 0.075, "minimumFallSeconds": 0.08, "linesPerLevel": 10}
+    ,
+    "perfectClearBonus": 1200,
+    "milestoneBonus": 200
   },
   "pieces": ["I", "O", "T", "S", "Z", "J", "L"]
 }

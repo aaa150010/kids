@@ -47,7 +47,7 @@
   },
   "levels": [
     {
-      "id":"kitchen-a-e01","mode":"adventure","band":"easy","minAge":4,"levelNumber":1,"template":"wash-cut-cook",
+      "id":"kitchen-a-e01","mode":"adventure","band":"easy","minAge":6,"levelNumber":1,"template":"wash-cut-cook",
       "title":"第一盘小菜","dish":"番茄小拼盘",
       "ingredients":["tomato"],
       "steps":[
@@ -63,7 +63,7 @@
       "explanation":"一道小菜也有顺序：食材先确认，清洗后加工，最后才装盘。"
     },
     {
-      "id":"kitchen-a-e02","mode":"adventure","band":"easy","minAge":4,"levelNumber":2,"template":"wash-mix-cook",
+      "id":"kitchen-a-e02","mode":"adventure","band":"easy","minAge":6,"levelNumber":2,"template":"wash-mix-cook",
       "title":"摇一摇早餐","dish":"香蕉奶昔",
       "ingredients":["banana","milk"],
       "steps":[
@@ -79,7 +79,7 @@
       "explanation":"液体食材不会单独洗，但拿取时要稳；所有食材到齐后再加工。"
     },
     {
-      "id":"kitchen-a-e03","mode":"adventure","band":"easy","minAge":5,"levelNumber":3,"template":"wash-cut-cook",
+      "id":"kitchen-a-e03","mode":"adventure","band":"easy","minAge":6,"levelNumber":3,"template":"wash-cut-cook",
       "title":"苹果小船","dish":"苹果小船",
       "ingredients":["apple"],
       "steps":[
@@ -95,7 +95,7 @@
       "explanation":"水果带皮做造型时，清洗和切配的顺序都不能反过来。"
     },
     {
-      "id":"kitchen-a-e04","mode":"adventure","band":"easy","minAge":5,"levelNumber":4,"template":"wash-cut-cook",
+      "id":"kitchen-a-e04","mode":"adventure","band":"easy","minAge":6,"levelNumber":4,"template":"wash-cut-cook",
       "title":"金黄玉米碗","dish":"玉米小碗",
       "ingredients":["corn"],
       "steps":[
@@ -385,7 +385,7 @@
       "explanation":"冷热食材要分开处理：燕麦烤香后彻底放凉，再与奶酪和草莓接触。"
     },
     {
-      "id":"kitchen-c-e01","mode":"classic","band":"easy","minAge":4,"levelNumber":1,"template":"wash-cut-mix-cook",
+      "id":"kitchen-c-e01","mode":"classic","band":"easy","minAge":6,"levelNumber":1,"template":"wash-cut-mix-cook",
       "title":"一起做水果杯","dish":"双人水果奶杯",
       "ingredients":["apple","banana","milk"],
       "steps":[

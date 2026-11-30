@@ -6,7 +6,7 @@ const FALLBACK_TITLE := "水管工坊"
 const FALLBACK_ACCENT := "#2b7d76"
 const FALLBACK_SOFT := "#dcefec"
 const BAND_LABELS := {"easy": "轻松花圃", "normal": "标准花园", "challenge": "挑战庭院"}
-const BAND_AGES := {"easy": "推荐 4–6 岁", "normal": "推荐 7–9 岁", "challenge": "推荐 10–12 岁"}
+const BAND_AGES := {"easy": "推荐 6–7 岁", "normal": "推荐 7–9 岁", "challenge": "推荐 10–12 岁"}
 
 var engine := PipeRules.new()
 var board: PipeBoard

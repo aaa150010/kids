@@ -9,7 +9,7 @@ const FALLBACK_ACCENT := "#3f628f"
 const FALLBACK_SOFT := "#e4ecf5"
 const AIR_HOCKEY_VERSION := 1
 const BAND_LABELS := {"easy":"轻松", "normal":"标准", "challenge":"挑战"}
-const BAND_AGES := {"easy":"推荐 4–6 岁", "normal":"推荐 7–9 岁", "challenge":"推荐 10–12 岁"}
+const BAND_AGES := {"easy":"推荐 6–7 岁", "normal":"推荐 7–9 岁", "challenge":"推荐 10–12 岁"}
 const FALLBACK_MODES := {
 	"practice":{"id":"practice","name":"目标练习","player_range":[1,1],"description":"12 张固定目标场，拖动球拍，把冰球送进星门"},
 	"classic":{"id":"classic","name":"双人对抗","player_range":[2,2],"description":"左右同屏轻竞技，记录双方得分与胜平负"},

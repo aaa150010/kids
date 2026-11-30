@@ -45,7 +45,9 @@ func _check_gold(data: Dictionary, player: Dictionary) -> void:
 		"difficulty":"normal", "levelId":1, "content":data, "seed":1401,
 	})
 	check(str(rules.state.get("phase", "")) == "playing", "gold hook starts an arcade run")
-	check((rules.state.get("objects", []) as Array).size() >= 4, "gold hook spawns mine objects")
+	check((rules.state.get("objects", []) as Array).size() >= 14, "gold hook spawns a dense mine layer")
+	check(int(rules.state.get("targetScore", 0)) >= 180, "gold hook starts with a round target")
+	check(int(rules.state.get("hookLevel", 0)) == 1, "gold hook starts with an upgradeable hook")
 	var fired := rules.fire()
 	check(bool(fired.get("ok", false)), "gold hook accepts a shot")
 	check(str(rules.state.get("hookState", "")) == "extend", "gold hook enters extending state")
@@ -65,8 +67,11 @@ func _check_gold(data: Dictionary, player: Dictionary) -> void:
 	_tick_seconds(deterministic_a, 0.8)
 	_tick_seconds(deterministic_b, 0.8)
 	check(deterministic_a.state.get("objects") == deterministic_b.state.get("objects"), "gold hook object layout is seed deterministic")
-	_tick_seconds(rules, 61.0)
-	check(str(rules.state.get("phase", "")) == "result", "gold hook finishes when the arcade clock ends")
+	_tick_seconds(rules, 45.0)
+	check(str(rules.state.get("phase", "")) == "result", "gold hook finishes when a round target is missed")
+	var broken: Dictionary = rules.snapshot().duplicate(true)
+	broken.objects = []
+	check(not GOLD_RULES.new().restore(broken), "gold hook rejects a broken object layout")
 	_check_gold_spacing(data, player)
 
 
@@ -110,6 +115,10 @@ func _check_mole(data: Dictionary, player: Dictionary) -> void:
 		"difficulty":"normal", "levelId":1, "content":data, "seed":1501,
 	})
 	check(str(rules.state.get("phase", "")) == "playing", "mole starts an arcade run")
+	check(int(rules.config.get("columns", 0)) == 4 and int(rules.config.get("rows", 0)) == 4, "mole uses a 4x4 dynamic board")
+	check((rules.state.get("holes", []) as Array).size() == 16, "mole creates sixteen dynamic holes")
+	check(int(rules.state.get("waveTarget", 0)) >= 6, "mole starts with a wave target")
+	check(int(rules.state.get("shields", 0)) >= 2, "mole starts with failure shields")
 	_tick_seconds(rules, 1.1)
 	var active_value: Variant = rules.state.get("active", [])
 	check(active_value is Array and not (active_value as Array).is_empty(), "mole spawns active targets")
@@ -121,6 +130,7 @@ func _check_mole(data: Dictionary, player: Dictionary) -> void:
 				break
 	check(bool(hit_result.get("ok", false)), "mole accepts a valid hole hit")
 	check(int(rules.state.get("hits", 0)) >= 1, "mole increases hit count")
+	check(float(rules.state.get("hammerCooldown", 0.0)) > 0.0, "mole hammer enters cooldown after a hit")
 	var snapshot: Dictionary = rules.snapshot()
 	var restored = MOLE_RULES.new()
 	check(restored.restore(snapshot), "mole snapshot restores")
@@ -135,8 +145,19 @@ func _check_mole(data: Dictionary, player: Dictionary) -> void:
 	_tick_seconds(deterministic_a, 2.0)
 	_tick_seconds(deterministic_b, 2.0)
 	check(deterministic_a.state.get("active") == deterministic_b.state.get("active"), "mole spawn schedule is seed deterministic")
-	_tick_seconds(rules, 61.0)
-	check(str(rules.state.get("phase", "")) == "result", "mole finishes when the arcade clock ends")
+	var kinds := {}
+	for raw in rules.state.get("active", []):
+		if raw is Dictionary:
+			kinds[str(raw.get("kind", ""))] = true
+	check(kinds.has("normal") or kinds.has("golden") or kinds.has("time") or kinds.has("chain"), "mole spawns reward targets")
+	var shields := int(rules.state.get("shields", 0))
+	while shields > 0 and str(rules.state.get("phase", "")) == "playing":
+		_tick_seconds(rules, 1.0)
+		shields = int(rules.state.get("shields", 0))
+	check(str(rules.state.get("phase", "")) == "result", "mole ends when all shields are lost")
+	var broken: Dictionary = rules.snapshot().duplicate(true)
+	broken.holes = []
+	check(not MOLE_RULES.new().restore(broken), "mole rejects a broken dynamic hole layout")
 
 
 func _tick_seconds(rules, seconds: float) -> void:

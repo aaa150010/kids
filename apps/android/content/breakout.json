@@ -8,7 +8,7 @@
       "levelNumber": 1,
       "mode": "adventure",
       "band": "easy",
-      "minAge": 4,
+      "minAge": 6,
       "title": "第一面小砖墙",
       "rows": [
         "E.AAA....",
@@ -46,7 +46,7 @@
       "levelNumber": 2,
       "mode": "adventure",
       "band": "easy",
-      "minAge": 4,
+      "minAge": 6,
       "title": "左右双门",
       "rows": [
         "BB..E..BB",
@@ -84,7 +84,7 @@
       "levelNumber": 3,
       "mode": "adventure",
       "band": "easy",
-      "minAge": 4,
+      "minAge": 6,
       "title": "蓝色屋顶",
       "rows": [
         "..D.EED.E",
@@ -122,7 +122,7 @@
       "levelNumber": 4,
       "mode": "adventure",
       "band": "easy",
-      "minAge": 4,
+      "minAge": 6,
       "title": "彩旗小院",
       "rows": [
         "AAA...EEE",
@@ -160,7 +160,7 @@
       "levelNumber": 5,
       "mode": "adventure",
       "band": "easy",
-      "minAge": 5,
+      "minAge": 6,
       "title": "风车四叶",
       "rows": [
         "BB..CC.EB",
@@ -198,7 +198,7 @@
       "levelNumber": 6,
       "mode": "adventure",
       "band": "easy",
-      "minAge": 5,
+      "minAge": 6,
       "title": "小爱心钟楼",
       "rows": [
         "A.A.AEA.A",
@@ -859,7 +859,7 @@
       "levelNumber": 1,
       "mode": "classic",
       "band": "easy",
-      "minAge": 4,
+      "minAge": 6,
       "title": "双人彩瓦",
       "rows": [
         "AAAEBBB.C",
@@ -897,7 +897,7 @@
       "levelNumber": 2,
       "mode": "classic",
       "band": "easy",
-      "minAge": 4,
+      "minAge": 6,
       "title": "双门小院",
       "rows": [
         "DD.CC.BB.",

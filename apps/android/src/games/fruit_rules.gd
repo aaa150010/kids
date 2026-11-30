@@ -13,6 +13,7 @@ const DEFAULT_FRUIT_RADIUS := 0.058
 const DEFAULT_MIN_ACTIVE := 2
 const DEFAULT_TARGET_TOP_MIN := 0.12
 const DEFAULT_TARGET_TOP_MAX := 0.30
+const DEFAULT_SKILL_DURATION := 3.0
 
 const FALLBACK_FRUITS := [
 	{"id":"watermelon","name":"西瓜","color":"#58a85c","flesh":"#ee6f65","leaf":"#2f6d42","shape":"watermelon"},
@@ -47,6 +48,8 @@ func create_session(context: Dictionary) -> Dictionary:
 	var config := _sanitize_config(context.get("config"), difficulty, specials if specials is Dictionary else {}, mode)
 	var palette_source: Variant = context.get("fruitTypes", content_data.get("fruits", ContentDB.fruit_types()))
 	var palette := _sanitize_palette(palette_source)
+	var missions := _sanitize_missions(content_data.get("missions", []))
+	var stages := _sanitize_stages(content_data.get("stages", []))
 	var initial_remaining := float(config.challengeSeconds) if mode == "challenge" else 0.0
 	state.merge({
 		"snapshotVersion": VERSION,
@@ -77,6 +80,13 @@ func create_session(context: Dictionary) -> Dictionary:
 		"waveSpawned": 0,
 		"launchIndex": 0,
 		"volleys": 0,
+		"missionIndex": 0,
+		"missions": missions,
+		"stageIndex": 0,
+		"stages": stages,
+		"skill": "",
+		"skillUntil": 0.0,
+		"goldSliced": 0,
 		"closing": false,
 		"winner": -1,
 	}, true)
@@ -107,6 +117,11 @@ func handle_input(action: Dictionary) -> Dictionary:
 		state.launchIndex = 0
 		state.volleys = 0
 		state.closing = false
+		state.missionIndex = 0
+		state.stageIndex = 0
+		state.skill = ""
+		state.skillUntil = 0.0
+		state.goldSliced = 0
 		state.reported = false
 		if str(state.modeId) == "challenge":
 			state.remaining = float(state.config.challengeSeconds)
@@ -136,6 +151,9 @@ func tick(delta: float) -> bool:
 			state.combo = 0
 	if str(state.get("modeId", "")) == "challenge":
 		state.remaining = maxf(0.0, float(state.get("remaining", 0.0)) - step)
+	if not str(state.get("skill", "")).is_empty() and float(state.get("elapsed", 0.0)) >= float(state.get("skillUntil", 0.0)):
+		state.skill = ""
+		_add_event({"type":"skill_end"})
 	var changed := false
 	var kept: Array = []
 	var fruit_values: Variant = state.get("fruits", [])
@@ -177,8 +195,9 @@ func tick(delta: float) -> bool:
 		if expected_wave > int(state.get("wave", 1)):
 			state.wave = expected_wave
 			state.waveSpawned = 0
+			_advance_stage()
 			state.nextSpawn = minf(float(state.nextSpawn), float(state.elapsed) + 0.18)
-			_add_event({"type":"wave", "wave":expected_wave, "closing":bool(state.get("closing", false))})
+			_add_event({"type":"wave", "wave":expected_wave, "closing":bool(state.get("closing", false)), "stage":int(state.get("stageIndex", 0))})
 			changed = true
 		if remaining <= 0.0:
 			_sync_rng_state()
@@ -210,8 +229,9 @@ func tick(delta: float) -> bool:
 			if int(state.wave) < waves:
 				state.wave = int(state.wave) + 1
 				state.waveSpawned = 0
+				_advance_stage()
 				state.nextSpawn = float(state.elapsed) + 0.36
-				_add_event({"type":"wave", "wave":int(state.wave)})
+				_add_event({"type":"wave", "wave":int(state.wave), "stage":int(state.get("stageIndex", 0))})
 				changed = true
 			elif int(state.spawned) >= total:
 				_sync_rng_state()
@@ -286,6 +306,15 @@ func _slice_segment(from_value: Variant, to_value: Variant, tap: bool = false) -
 			continue
 		changed = true
 		var special := str(fruit.get("special", ""))
+		if special in ["frost", "magnet", "blade"]:
+			_apply_skill(special)
+			events.append({
+				"type":"skill",
+				"special":special,
+				"x":float(fruit.get("x", 0.5)),
+				"y":float(fruit.get("y", 0.5)),
+			})
+			continue
 		if special == "bomb":
 			var penalty := maxi(0, int(state.config.bombPenalty))
 			var applied := mini(int(state.score), penalty)
@@ -313,6 +342,7 @@ func _slice_segment(from_value: Variant, to_value: Variant, tap: bool = false) -
 		var points := 10 + maxi(0, int(state.combo) - 1) * 2
 		if special == "bonus":
 			points += maxi(0, int(state.config.bonusPoints))
+			state.goldSliced = int(state.get("goldSliced", 0)) + 1
 		state.score = int(state.score) + points
 		state.sliced = int(state.sliced) + 1
 		var event_slice_angle := (float(fruit.get("rotation", 0.0)) + PI * 0.5) if tap_action else slice_angle
@@ -343,6 +373,7 @@ func _slice_segment(from_value: Variant, to_value: Variant, tap: bool = false) -
 				"y":float(fruit.get("y", 0.5)),
 			})
 	state.fruits = kept
+	_check_mission(events)
 	_add_events(events)
 	return {
 		"ok": true,
@@ -410,6 +441,8 @@ func _spawn_one() -> void:
 			special = "bomb"
 		elif random.generator.randf() < bonus_chance:
 			special = "bonus"
+		elif random.generator.randf() < float(config.get("specialFruitChance", 0.07)):
+			special = str(["frost", "magnet", "blade"][random.generator.randi_range(0, 2)])
 	var launch := _launch_descriptor(mode, config, int(state.get("launchIndex", 0)))
 	var start := Vector2(float(launch.startX), float(launch.startY))
 	var target_x := float(launch.targetX)
@@ -452,7 +485,49 @@ func _spawn_one() -> void:
 	state.launchIndex = int(state.get("launchIndex", 0)) + 1
 	state.spawned = int(state.get("spawned", 0)) + 1
 	state.waveSpawned = int(state.get("waveSpawned", 0)) + 1
+	state.stageIndex = clampi(int(state.get("stageIndex", 0)), 0, maxi(0, (state.get("stages", []) as Array).size() - 1))
 	_sync_rng_state()
+
+
+func _apply_skill(kind: String) -> void:
+	state.skill = kind
+	state.skillUntil = float(state.get("elapsed", 0.0)) + DEFAULT_SKILL_DURATION
+	_add_event({"type":"skill_start", "skill":kind})
+
+
+func _advance_stage() -> void:
+	var stages: Array = state.get("stages", [])
+	if stages.is_empty():
+		return
+	state.stageIndex = (int(state.get("stageIndex", 0)) + 1) % stages.size()
+
+
+func _check_mission(events: Array) -> void:
+	var missions: Array = state.get("missions", [])
+	var index := int(state.get("missionIndex", 0))
+	if index >= missions.size():
+		return
+	var mission: Dictionary = missions[index]
+	var current := 0
+	var target := maxi(1, int(mission.get("target", 1)))
+	match str(mission.get("type", "")):
+		"combo":
+			current = int(state.get("maxCombo", 0))
+		"sliced":
+			current = int(state.get("sliced", 0))
+		"gold":
+			current = int(state.get("goldSliced", 0))
+	if current < target:
+		return
+	var reward := maxi(0, int(mission.get("reward", 0)))
+	state.score = int(state.get("score", 0)) + reward
+	state.missionIndex = index + 1
+	events.append({
+		"type":"mission",
+		"id":str(mission.get("id", "")),
+		"name":str(mission.get("name", "")),
+		"reward":reward,
+	})
 
 
 func _launch_descriptor(mode: String, config: Dictionary, index: int) -> Dictionary:
@@ -575,6 +650,50 @@ func _sanitize_palette(value: Variant) -> Array:
 	return result
 
 
+func _sanitize_missions(value: Variant) -> Array:
+	var result: Array = []
+	if value is Array:
+		for raw in value:
+			if not raw is Dictionary:
+				continue
+			var identifier := str(raw.get("id", "")).strip_edges()
+			var kind := str(raw.get("type", "")).strip_edges()
+			if identifier.is_empty() or not kind in ["combo", "sliced", "gold"]:
+				continue
+			result.append({
+				"id": identifier,
+				"name": str(raw.get("name", identifier)),
+				"type": kind,
+				"target": maxi(1, int(raw.get("target", 1))),
+				"reward": maxi(0, int(raw.get("reward", 0))),
+			})
+	return result
+
+
+func _sanitize_stages(value: Variant) -> Array:
+	var result: Array = []
+	if value is Array:
+		for raw in value:
+			if not raw is Dictionary:
+				continue
+			var identifier := str(raw.get("id", "")).strip_edges()
+			if identifier.is_empty():
+				continue
+			var sky: Array = []
+			var sky_value: Variant = raw.get("sky", [])
+			if sky_value is Array:
+				for color in sky_value:
+					sky.append(str(color))
+			result.append({
+				"id": identifier,
+				"name": str(raw.get("name", identifier)),
+				"sky": sky,
+				"ground": str(raw.get("ground", "#d8f0c8")),
+				"accent": str(raw.get("accent", "#8bbf86")),
+			})
+	return result
+
+
 func _sanitize_config(value: Variant, difficulty: String, specials: Dictionary = {}, mode: String = "practice") -> Dictionary:
 	var source: Dictionary = value if value is Dictionary else {}
 	var bomb_special: Variant = specials.get("bomb", {})
@@ -616,6 +735,7 @@ func _sanitize_config(value: Variant, difficulty: String, specials: Dictionary =
 		"volleyMax": clampi(_int_or(source.get("volleyMax"), volley_max_default), 1, 5),
 		"bombChance": clampf(_float_or(source.get("bombChance"), bomb_default), 0.0, 1.0),
 		"bonusChance": clampf(_float_or(source.get("bonusChance"), _tuning_float(difficulty, "bonusChance", 0.10)), 0.0, 1.0),
+		"specialFruitChance": clampf(_float_or(source.get("specialFruitChance"), _tuning_float(difficulty, "specialFruitChance", 0.07)), 0.0, 0.35),
 		"comboWindow": clampf(_float_or(source.get("comboWindow"), _tuning_float(difficulty, "comboWindow", 0.46)), 0.05, 2.0),
 		"fruitRadius": clampf(_float_or(source.get("fruitRadius"), _tuning_float(difficulty, "fruitRadius", DEFAULT_FRUIT_RADIUS)), 0.032, 0.10),
 		"gravity": clampf(_float_or(source.get("gravity"), _tuning_float(difficulty, "gravity", 1.9)), 1.0, 3.2),
@@ -752,7 +872,7 @@ func _valid_fruits(value: Variant, palette: Array, mode: String, config: Diction
 		if not palette_ids.has(str(fruit.kind)):
 			return false
 		var special := str(fruit.special)
-		if not special in ["", "bomb", "bonus"]:
+		if not special in ["", "bomb", "bonus", "frost", "magnet", "blade"]:
 			return false
 		if mode == "practice" and not special.is_empty():
 			return false

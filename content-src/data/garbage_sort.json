@@ -103,7 +103,7 @@
   ],
   "levels": [
     {
-      "id":"garbage-a-e01","mode":"adventure","band":"easy","minAge":4,"levelNumber":1,"template":"four-bins",
+      "id":"garbage-a-e01","mode":"adventure","band":"easy","minAge":6,"levelNumber":1,"template":"four-bins",
       "title":"第一只环保袋","items":["clean-plastic-bottle","expired-tablets","apple-core","used-tissue"],
       "solution":["recyclable","hazardous","kitchen","other"],
       "hint":"四件物品各对应一只桶，先看物品本身再点。",
@@ -111,7 +111,7 @@
       "explanation":"每一件生活物品都有去处；先找出它属于哪一类，再投放。"
     },
     {
-      "id":"garbage-a-e02","mode":"adventure","band":"easy","minAge":4,"levelNumber":2,"template":"four-bins",
+      "id":"garbage-a-e02","mode":"adventure","band":"easy","minAge":6,"levelNumber":2,"template":"four-bins",
       "title":"餐桌小帮手","items":["old-newspaper","expired-syrup-bottle","banana-peel","used-toilet-paper","flattened-cardboard-box"],
       "solution":["recyclable","hazardous","kitchen","other","recyclable"],
       "hint":"纸类和果皮看起来都能消失，但一个能回收，一个会腐烂。",
@@ -119,7 +119,7 @@
       "explanation":"干净纸张可以回收；过期药瓶要单独处理；果皮是厨余；脏纸巾是其他垃圾。"
     },
     {
-      "id":"garbage-a-e03","mode":"adventure","band":"easy","minAge":5,"levelNumber":3,"template":"clean-recycle",
+      "id":"garbage-a-e03","mode":"adventure","band":"easy","minAge":6,"levelNumber":3,"template":"clean-recycle",
       "title":"放学整理","items":["glass-jam-jar","used-fluorescent-tube","orange-peel","broken-ceramic-bowl","used-button-cell"],
       "solution":["recyclable","hazardous","kitchen","other","hazardous"],
       "hint":"灯管和电池都特殊，不能跟玻璃瓶混在一起。",
@@ -127,7 +127,7 @@
       "explanation":"玻璃瓶可回收；灯管和电池有害；橙子皮是厨余；陶瓷碗破后属于其他垃圾。"
     },
     {
-      "id":"garbage-a-e04","mode":"adventure","band":"easy","minAge":5,"levelNumber":4,"template":"kitchen-cycle",
+      "id":"garbage-a-e04","mode":"adventure","band":"easy","minAge":6,"levelNumber":4,"template":"kitchen-cycle",
       "title":"厨房四只桶","items":["empty-aluminum-can","swollen-phone-battery","watermelon-rind","wrapped-broken-mirror","eggshell","rinsed-milk-carton"],
       "solution":["recyclable","hazardous","kitchen","other","kitchen","recyclable"],
       "hint":"厨房里不只有果皮和蛋壳，也有可以回收的包装。",
@@ -295,7 +295,7 @@
       "explanation":"四样金属和玻璃可回收；相纸、药膏和硒鼓有害；香蕉皮是厨余；口香糖与蜡笔头是其他垃圾。"
     },
     {
-      "id":"garbage-c-e01","mode":"classic","band":"easy","minAge":4,"levelNumber":1,"template":"four-bins",
+      "id":"garbage-c-e01","mode":"classic","band":"easy","minAge":6,"levelNumber":1,"template":"four-bins",
       "title":"四桶一起分","items":["old-magazine","expired-tablets","apple-core","used-tissue","plain-paper-envelope","used-toilet-paper"],
       "solution":["recyclable","hazardous","kitchen","other","recyclable","other"],
       "hint":"两个人轮流，一人分一件，共享同一份环保分。",

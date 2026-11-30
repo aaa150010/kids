@@ -4,53 +4,53 @@
     {
       "id": "sentence-station-01",
       "band": "easy",
-      "minAge": 4,
+      "minAge":6,
       "title": "清早小站",
       "sentences": [
-        {"id":"sentence-001","band":"easy","minAge":4,"prompt":"早晨出门，妈妈在校门口和你道别。","chunks":[{"id":"a","text":"妈妈"},{"id":"b","text":"在校门口"},{"id":"c","text":"向我"},{"id":"d","text":"挥手。"}],"answerOrder":["a","b","c","d"],"fullSentence":"妈妈在校门口向我挥手。","explanation":"先说“妈妈”，再说她“在哪里”和“做什么”，句子顺序就清楚了。","narration":"早晨出门时，妈妈来道别。请把词卡排成一句通顺的话。","skill":"language"},
-        {"id":"sentence-002","band":"easy","minAge":4,"prompt":"把书包里的东西介绍给大家。","chunks":[{"id":"a","text":"我的"},{"id":"b","text":"小书包"},{"id":"c","text":"里"},{"id":"d","text":"有"},{"id":"e","text":"一本图画书。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"我的小书包里有一本图画书。","explanation":"“我的”说明是谁的书包，“一本”说明图画书的数量。","narration":"来介绍小书包里的东西吧。把词卡一张一张接起来。","skill":"language"},
-        {"id":"sentence-003","band":"easy","minAge":4,"prompt":"小朋友准备坐火车去公园。","chunks":[{"id":"a","text":"我"},{"id":"b","text":"坐上"},{"id":"c","text":"红红的小火车"},{"id":"d","text":"去公园。"}],"answerOrder":["a","b","c","d"],"fullSentence":"我坐上红红的小火车去公园。","explanation":"先说“我”，再说坐什么、去哪里，动作顺序很自然。","narration":"小火车要开去公园了。请把谁、坐什么、去哪里排清楚。","skill":"language"},
-        {"id":"sentence-004","band":"easy","minAge":4,"prompt":"坐在车厢里，看看窗外的天空。","chunks":[{"id":"a","text":"窗外"},{"id":"b","text":"飘着"},{"id":"c","text":"几朵"},{"id":"d","text":"白云。"}],"answerOrder":["a","b","c","d"],"fullSentence":"窗外飘着几朵白云。","explanation":"“窗外”交代地点，“几朵”放在“白云”前面说明数量。","narration":"看看车窗外。白云是什么样子的？把词卡排好。","skill":"language"},
-        {"id":"sentence-005","band":"easy","minAge":4,"prompt":"到站了，大家要安全地下车。","chunks":[{"id":"a","text":"我们"},{"id":"b","text":"排好队"},{"id":"c","text":"慢慢"},{"id":"d","text":"下车。"}],"answerOrder":["a","b","c","d"],"fullSentence":"我们排好队慢慢下车。","explanation":"“排好队”说明下车前怎样做，“慢慢”说明下车时不能着急。","narration":"到站了，请排好队下车。把动作的顺序接出来。","skill":"language"}
+        {"id":"sentence-001","band":"easy","minAge":6,"prompt":"早晨出门，妈妈在校门口和你道别。","chunks":[{"id":"a","text":"妈妈"},{"id":"b","text":"在校门口"},{"id":"c","text":"向我"},{"id":"d","text":"挥手。"}],"answerOrder":["a","b","c","d"],"fullSentence":"妈妈在校门口向我挥手。","explanation":"先说“妈妈”，再说她“在哪里”和“做什么”，句子顺序就清楚了。","narration":"早晨出门时，妈妈来道别。请把词卡排成一句通顺的话。","skill":"language"},
+        {"id":"sentence-002","band":"easy","minAge":6,"prompt":"把书包里的东西介绍给大家。","chunks":[{"id":"a","text":"我的"},{"id":"b","text":"小书包"},{"id":"c","text":"里"},{"id":"d","text":"有"},{"id":"e","text":"一本图画书。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"我的小书包里有一本图画书。","explanation":"“我的”说明是谁的书包，“一本”说明图画书的数量。","narration":"来介绍小书包里的东西吧。把词卡一张一张接起来。","skill":"language"},
+        {"id":"sentence-003","band":"easy","minAge":6,"prompt":"小朋友准备坐火车去公园。","chunks":[{"id":"a","text":"我"},{"id":"b","text":"坐上"},{"id":"c","text":"红红的小火车"},{"id":"d","text":"去公园。"}],"answerOrder":["a","b","c","d"],"fullSentence":"我坐上红红的小火车去公园。","explanation":"先说“我”，再说坐什么、去哪里，动作顺序很自然。","narration":"小火车要开去公园了。请把谁、坐什么、去哪里排清楚。","skill":"language"},
+        {"id":"sentence-004","band":"easy","minAge":6,"prompt":"坐在车厢里，看看窗外的天空。","chunks":[{"id":"a","text":"窗外"},{"id":"b","text":"飘着"},{"id":"c","text":"几朵"},{"id":"d","text":"白云。"}],"answerOrder":["a","b","c","d"],"fullSentence":"窗外飘着几朵白云。","explanation":"“窗外”交代地点，“几朵”放在“白云”前面说明数量。","narration":"看看车窗外。白云是什么样子的？把词卡排好。","skill":"language"},
+        {"id":"sentence-005","band":"easy","minAge":6,"prompt":"到站了，大家要安全地下车。","chunks":[{"id":"a","text":"我们"},{"id":"b","text":"排好队"},{"id":"c","text":"慢慢"},{"id":"d","text":"下车。"}],"answerOrder":["a","b","c","d"],"fullSentence":"我们排好队慢慢下车。","explanation":"“排好队”说明下车前怎样做，“慢慢”说明下车时不能着急。","narration":"到站了，请排好队下车。把动作的顺序接出来。","skill":"language"}
       ]
     },
     {
       "id": "sentence-station-02",
       "band": "easy",
-      "minAge": 4,
+      "minAge":6,
       "title": "早餐小桌",
       "sentences": [
-        {"id":"sentence-006","band":"easy","minAge":4,"prompt":"桌上摆着香香的早餐。","chunks":[{"id":"a","text":"牛奶"},{"id":"b","text":"和面包"},{"id":"c","text":"放在"},{"id":"d","text":"桌子上。"}],"answerOrder":["a","b","c","d"],"fullSentence":"牛奶和面包放在桌子上。","explanation":"“牛奶和面包”一起作主语，后面说它们放在哪里。","narration":"桌上有什么？它们放在哪里？请把词卡接好。","skill":"language"},
-        {"id":"sentence-007","band":"easy","minAge":4,"prompt":"请把勺子的位置说清楚。","chunks":[{"id":"a","text":"小勺子"},{"id":"b","text":"放在"},{"id":"c","text":"小碗的"},{"id":"d","text":"旁边。"}],"answerOrder":["a","b","c","d"],"fullSentence":"小勺子放在小碗的旁边。","explanation":"“小碗的旁边”说明具体位置，句子就会更准确。","narration":"勺子在小碗哪里呢？请把词卡排成一句完整的话。","skill":"language"},
-        {"id":"sentence-008","band":"easy","minAge":4,"prompt":"妹妹想吃苹果，把她的动作说完整。","chunks":[{"id":"a","text":"妹妹"},{"id":"b","text":"拿起"},{"id":"c","text":"一个苹果"},{"id":"d","text":"咬了一口。"}],"answerOrder":["a","b","c","d"],"fullSentence":"妹妹拿起一个苹果咬了一口。","explanation":"先“拿起”再“咬”，两个动作按发生的先后排列。","narration":"妹妹吃苹果了。请你按先后顺序接车厢。","skill":"language"},
-        {"id":"sentence-009","band":"easy","minAge":4,"prompt":"爸爸把热乎乎的早饭端来了。","chunks":[{"id":"a","text":"爸爸"},{"id":"b","text":"给我"},{"id":"c","text":"端来"},{"id":"d","text":"一碗热粥。"}],"answerOrder":["a","b","c","d"],"fullSentence":"爸爸给我端来一碗热粥。","explanation":"“给我”说明粥是端给谁的，“一碗”说明数量。","narration":"爸爸端来了什么？请把词卡排通顺。","skill":"language"},
-        {"id":"sentence-010","band":"easy","minAge":4,"prompt":"吃完早餐，自己收拾桌面。","chunks":[{"id":"a","text":"我"},{"id":"b","text":"把空碗"},{"id":"c","text":"放进"},{"id":"d","text":"厨房。"}],"answerOrder":["a","b","c","d"],"fullSentence":"我把空碗放进厨房。","explanation":"“把空碗”放在动作前面，说明被收拾的是什么东西。","narration":"吃完早餐要收拾桌面。请把谁、把什么、放到哪里排清楚。","skill":"language"}
+        {"id":"sentence-006","band":"easy","minAge":6,"prompt":"桌上摆着香香的早餐。","chunks":[{"id":"a","text":"牛奶"},{"id":"b","text":"和面包"},{"id":"c","text":"放在"},{"id":"d","text":"桌子上。"}],"answerOrder":["a","b","c","d"],"fullSentence":"牛奶和面包放在桌子上。","explanation":"“牛奶和面包”一起作主语，后面说它们放在哪里。","narration":"桌上有什么？它们放在哪里？请把词卡接好。","skill":"language"},
+        {"id":"sentence-007","band":"easy","minAge":6,"prompt":"请把勺子的位置说清楚。","chunks":[{"id":"a","text":"小勺子"},{"id":"b","text":"放在"},{"id":"c","text":"小碗的"},{"id":"d","text":"旁边。"}],"answerOrder":["a","b","c","d"],"fullSentence":"小勺子放在小碗的旁边。","explanation":"“小碗的旁边”说明具体位置，句子就会更准确。","narration":"勺子在小碗哪里呢？请把词卡排成一句完整的话。","skill":"language"},
+        {"id":"sentence-008","band":"easy","minAge":6,"prompt":"妹妹想吃苹果，把她的动作说完整。","chunks":[{"id":"a","text":"妹妹"},{"id":"b","text":"拿起"},{"id":"c","text":"一个苹果"},{"id":"d","text":"咬了一口。"}],"answerOrder":["a","b","c","d"],"fullSentence":"妹妹拿起一个苹果咬了一口。","explanation":"先“拿起”再“咬”，两个动作按发生的先后排列。","narration":"妹妹吃苹果了。请你按先后顺序接车厢。","skill":"language"},
+        {"id":"sentence-009","band":"easy","minAge":6,"prompt":"爸爸把热乎乎的早饭端来了。","chunks":[{"id":"a","text":"爸爸"},{"id":"b","text":"给我"},{"id":"c","text":"端来"},{"id":"d","text":"一碗热粥。"}],"answerOrder":["a","b","c","d"],"fullSentence":"爸爸给我端来一碗热粥。","explanation":"“给我”说明粥是端给谁的，“一碗”说明数量。","narration":"爸爸端来了什么？请把词卡排通顺。","skill":"language"},
+        {"id":"sentence-010","band":"easy","minAge":6,"prompt":"吃完早餐，自己收拾桌面。","chunks":[{"id":"a","text":"我"},{"id":"b","text":"把空碗"},{"id":"c","text":"放进"},{"id":"d","text":"厨房。"}],"answerOrder":["a","b","c","d"],"fullSentence":"我把空碗放进厨房。","explanation":"“把空碗”放在动作前面，说明被收拾的是什么东西。","narration":"吃完早餐要收拾桌面。请把谁、把什么、放到哪里排清楚。","skill":"language"}
       ]
     },
     {
       "id": "sentence-station-03",
       "band": "easy",
-      "minAge": 5,
+      "minAge":6,
       "title": "公园草地",
       "sentences": [
-        {"id":"sentence-011","band":"easy","minAge":5,"prompt":"草地上的小朋友正在做什么？","chunks":[{"id":"a","text":"小朋友"},{"id":"b","text":"在草地上"},{"id":"c","text":"快乐地"},{"id":"d","text":"追泡泡。"}],"answerOrder":["a","b","c","d"],"fullSentence":"小朋友在草地上快乐地追泡泡。","explanation":"先说谁，再说在哪里、怎样做，最后说做什么。","narration":"公园里真热闹。请把小朋友的动作排完整。","skill":"language"},
-        {"id":"sentence-012","band":"easy","minAge":5,"prompt":"抬头看看树上的小鸟。","chunks":[{"id":"a","text":"一只小鸟"},{"id":"b","text":"站在"},{"id":"c","text":"树枝上"},{"id":"d","text":"唱歌。"}],"answerOrder":["a","b","c","d"],"fullSentence":"一只小鸟站在树枝上唱歌。","explanation":"“一只”说明数量，“站在树枝上”说明小鸟的位置。","narration":"小鸟在树上。请听听它在哪里唱歌，再把词卡排好。","skill":"language"},
-        {"id":"sentence-013","band":"easy","minAge":5,"prompt":"风筝乘着风，发生了什么变化？","chunks":[{"id":"a","text":"风筝"},{"id":"b","text":"乘着风"},{"id":"c","text":"越飞"},{"id":"d","text":"越高。"}],"answerOrder":["a","b","c","d"],"fullSentence":"风筝乘着风越飞越高。","explanation":"“越飞越高”说明风筝在风里不断向上飞。","narration":"风筝飞起来了。请你用词卡说说它怎样越飞越高。","skill":"language"},
-        {"id":"sentence-014","band":"easy","minAge":5,"prompt":"弟弟想玩滑梯，先把动作顺序想一想。","chunks":[{"id":"a","text":"弟弟"},{"id":"b","text":"先排队"},{"id":"c","text":"再"},{"id":"d","text":"滑下"},{"id":"e","text":"滑梯。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"弟弟先排队再滑下滑梯。","explanation":"“先”和“再”把排队与滑滑梯的先后顺序说明白了。","narration":"玩滑梯要先做什么，再做什么？请把词卡按顺序接好。","skill":"language"},
-        {"id":"sentence-015","band":"easy","minAge":5,"prompt":"太阳落山了，大家准备回家。","chunks":[{"id":"a","text":"太阳"},{"id":"b","text":"慢慢"},{"id":"c","text":"落下山，"},{"id":"d","text":"我们"},{"id":"e","text":"该回家啦。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"太阳慢慢落下山，我们该回家啦。","explanation":"逗号把“太阳落山”和“大家回家”分成两个相连的意思。","narration":"太阳要落山了。请把两个小意思用逗号接在一起。","skill":"language"}
+        {"id":"sentence-011","band":"easy","minAge":6,"prompt":"草地上的小朋友正在做什么？","chunks":[{"id":"a","text":"小朋友"},{"id":"b","text":"在草地上"},{"id":"c","text":"快乐地"},{"id":"d","text":"追泡泡。"}],"answerOrder":["a","b","c","d"],"fullSentence":"小朋友在草地上快乐地追泡泡。","explanation":"先说谁，再说在哪里、怎样做，最后说做什么。","narration":"公园里真热闹。请把小朋友的动作排完整。","skill":"language"},
+        {"id":"sentence-012","band":"easy","minAge":6,"prompt":"抬头看看树上的小鸟。","chunks":[{"id":"a","text":"一只小鸟"},{"id":"b","text":"站在"},{"id":"c","text":"树枝上"},{"id":"d","text":"唱歌。"}],"answerOrder":["a","b","c","d"],"fullSentence":"一只小鸟站在树枝上唱歌。","explanation":"“一只”说明数量，“站在树枝上”说明小鸟的位置。","narration":"小鸟在树上。请听听它在哪里唱歌，再把词卡排好。","skill":"language"},
+        {"id":"sentence-013","band":"easy","minAge":6,"prompt":"风筝乘着风，发生了什么变化？","chunks":[{"id":"a","text":"风筝"},{"id":"b","text":"乘着风"},{"id":"c","text":"越飞"},{"id":"d","text":"越高。"}],"answerOrder":["a","b","c","d"],"fullSentence":"风筝乘着风越飞越高。","explanation":"“越飞越高”说明风筝在风里不断向上飞。","narration":"风筝飞起来了。请你用词卡说说它怎样越飞越高。","skill":"language"},
+        {"id":"sentence-014","band":"easy","minAge":6,"prompt":"弟弟想玩滑梯，先把动作顺序想一想。","chunks":[{"id":"a","text":"弟弟"},{"id":"b","text":"先排队"},{"id":"c","text":"再"},{"id":"d","text":"滑下"},{"id":"e","text":"滑梯。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"弟弟先排队再滑下滑梯。","explanation":"“先”和“再”把排队与滑滑梯的先后顺序说明白了。","narration":"玩滑梯要先做什么，再做什么？请把词卡按顺序接好。","skill":"language"},
+        {"id":"sentence-015","band":"easy","minAge":6,"prompt":"太阳落山了，大家准备回家。","chunks":[{"id":"a","text":"太阳"},{"id":"b","text":"慢慢"},{"id":"c","text":"落下山，"},{"id":"d","text":"我们"},{"id":"e","text":"该回家啦。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"太阳慢慢落下山，我们该回家啦。","explanation":"逗号把“太阳落山”和“大家回家”分成两个相连的意思。","narration":"太阳要落山了。请把两个小意思用逗号接在一起。","skill":"language"}
       ]
     },
     {
       "id": "sentence-station-04",
       "band": "easy",
-      "minAge": 5,
+      "minAge":6,
       "title": "家里小帮手",
       "sentences": [
-        {"id":"sentence-016","band":"easy","minAge":5,"prompt":"吃饭前，请妈妈坐到桌边。","chunks":[{"id":"a","text":"我"},{"id":"b","text":"搬来"},{"id":"c","text":"一把椅子"},{"id":"d","text":"请妈妈"},{"id":"e","text":"坐下。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"我搬来一把椅子请妈妈坐下。","explanation":"先搬椅子，再请妈妈坐下，两个动作前后相连。","narration":"你是家里的小帮手。请把搬椅子和请妈妈坐下的顺序排好。","skill":"language"},
-        {"id":"sentence-017","band":"easy","minAge":5,"prompt":"姐姐照顾窗边的花儿。","chunks":[{"id":"a","text":"姐姐"},{"id":"b","text":"拿着小水壶"},{"id":"c","text":"给窗边的"},{"id":"d","text":"花儿"},{"id":"e","text":"浇水。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"姐姐拿着小水壶给窗边的花儿浇水。","explanation":"“拿着小水壶”说明用什么浇水，“窗边的”说明是哪里的花。","narration":"姐姐在照顾花儿。请把拿着什么、给谁浇水接完整。","skill":"language"},
-        {"id":"sentence-018","band":"easy","minAge":5,"prompt":"弟弟要把积木收好。","chunks":[{"id":"a","text":"弟弟"},{"id":"b","text":"把积木"},{"id":"c","text":"一块块"},{"id":"d","text":"收回"},{"id":"e","text":"盒子里。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"弟弟把积木一块块收回盒子里。","explanation":"“一块块”说明积木被怎样收，“盒子里”说明收到哪里。","narration":"玩具要回家。请把弟弟收积木的句子接起来。","skill":"language"},
-        {"id":"sentence-019","band":"easy","minAge":5,"prompt":"擦桌子要用两块不同的布。","chunks":[{"id":"a","text":"我"},{"id":"b","text":"先用湿布"},{"id":"c","text":"擦桌子，"},{"id":"d","text":"再用干布"},{"id":"e","text":"擦一遍。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"我先用湿布擦桌子，再用干布擦一遍。","explanation":"“先”和“再”说明用湿布、干布做事的先后顺序。","narration":"擦桌子也有顺序。请把先做什么、再做什么排清楚。","skill":"language"},
-        {"id":"sentence-020","band":"easy","minAge":5,"prompt":"妈妈看见你帮忙，会怎样夸你？","chunks":[{"id":"a","text":"妈妈"},{"id":"b","text":"笑着"},{"id":"c","text":"摸摸我的头"},{"id":"d","text":"夸我"},{"id":"e","text":"真能干。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"妈妈笑着摸摸我的头夸我真能干。","explanation":"“笑着”“摸摸我的头”“夸我”是按妈妈动作的先后排下来的。","narration":"妈妈来表扬你啦。请把她的动作接成一句通顺的话。","skill":"language"}
+        {"id":"sentence-016","band":"easy","minAge":6,"prompt":"吃饭前，请妈妈坐到桌边。","chunks":[{"id":"a","text":"我"},{"id":"b","text":"搬来"},{"id":"c","text":"一把椅子"},{"id":"d","text":"请妈妈"},{"id":"e","text":"坐下。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"我搬来一把椅子请妈妈坐下。","explanation":"先搬椅子，再请妈妈坐下，两个动作前后相连。","narration":"你是家里的小帮手。请把搬椅子和请妈妈坐下的顺序排好。","skill":"language"},
+        {"id":"sentence-017","band":"easy","minAge":6,"prompt":"姐姐照顾窗边的花儿。","chunks":[{"id":"a","text":"姐姐"},{"id":"b","text":"拿着小水壶"},{"id":"c","text":"给窗边的"},{"id":"d","text":"花儿"},{"id":"e","text":"浇水。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"姐姐拿着小水壶给窗边的花儿浇水。","explanation":"“拿着小水壶”说明用什么浇水，“窗边的”说明是哪里的花。","narration":"姐姐在照顾花儿。请把拿着什么、给谁浇水接完整。","skill":"language"},
+        {"id":"sentence-018","band":"easy","minAge":6,"prompt":"弟弟要把积木收好。","chunks":[{"id":"a","text":"弟弟"},{"id":"b","text":"把积木"},{"id":"c","text":"一块块"},{"id":"d","text":"收回"},{"id":"e","text":"盒子里。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"弟弟把积木一块块收回盒子里。","explanation":"“一块块”说明积木被怎样收，“盒子里”说明收到哪里。","narration":"玩具要回家。请把弟弟收积木的句子接起来。","skill":"language"},
+        {"id":"sentence-019","band":"easy","minAge":6,"prompt":"擦桌子要用两块不同的布。","chunks":[{"id":"a","text":"我"},{"id":"b","text":"先用湿布"},{"id":"c","text":"擦桌子，"},{"id":"d","text":"再用干布"},{"id":"e","text":"擦一遍。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"我先用湿布擦桌子，再用干布擦一遍。","explanation":"“先”和“再”说明用湿布、干布做事的先后顺序。","narration":"擦桌子也有顺序。请把先做什么、再做什么排清楚。","skill":"language"},
+        {"id":"sentence-020","band":"easy","minAge":6,"prompt":"妈妈看见你帮忙，会怎样夸你？","chunks":[{"id":"a","text":"妈妈"},{"id":"b","text":"笑着"},{"id":"c","text":"摸摸我的头"},{"id":"d","text":"夸我"},{"id":"e","text":"真能干。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"妈妈笑着摸摸我的头夸我真能干。","explanation":"“笑着”“摸摸我的头”“夸我”是按妈妈动作的先后排下来的。","narration":"妈妈来表扬你啦。请把她的动作接成一句通顺的话。","skill":"language"}
       ]
     },
     {
@@ -82,27 +82,27 @@
     {
       "id": "sentence-station-07",
       "band": "easy",
-      "minAge": 4,
+      "minAge":6,
       "title": "我会照顾自己",
       "sentences": [
-        {"id":"sentence-031","band":"easy","minAge":4,"prompt":"起床后，把自己的事情做好。","chunks":[{"id":"a","text":"我"},{"id":"b","text":"自己"},{"id":"c","text":"穿好衣服，"},{"id":"d","text":"再"},{"id":"e","text":"去洗脸。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"我自己穿好衣服，再去洗脸。","explanation":"“再”表示洗完脸是穿好衣服之后的事情。","narration":"早晨起床啦。请把穿衣服和洗脸的先后顺序排好。","skill":"language"},
-        {"id":"sentence-032","band":"easy","minAge":4,"prompt":"刷牙时要怎样照顾牙齿？","chunks":[{"id":"a","text":"刷牙时"},{"id":"b","text":"要"},{"id":"c","text":"从上往下"},{"id":"d","text":"轻轻刷"},{"id":"e","text":"每一颗牙。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"刷牙时要从上往下轻轻刷每一颗牙。","explanation":"“从上往下”“轻轻”说明刷牙方向与力度，“每一颗”说明不能漏掉。","narration":"刷刷小牙齿吧。请把方向和力度排成一句通顺的话。","skill":"language"},
-        {"id":"sentence-033","band":"easy","minAge":4,"prompt":"过马路前，安全步骤不能忘。","chunks":[{"id":"a","text":"过马路前"},{"id":"b","text":"先看"},{"id":"c","text":"红绿灯，"},{"id":"d","text":"再走"},{"id":"e","text":"斑马线。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"过马路前先看红绿灯，再走斑马线。","explanation":"“先”和“再”把看灯、走斑马线的安全顺序说明白了。","narration":"过马路要记住安全步骤。请把先做什么、再做什么排好。","skill":"language"},
-        {"id":"sentence-034","band":"easy","minAge":4,"prompt":"打喷嚏时，怎样保护大家？","chunks":[{"id":"a","text":"打喷嚏时"},{"id":"b","text":"用纸巾"},{"id":"c","text":"捂住口鼻，"},{"id":"d","text":"保护"},{"id":"e","text":"自己和别人。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"打喷嚏时用纸巾捂住口鼻，保护自己和别人。","explanation":"先写用纸巾做什么，再写这样做的原因，句子更完整。","narration":"打喷嚏时要做一件保护大家的事。请把词卡接好。","skill":"language"},
-        {"id":"sentence-035","band":"easy","minAge":4,"prompt":"睡觉前，把明天要用的书收好。","chunks":[{"id":"a","text":"睡觉前"},{"id":"b","text":"我"},{"id":"c","text":"把明天要用的书"},{"id":"d","text":"放进"},{"id":"e","text":"书包。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"睡觉前我把明天要用的书放进书包。","explanation":"“睡觉前”交代时间，“明天要用的”说明是哪几本书。","narration":"睡觉前还要准备明天。请把时间、书本和去处排成一句话。","skill":"language"}
+        {"id":"sentence-031","band":"easy","minAge":6,"prompt":"起床后，把自己的事情做好。","chunks":[{"id":"a","text":"我"},{"id":"b","text":"自己"},{"id":"c","text":"穿好衣服，"},{"id":"d","text":"再"},{"id":"e","text":"去洗脸。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"我自己穿好衣服，再去洗脸。","explanation":"“再”表示洗完脸是穿好衣服之后的事情。","narration":"早晨起床啦。请把穿衣服和洗脸的先后顺序排好。","skill":"language"},
+        {"id":"sentence-032","band":"easy","minAge":6,"prompt":"刷牙时要怎样照顾牙齿？","chunks":[{"id":"a","text":"刷牙时"},{"id":"b","text":"要"},{"id":"c","text":"从上往下"},{"id":"d","text":"轻轻刷"},{"id":"e","text":"每一颗牙。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"刷牙时要从上往下轻轻刷每一颗牙。","explanation":"“从上往下”“轻轻”说明刷牙方向与力度，“每一颗”说明不能漏掉。","narration":"刷刷小牙齿吧。请把方向和力度排成一句通顺的话。","skill":"language"},
+        {"id":"sentence-033","band":"easy","minAge":6,"prompt":"过马路前，安全步骤不能忘。","chunks":[{"id":"a","text":"过马路前"},{"id":"b","text":"先看"},{"id":"c","text":"红绿灯，"},{"id":"d","text":"再走"},{"id":"e","text":"斑马线。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"过马路前先看红绿灯，再走斑马线。","explanation":"“先”和“再”把看灯、走斑马线的安全顺序说明白了。","narration":"过马路要记住安全步骤。请把先做什么、再做什么排好。","skill":"language"},
+        {"id":"sentence-034","band":"easy","minAge":6,"prompt":"打喷嚏时，怎样保护大家？","chunks":[{"id":"a","text":"打喷嚏时"},{"id":"b","text":"用纸巾"},{"id":"c","text":"捂住口鼻，"},{"id":"d","text":"保护"},{"id":"e","text":"自己和别人。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"打喷嚏时用纸巾捂住口鼻，保护自己和别人。","explanation":"先写用纸巾做什么，再写这样做的原因，句子更完整。","narration":"打喷嚏时要做一件保护大家的事。请把词卡接好。","skill":"language"},
+        {"id":"sentence-035","band":"easy","minAge":6,"prompt":"睡觉前，把明天要用的书收好。","chunks":[{"id":"a","text":"睡觉前"},{"id":"b","text":"我"},{"id":"c","text":"把明天要用的书"},{"id":"d","text":"放进"},{"id":"e","text":"书包。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"睡觉前我把明天要用的书放进书包。","explanation":"“睡觉前”交代时间，“明天要用的”说明是哪几本书。","narration":"睡觉前还要准备明天。请把时间、书本和去处排成一句话。","skill":"language"}
       ]
     },
     {
       "id": "sentence-station-08",
       "band": "easy",
-      "minAge": 5,
+      "minAge":6,
       "title": "周末小帮手",
       "sentences": [
-        {"id":"sentence-036","band":"easy","minAge":5,"prompt":"周末和妈妈一起去买菜。","chunks":[{"id":"a","text":"周末"},{"id":"b","text":"我和妈妈"},{"id":"c","text":"去菜市场"},{"id":"d","text":"买回"},{"id":"e","text":"一篮青菜。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"周末我和妈妈去菜市场买回一篮青菜。","explanation":"“周末”交代时间，“我和妈妈”说明谁去买菜，“一篮”说明数量。","narration":"周末去菜市场啦。请把时间、人物和买回的东西接起来。","skill":"language"},
-        {"id":"sentence-037","band":"easy","minAge":5,"prompt":"妈妈把青菜洗得很干净。","chunks":[{"id":"a","text":"妈妈"},{"id":"b","text":"把青菜"},{"id":"c","text":"放进盆里，"},{"id":"d","text":"用清水"},{"id":"e","text":"洗得干干净净。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"妈妈把青菜放进盆里，用清水洗得干干净净。","explanation":"逗号前写放进盆里，逗号后写用清水洗，两个步骤很清楚。","narration":"青菜要洗干净。请把放进盆里和用清水洗的顺序排好。","skill":"language"},
-        {"id":"sentence-038","band":"easy","minAge":5,"prompt":"开饭前，你帮大家摆好什么？","chunks":[{"id":"a","text":"开饭前"},{"id":"b","text":"我"},{"id":"c","text":"帮大家"},{"id":"d","text":"摆好"},{"id":"e","text":"碗和筷子。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"开饭前我帮大家摆好碗和筷子。","explanation":"“开饭前”说明时间，“帮大家”说明为谁帮忙，“碗和筷子”是摆好的东西。","narration":"开饭前需要小帮手。请把时间、帮谁和摆放物品排清楚。","skill":"language"},
-        {"id":"sentence-039","band":"easy","minAge":5,"prompt":"妹妹是怎样扫地的？","chunks":[{"id":"a","text":"妹妹"},{"id":"b","text":"拿着扫帚"},{"id":"c","text":"把地上的纸屑"},{"id":"d","text":"扫进"},{"id":"e","text":"簸箕。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"妹妹拿着扫帚把地上的纸屑扫进簸箕。","explanation":"“拿着扫帚”说明用什么工具，“把纸屑”说明扫的是什么。","narration":"妹妹在扫地。请把工具、纸屑和簸箕的顺序接好。","skill":"language"},
-        {"id":"sentence-040","band":"easy","minAge":5,"prompt":"爸爸浇过水以后，花儿有什么变化？","chunks":[{"id":"a","text":"爸爸"},{"id":"b","text":"给阳台上的花"},{"id":"c","text":"浇了水，"},{"id":"d","text":"花儿"},{"id":"e","text":"看起来更有精神了。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"爸爸给阳台上的花浇了水，花儿看起来更有精神了。","explanation":"逗号前写爸爸浇花，逗号后写花儿的变化，意思连得很自然。","narration":"爸爸给花浇水了。请把浇水前后的变化接成一句话。","skill":"language"}
+        {"id":"sentence-036","band":"easy","minAge":6,"prompt":"周末和妈妈一起去买菜。","chunks":[{"id":"a","text":"周末"},{"id":"b","text":"我和妈妈"},{"id":"c","text":"去菜市场"},{"id":"d","text":"买回"},{"id":"e","text":"一篮青菜。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"周末我和妈妈去菜市场买回一篮青菜。","explanation":"“周末”交代时间，“我和妈妈”说明谁去买菜，“一篮”说明数量。","narration":"周末去菜市场啦。请把时间、人物和买回的东西接起来。","skill":"language"},
+        {"id":"sentence-037","band":"easy","minAge":6,"prompt":"妈妈把青菜洗得很干净。","chunks":[{"id":"a","text":"妈妈"},{"id":"b","text":"把青菜"},{"id":"c","text":"放进盆里，"},{"id":"d","text":"用清水"},{"id":"e","text":"洗得干干净净。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"妈妈把青菜放进盆里，用清水洗得干干净净。","explanation":"逗号前写放进盆里，逗号后写用清水洗，两个步骤很清楚。","narration":"青菜要洗干净。请把放进盆里和用清水洗的顺序排好。","skill":"language"},
+        {"id":"sentence-038","band":"easy","minAge":6,"prompt":"开饭前，你帮大家摆好什么？","chunks":[{"id":"a","text":"开饭前"},{"id":"b","text":"我"},{"id":"c","text":"帮大家"},{"id":"d","text":"摆好"},{"id":"e","text":"碗和筷子。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"开饭前我帮大家摆好碗和筷子。","explanation":"“开饭前”说明时间，“帮大家”说明为谁帮忙，“碗和筷子”是摆好的东西。","narration":"开饭前需要小帮手。请把时间、帮谁和摆放物品排清楚。","skill":"language"},
+        {"id":"sentence-039","band":"easy","minAge":6,"prompt":"妹妹是怎样扫地的？","chunks":[{"id":"a","text":"妹妹"},{"id":"b","text":"拿着扫帚"},{"id":"c","text":"把地上的纸屑"},{"id":"d","text":"扫进"},{"id":"e","text":"簸箕。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"妹妹拿着扫帚把地上的纸屑扫进簸箕。","explanation":"“拿着扫帚”说明用什么工具，“把纸屑”说明扫的是什么。","narration":"妹妹在扫地。请把工具、纸屑和簸箕的顺序接好。","skill":"language"},
+        {"id":"sentence-040","band":"easy","minAge":6,"prompt":"爸爸浇过水以后，花儿有什么变化？","chunks":[{"id":"a","text":"爸爸"},{"id":"b","text":"给阳台上的花"},{"id":"c","text":"浇了水，"},{"id":"d","text":"花儿"},{"id":"e","text":"看起来更有精神了。"}],"answerOrder":["a","b","c","d","e"],"fullSentence":"爸爸给阳台上的花浇了水，花儿看起来更有精神了。","explanation":"逗号前写爸爸浇花，逗号后写花儿的变化，意思连得很自然。","narration":"爸爸给花浇水了。请把浇水前后的变化接成一句话。","skill":"language"}
       ]
     },
     {

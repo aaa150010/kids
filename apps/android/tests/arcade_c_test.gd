@@ -46,6 +46,8 @@ func _test_tetris() -> void:
 	_check((state.get("board", []) as Array).size() == 200, "tetris creates a 10x20 board")
 	_check(not (state.get("active", {}) as Dictionary).is_empty(), "tetris spawns an active piece")
 	_check(str(state.get("next", "")) in TETRIS_RULES.KINDS, "tetris preloads a next piece")
+	_check(int(state.get("config", {}).get("perfectClearBonus", 0)) >= 1200, "tetris defines a perfect-clear bonus")
+	_check((state.get("milestones", []) as Array).is_empty(), "tetris starts without milestones")
 	var initial_score := int(state.get("score", 0))
 	var move: Dictionary = rules.handle_input({"type": "move", "dir": "left"})
 	_check(bool(move.get("ok", false)), "tetris accepts a horizontal move")
@@ -71,6 +73,7 @@ func _test_tetris() -> void:
 	full.state.active = {"kind": "O", "rotation": 0, "x": 3, "y": 17}
 	full.call("_lock_piece")
 	_check(int(full.state.get("lines", 0)) >= 1, "tetris clears a full row")
+	_check(int(full.state.get("score", 0)) > 0, "tetris line clear adds score")
 
 
 func _test_merge2048() -> void:
@@ -91,6 +94,8 @@ func _test_merge2048() -> void:
 		if int(value) != 0:
 			nonzero += 1
 	_check(nonzero == 2, "2048 starts with two tiles")
+	_check(int(state.get("config", {}).get("undoCost", 0)) > 0, "2048 undo has a score cost")
+	_check(int(state.get("config", {}).get("milestoneBonus", 0)) > 0, "2048 defines tile milestones")
 	var score_before := int(state.get("score", 0))
 	var result: Dictionary = {}
 	for direction in ["left", "down", "right", "up"]:

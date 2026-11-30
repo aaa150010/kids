@@ -1161,8 +1161,8 @@ static func validate_arena(value: Variant) -> Dictionary:
 	if not band in BANDS:
 		issues.append("band 必须是 easy、normal 或 challenge")
 	var min_age := _value_int(arena.get("minAge", 0), 0)
-	if min_age < 4 or min_age > 12:
-		issues.append("minAge 必须在 4–12")
+	if min_age < 6 or min_age > 12:
+		issues.append("minAge 必须在 6–12")
 	var number := _value_int(arena.get("levelNumber", 0), 0)
 	if number < 1 or number > 12:
 		issues.append("levelNumber 无效")

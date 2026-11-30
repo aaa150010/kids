@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "title": "图案连连看",
   "config": {
     "runSeconds": {
@@ -13,7 +13,15 @@
       "challenge": 10
     },
     "pairScore": 10,
-    "roundBonus": 30
+    "roundBonus": 30,
+    "hintCost": 8,
+    "shuffleCost": 20,
+    "turnBonus": 4,
+    "specialPairBonus": 15,
+    "waveBonus": 80,
+    "waveTarget": 10,
+    "waveTargetGrowth": 3,
+    "waveTimeBonus": 5
   },
   "icons": [
     {"id":"leaf","label":"叶","color":"#6b9e69"},

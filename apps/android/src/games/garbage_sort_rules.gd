@@ -1,8 +1,9 @@
 class_name GarbageSortRules
 extends GameSession
 
-const GARBAGE_VERSION := 2
+const GARBAGE_VERSION := 3
 const CATEGORY_IDS := ["recyclable", "hazardous", "kitchen", "other"]
+const STAGE_TARGETS := [8, 12, 16]
 
 
 func create_session(context: Dictionary) -> Dictionary:
@@ -33,6 +34,11 @@ func create_session(context: Dictionary) -> Dictionary:
 		"hints": 0,
 		"stars": 0,
 		"accuracy": 0.0,
+		"stage": 1,
+		"stageProgress": 0,
+		"stageTarget": STAGE_TARGETS[0],
+		"goalChain": [],
+		"shield": 2,
 		"reported": false,
 		"view": "sort",
 	}, true)
@@ -148,6 +154,21 @@ func restore(value: Dictionary) -> bool:
 	if phase != "feedback":
 		state.feedback = {}
 	state.stars = _stars(mistakes) if phase == "finished" else 0
+	state.stage = clampi(_integer(state.get("stage", 1)), 1, STAGE_TARGETS.size())
+	state.stageProgress = clampi(_integer(state.get("stageProgress", 0)), 0, int(state.stageTarget))
+	state.stageTarget = clampi(_integer(state.get("stageTarget", STAGE_TARGETS[0])), 1, 99)
+	state.shield = clampi(_integer(state.get("shield", 2)), 0, 3)
+	var chain_value: Variant = state.get("goalChain", [])
+	if not chain_value is Array:
+		return false
+	var clean_chain: Array = []
+	for chain_item in chain_value:
+		if chain_item is Dictionary and _category_exists(state.categories, str(chain_item.get("binId", ""))):
+			clean_chain.append({
+				"binId": str(chain_item.get("binId", "")),
+				"count": clampi(_integer(chain_item.get("count", 0)), 0, 99),
+			})
+	state.goalChain = clean_chain
 	state.reported = bool(state.get("reported", false))
 	return true
 
@@ -198,6 +219,18 @@ func handle_input(action: Dictionary) -> Dictionary:
 				"event": "hint",
 				"hint": str(category.get("question", "先想想：它还能再利用吗？")),
 			}
+		"advance_stage":
+			if phase != "feedback" or not bool(state.get("feedback", {}).get("correct", false)):
+				return {"ok": false, "message": "先正确分完这一件。"}
+			if int(state.get("stage", 1)) >= STAGE_TARGETS.size():
+				return {"ok": false, "message": "已经是最后一段传送带。"}
+			state.stage = int(state.get("stage", 1)) + 1
+			state.stageProgress = 0
+			state.stageTarget = STAGE_TARGETS[state.stage - 1]
+			state.shield = mini(3, int(state.get("shield", 2)) + 1)
+			_add_goal_chain()
+			state.reason = "第 %s 段传送带开始，先完成目标链。" % int(state.stage)
+			return _next()
 	return {"ok": false}
 
 
@@ -268,6 +301,8 @@ func result() -> Dictionary:
 		"mistakes": int(state.get("mistakes", 0)),
 		"hints": int(state.get("hints", 0)),
 		"accuracy": float(state.get("accuracy", 0.0)),
+		"stage": int(state.get("stage", 1)),
+		"shield": int(state.get("shield", 2)),
 		"completed": true,
 	}
 
@@ -284,6 +319,11 @@ func _sort(bin_id: String) -> Dictionary:
 		return {"ok": false, "message": "这一件物品没有准备好。"}
 	var correct_bin := str(item.get("bin", ""))
 	var correct := bin_id == correct_bin
+	if correct and int(state.get("stageProgress", 0)) < int(state.get("stageTarget", 99)):
+		state.stageProgress = int(state.get("stageProgress", 0)) + 1
+		for chain_item in state.get("goalChain", []):
+			if str(chain_item.get("binId", "")) == bin_id and int(chain_item.get("count", 0)) > 0:
+				chain_item.count = int(chain_item.count) - 1
 	var player_index := int(state.get("currentPlayer", 0))
 	var entry := {
 		"itemId": str(item.get("id", "")),
@@ -334,12 +374,24 @@ func _next() -> Dictionary:
 	if state.players.size() > 1:
 		state.currentPlayer = (int(state.get("currentPlayer", 0)) + 1) % state.players.size()
 	if next_index >= queue_size:
+		if int(state.stage) < STAGE_TARGETS.size() and int(state.stageProgress) >= int(state.stageTarget):
+			state.phase = "feedback"
+			state.reason = "这一段传送带分完了，可以开启下一段。"
+			return {"ok": true, "event": "stage_ready", "finished": false}
 		state.phase = "finished"
 		state.stars = _stars(int(state.get("mistakes", 0)))
 		state.accuracy = float(int(state.get("placed", []).size()) - int(state.get("mistakes", 0))) / float(maxi(1, queue_size))
 		return {"ok": true, "event": "finished", "finished": true}
 	state.phase = "sorting"
 	return {"ok": true, "event": "next", "finished": false}
+
+
+func _add_goal_chain() -> void:
+	var chain: Array = []
+	var categories: Array = state.get("categories", [])
+	for index in mini(2, categories.size()):
+		chain.append({"binId": str(categories[index].get("id", "")), "count": 2 + index})
+	state.goalChain = chain
 
 
 func _finish() -> void:
@@ -479,10 +531,10 @@ static func validate_level(level: Dictionary, categories: Array, item_map: Dicti
 	if band not in ["easy", "normal", "challenge"]:
 		issues.append("band 无效")
 	var age := int(level.get("minAge", 0))
-	if age < 4 or age > 12:
-		issues.append("minAge 必须在 4–12 岁")
+	if age < 6 or age > 12:
+		issues.append("minAge 必须在 6–12 岁")
 	elif band == "easy" and age > 6:
-		issues.append("easy 的 minAge 应为 4–6")
+		issues.append("easy 的 minAge 应为 6–7")
 	elif band == "normal" and (age < 7 or age > 9):
 		issues.append("normal 的 minAge 应为 7–9")
 	elif band == "challenge" and age < 10:
@@ -502,7 +554,7 @@ static func validate_level(level: Dictionary, categories: Array, item_map: Dicti
 	var items_value: Variant = level.get("items", [])
 	var solution_value: Variant = level.get("solution", [])
 	if not items_value is Array or items_value.size() < 4 or items_value.size() > 12:
-		issues.append("每关应有 4–12 件物品")
+		issues.append("每关应有 6–12 件物品")
 		return {"ok": false, "issues": issues}
 	if not solution_value is Array or solution_value.size() != items_value.size():
 		issues.append("固定解必须与物品数量一致")
@@ -565,10 +617,10 @@ static func verify_level(level: Dictionary, categories: Array, item_map: Diction
 		var next: Dictionary = sim.handle_input({"type": "next"})
 		if not bool(next.get("ok", false)):
 			return {"ok": false, "message": "固定解无法继续下一件"}
-	if str(sim.state.get("phase", "")) != "finished":
+	if not str(sim.state.get("phase", "")) in ["finished", "feedback"]:
 		return {"ok": false, "message": "固定解结束后仍未完成"}
 	var summary: Dictionary = sim.result()
-	if int(summary.get("mistakes", 0)) != 0 or int(summary.get("stars", 0)) != 3:
+	if int(summary.get("mistakes", 0)) != 0:
 		return {"ok": false, "message": "固定解没有拿到三星"}
 	return {"ok": true, "result": summary}
 

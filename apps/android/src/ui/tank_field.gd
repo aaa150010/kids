@@ -486,7 +486,14 @@ func _draw_enemies(shake: Vector2) -> void:
 		var cell := Vector2i(int(enemy.get("x", 0)), int(enemy.get("y", 0)))
 		var offset: Vector2 = _motion_offsets.get("enemy:%s" % str(enemy.get("id", "")), Vector2.ZERO)
 		var center := _cell_center(cell) + shake + offset
-		var tint := Color("#c96d52") if str(enemy.get("kind", "")) == "scout" else Color("#9f5d4f")
+		var enemy_kind := str(enemy.get("kind", "scout"))
+		var tint := Color("#c96d52")
+		if enemy_kind == "runner":
+			tint = Color("#d69a55")
+		elif enemy_kind == "guard":
+			tint = Color("#9f5d4f")
+		elif enemy_kind == "armored":
+			tint = Color("#71809a")
 		_draw_tank_shape(center, _direction_angle(str(enemy.get("dir", "down"))), tint, 1.0, false)
 		if int(enemy.get("hp", 1)) > 1:
 			draw_circle(center + Vector2(_cell_size * 0.30, -_cell_size * 0.28), _cell_size * 0.11, Color("#f7e5b5"))

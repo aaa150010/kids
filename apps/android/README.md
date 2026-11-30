@@ -6,7 +6,7 @@ Godot 4.7.2 Compatibility 渲染器的原生 APK。界面只使用 Godot Control
 
 - `content/` 与 `assets/` 由 `content-src/` 生成，不手工维护。
 - `src/core/`：存档、内容读取、音频、朗读、更新服务。
-- `src/games/`：45 款游戏和中外故事馆的会话、书架、阅读器与音频互动状态。
+- `src/games/`：45 款深度街机/益智游戏和中外故事馆的会话、书架、阅读器与音频互动状态。
 - `src/ui/`：共享组件、大厅卡片、棋盘、答题场景、翻牌和成长雷达。
 - `tests/test_runner.gd`：原生内容、规则和存档夹具。
 - `tools/pack_content.gd`：只把数据和素材写入热更新包，拒绝脚本和场景。
@@ -61,8 +61,8 @@ pnpm native:audit
 
 ## 更新
 
-- APK 签名与版本：`version.json`，当前为 `3.2.0 (24)`。
-- 内容版本：`content/version.json`，当前为 27，最低兼容 App 版本为 24。
+- APK 签名与版本：`version.json`，当前为 `3.3.0 (25)`。
+- 内容版本：`content/version.json`，当前为 28，最低兼容 App 版本为 25。
 - 更新清单：`latest.json` + Base64 `latest.sig`，App 校验 RSA-SHA256、大小和 SHA-256。
 - 内容包下载后下次启动切换，校验失败自动回退。
 - 人工下载页和 App 更新共用 `https://lynote.xyz/play-app/`；构建脚本会自动更新下载页上的版本、大小、日期和 APK 链接。

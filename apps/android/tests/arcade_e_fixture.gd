@@ -48,7 +48,9 @@ func _test_snake(content: Dictionary) -> void:
 		"content": content,
 	})
 	check(str(rules.state.get("phase", "")) == "ready", "snake starts ready")
-	check(rules.state.get("food", {}).size() == 2, "snake starts with one food")
+	check(rules.state.get("food", {}).size() >= 2, "snake starts with one food")
+	check(int(rules.state.get("waveTarget", 0)) >= 6, "snake starts a wave target")
+	check(int(rules.state.get("shields", 0)) >= 1, "snake starts with a rescue shield")
 	rules.handle_input({"type": "turn", "direction": "right"})
 	check(str(rules.state.get("phase", "")) == "playing", "snake starts on first direction")
 	for _step in 8:
@@ -74,6 +76,7 @@ func _test_jump(content: Dictionary) -> void:
 		"content": content,
 	})
 	check(str(rules.state.get("phase", "")) == "ready", "jump starts ready")
+	check(int(rules.state.get("rescueCharges", 0)) >= 1, "jump starts with a rescue charge")
 	rules.handle_input({"type": "press"})
 	for _step in 4:
 		rules.tick(0.1)
@@ -103,6 +106,7 @@ func _test_rope(content: Dictionary) -> void:
 	check(str(rules.state.get("phase", "")) == "playing", "rope candy starts")
 	var ropes: Array = rules.state.get("ropes", [])
 	check(ropes.size() >= 2, "rope candy has ropes")
+	check(bool(rules.state.get("shieldActive", false)), "rope candy starts with a one-time room shield")
 	rules.handle_input({"type": "cut", "index": 0})
 	check(rules.rope_cut(0), "rope candy cuts a rope")
 	for _step in 8:

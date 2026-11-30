@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "specials": {
     "bomb": {
       "name": "炸弹",
@@ -12,6 +12,25 @@
       "radius": 0.055
     }
   },
+  "missions": [
+    {"id":"combo-3","name":"三连切","type":"combo","target":3,"reward":30},
+    {"id":"slice-20","name":"切二十个","type":"sliced","target":20,"reward":80},
+    {"id":"gold-3","name":"金色水果","type":"gold","target":3,"reward":120},
+    {"id":"combo-8","name":"八连切","type":"combo","target":8,"reward":180},
+    {"id":"slice-50","name":"切五十个","type":"sliced","target":50,"reward":260},
+    {"id":"combo-14","name":"十四连切","type":"combo","target":14,"reward":420}
+  ],
+  "specialFruits": [
+    {"id":"frost","name":"冰霜果","color":"#8fd7e8","flesh":"#e8fbff","leaf":"#4d8fa3","shape":"kiwi","effect":"slow","duration":4.0},
+    {"id":"magnet","name":"磁力果","color":"#9f8fd8","flesh":"#eee9ff","leaf":"#62539c","shape":"grape","effect":"magnet","duration":3.5},
+    {"id":"blade","name":"旋风果","color":"#f2b95c","flesh":"#fff2c8","leaf":"#a9762c","shape":"orange","effect":"wide-blade","duration":3.0}
+  ],
+  "stages": [
+    {"id":"orchard","name":"清晨果园","sky":["#fff5dc","#dff4ff"],"ground":"#d8f0c8","accent":"#8bbf86"},
+    {"id":"grove","name":"正午果林","sky":["#fff0d0","#ffe6b8"],"ground":"#cbe6a3","accent":"#7fae6a"},
+    {"id":"sunset","name":"黄昏果篮","sky":["#ffdcc2","#ffbfa1"],"ground":"#d7c79a","accent":"#d99a4b"},
+    {"id":"night","name":"星光果园","sky":["#d8e8ff","#b8ccff"],"ground":"#a9c9d8","accent":"#6c8fb8"}
+  ],
   "fruits": [
     {"id":"watermelon","name":"西瓜","color":"#58a85c","flesh":"#ee6f65","leaf":"#2f6d42","shape":"watermelon"},
     {"id":"apple","name":"苹果","color":"#d9534f","flesh":"#ffe0b8","leaf":"#4e8c48","shape":"apple"},

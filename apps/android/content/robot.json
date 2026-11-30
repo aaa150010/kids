@@ -4,7 +4,7 @@
     {
       "id": "robot-01",
       "band": "easy",
-      "minAge": 4,
+      "minAge":6,
       "title": "直直走向小旗",
       "width": 5,
       "height": 5,
@@ -23,7 +23,7 @@
     {
       "id": "robot-02",
       "band": "easy",
-      "minAge": 4,
+      "minAge":6,
       "title": "绕过第一块石头",
       "width": 5,
       "height": 5,
@@ -42,7 +42,7 @@
     {
       "id": "robot-03",
       "band": "easy",
-      "minAge": 5,
+      "minAge":6,
       "title": "从纸桥上穿过去",
       "width": 6,
       "height": 4,
@@ -61,7 +61,7 @@
     {
       "id": "robot-04",
       "band": "easy",
-      "minAge": 5,
+      "minAge":6,
       "title": "长桌边的转弯",
       "width": 6,
       "height": 6,

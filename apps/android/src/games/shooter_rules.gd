@@ -1,7 +1,7 @@
 class_name ShooterRules
 extends GameSession
 
-const VERSION := 1
+const VERSION := 2
 const LOGIC_HZ := 120
 const LOGIC_STEP := 1.0 / float(LOGIC_HZ)
 const PLAYER_FIRE_INTERVAL := 0.16
@@ -80,6 +80,10 @@ func create_session(context: Dictionary) -> Dictionary:
 		"winner": -1,
 		"reason": "",
 		"reported": false,
+		"shield": 0,
+		"waveKills": 0,
+		"waveTarget": 0,
+		"milestones": [],
 	}, true)
 	_accumulator = 0.0
 	return state
@@ -215,6 +219,10 @@ func _tick_waves(delta: float) -> void:
 	var templates: Array = config.get("waves", DEFAULT_WAVES)
 	var template_index := posmod(wave - 1, templates.size())
 	var template: Dictionary = templates[template_index] if templates[template_index] is Dictionary else DEFAULT_WAVES[0]
+	var entries: Array = template.get("enemies", [])
+	var difficulty_scale := float(config.get("enemyDensity", 1.0))
+	state.waveKills = 0
+	state.waveTarget = maxi(1, int(ceil(float(entries.size()) * difficulty_scale)))
 	_spawn_wave(template, wave)
 	state.nextWave = float(config.get("waveGap", 1.3))
 	_add_event({"type": "wave", "wave": wave, "name": str(template.get("name", "云朵"))})
@@ -349,6 +357,7 @@ func _check_collisions() -> void:
 					destroyed = true
 					state.score = int(state.get("score", 0)) + 20 + int(state.get("wave", 1)) * 2
 					state.kills = int(state.get("kills", 0)) + 1
+					state.waveKills = int(state.get("waveKills", 0)) + 1
 					state.combo = int(state.get("combo", 0)) + 1
 					state.maxCombo = maxi(int(state.get("maxCombo", 0)), int(state.get("combo", 0)))
 					if int(state.get("combo", 0)) in [3, 6, 9]:
@@ -394,6 +403,7 @@ func _check_collisions() -> void:
 			break
 	player.hearts = maxi(0, hearts)
 	state.player = player
+	_check_wave_clear()
 	var pickups: Array = state.get("pickups", [])
 	var kept_pickups: Array = []
 	for raw in pickups:
@@ -420,6 +430,21 @@ func _finish(reason: String) -> void:
 	state.reason = reason
 	state.winner = -1
 	_add_event({"type": "finished", "reason": reason})
+
+
+func _check_wave_clear() -> void:
+	if int(state.get("waveKills", 0)) < int(state.get("waveTarget", 1)):
+		return
+	var bonus := 80 + int(state.get("wave", 1)) * 25
+	state.score = int(state.get("score", 0)) + bonus
+	state.nextWave = minf(float(config.get("waveGap", 1.3)), 0.35)
+	state.waveKills = 0
+	var milestones: Array = state.get("milestones", [])
+	if int(state.get("wave", 1)) % 3 == 0 and not milestones.has(int(state.wave)):
+		milestones.append(int(state.wave))
+		state.player.hearts = mini(int(state.player.get("maxHearts", 5)), int(state.player.get("hearts", 0)) + 1)
+	state.milestones = milestones
+	_add_event({"type": "wave_clear", "wave": int(state.get("wave", 1)), "bonus": bonus})
 
 
 func result() -> Dictionary:

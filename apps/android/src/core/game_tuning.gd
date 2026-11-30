@@ -58,7 +58,7 @@ static func normalize(value: Variant) -> String:
 
 
 static func from_age(age: int) -> String:
-	return "easy" if age <= 6 else "challenge" if age >= 10 else "normal"
+	return "easy" if age <= 7 else "challenge" if age >= 10 else "normal"
 
 
 static func resolve(preference: Variant, players: Array) -> String:

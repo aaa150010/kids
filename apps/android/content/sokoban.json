@@ -4,7 +4,7 @@
     {
       "id": "sokoban-01",
       "band": "easy",
-      "minAge": 4,
+      "minAge": 6,
       "title": "把木箱送到小圆点",
       "width": 6,
       "height": 6,
@@ -127,7 +127,7 @@
     {
       "id": "sokoban-02",
       "band": "easy",
-      "minAge": 5,
+      "minAge": 6,
       "title": "仓库角落的第一箱",
       "width": 6,
       "height": 5,
@@ -359,7 +359,7 @@
     {
       "id": "sokoban-04",
       "band": "easy",
-      "minAge": 4,
+      "minAge": 6,
       "title": "木箱坐上小圆点",
       "width": 6,
       "height": 6,
@@ -479,7 +479,7 @@
     {
       "id": "sokoban-05",
       "band": "easy",
-      "minAge": 5,
+      "minAge": 6,
       "title": "窗边的小推车",
       "width": 6,
       "height": 6,
@@ -714,7 +714,7 @@
     {
       "id": "sokoban-07",
       "band": "easy",
-      "minAge": 4,
+      "minAge": 6,
       "title": "门边让一让",
       "width": 6,
       "height": 5,
@@ -829,7 +829,7 @@
     {
       "id": "sokoban-08",
       "band": "easy",
-      "minAge": 5,
+      "minAge": 6,
       "title": "靠边的收货口",
       "width": 6,
       "height": 5,
@@ -1058,7 +1058,7 @@
     {
       "id": "sokoban-10",
       "band": "easy",
-      "minAge": 4,
+      "minAge": 6,
       "title": "窄巷慢慢推",
       "width": 6,
       "height": 5,
@@ -1173,7 +1173,7 @@
     {
       "id": "sokoban-11",
       "band": "easy",
-      "minAge": 5,
+      "minAge": 6,
       "title": "两步收货",
       "width": 6,
       "height": 6,
@@ -5391,7 +5391,7 @@
     {
       "id": "sokoban-37",
       "band": "easy",
-      "minAge": 4,
+      "minAge": 6,
       "title": "一起推第一箱",
       "width": 8,
       "height": 6,
@@ -5566,7 +5566,7 @@
     {
       "id": "sokoban-38",
       "band": "easy",
-      "minAge": 5,
+      "minAge": 6,
       "title": "你退我推",
       "width": 6,
       "height": 6,
@@ -5912,7 +5912,7 @@
     {
       "id": "sokoban-40",
       "band": "easy",
-      "minAge": 4,
+      "minAge": 6,
       "title": "并排送货",
       "width": 7,
       "height": 5,

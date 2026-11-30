@@ -13,7 +13,7 @@ const BAND_LABELS := {
 	"challenge": "高手拼盘",
 }
 const BAND_AGES := {
-	"easy": "推荐 4–6 岁",
+	"easy": "推荐 6–7 岁",
 	"normal": "推荐 7–9 岁",
 	"challenge": "推荐 10–12 岁",
 }

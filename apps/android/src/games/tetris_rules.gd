@@ -1,7 +1,7 @@
 class_name TetrisRules
 extends GameSession
 
-const VERSION := 1
+const VERSION := 2
 const WIDTH := 10
 const HEIGHT := 20
 const KINDS := ["I", "O", "T", "S", "Z", "J", "L"]
@@ -81,6 +81,8 @@ func create_session(context: Dictionary) -> Dictionary:
 		"level": 1,
 		"combo": 0,
 		"bestCombo": 0,
+		"milestones": [],
+		"perfectClears": 0,
 		"elapsed": 0.0,
 		"dropTimer": 0.0,
 		"softDropping": false,
@@ -348,8 +350,12 @@ func _lock_piece() -> void:
 		state.combo = combo
 		state.bestCombo = maxi(int(state.get("bestCombo", 0)), combo)
 		state.score = int(state.score) + LINE_SCORES[clampi(cleared, 0, 4)] * int(state.level) + (combo - 1) * 50
+		_add_milestone(cleared)
 	else:
 		state.combo = 0
+	if cleared > 0 and _is_board_empty():
+		state.perfectClears = int(state.get("perfectClears", 0)) + 1
+		state.score = int(state.score) + int(config.get("perfectClearBonus", 1200))
 	state.active = {}
 	_drop_accum = 0.0
 	_spawn_piece()
@@ -376,6 +382,23 @@ func _clear_lines(board: Array) -> int:
 		fresh.append(0)
 	board.assign(fresh + kept)
 	return cleared
+
+
+func _add_milestone(cleared: int) -> void:
+	var milestones: Array = state.get("milestones", [])
+	var total_lines := int(state.get("lines", 0))
+	for threshold in [10, 25, 50, 100, 200]:
+		if total_lines >= threshold and not milestones.has(threshold):
+			milestones.append(threshold)
+			state.score = int(state.get("score", 0)) + int(config.get("milestoneBonus", 200))
+	state.milestones = milestones
+
+
+func _is_board_empty() -> bool:
+	for value in state.get("board", []):
+		if int(value) != 0:
+			return false
+	return true
 
 
 func _spawn_piece() -> void:
@@ -468,6 +491,8 @@ func _sanitize_config(value: Variant, difficulty: String) -> Dictionary:
 		"fallStepSeconds": clampf(float(table.get("fallStepSeconds", source.get("fallStepSeconds", 0.06))), 0.01, 0.20),
 		"minimumFallSeconds": clampf(float(table.get("minimumFallSeconds", source.get("minimumFallSeconds", 0.10))), 0.06, 0.8),
 		"linesPerLevel": clampi(int(table.get("linesPerLevel", source.get("linesPerLevel", 10))), 4, 30),
+		"perfectClearBonus": clampi(int(table.get("perfectClearBonus", source.get("perfectClearBonus", 1200))), 0, 5000),
+		"milestoneBonus": clampi(int(table.get("milestoneBonus", source.get("milestoneBonus", 200))), 0, 1000),
 	}
 
 

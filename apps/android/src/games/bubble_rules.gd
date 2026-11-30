@@ -1282,8 +1282,8 @@ static func validate_level(value: Variant, colors: Variant = FALLBACK_COLORS) ->
 	if level_number < 1 or level_number > 99:
 		return {"ok": false, "message": "%s 的 levelNumber 不合法" % identifier}
 	var min_age := _strict_int(level.get("minAge", null))
-	if min_age < 4 or min_age > 12:
-		return {"ok": false, "message": "%s 的 minAge 必须在 4–12" % identifier}
+	if min_age < 6 or min_age > 12:
+		return {"ok": false, "message": "%s 的 minAge 必须在 6–12" % identifier}
 	if str(level.get("title", "")).strip_edges().is_empty():
 		return {"ok": false, "message": "%s 缺少标题" % identifier}
 	var columns := int(level.get("columns", 0))

@@ -1,7 +1,7 @@
 class_name Merge2048Rules
 extends GameSession
 
-const VERSION := 1
+const VERSION := 2
 const SIZE := 4
 const DIRECTIONS := ["up", "down", "left", "right"]
 const DIRECTION_VECTORS := {
@@ -38,6 +38,10 @@ func create_session(context: Dictionary) -> Dictionary:
 		"elapsed": 0.0,
 		"undoAvailable": false,
 		"undoSnapshot": {},
+		"combo": 0,
+		"maxCombo": 0,
+		"milestones": [],
+		"undoCost": 0,
 		"config": config,
 		"winner": -1,
 		"reason": "",
@@ -122,8 +126,15 @@ func move(direction: String) -> Dictionary:
 	state.board = board
 	state.score = int(state.score) + gained
 	state.moves = int(state.get("moves", 0)) + 1
+	if gained > 0:
+		state.combo = int(state.get("combo", 0)) + 1
+		state.maxCombo = maxi(int(state.get("maxCombo", 0)), int(state.combo))
+		state.score = int(state.score) + mini(int(config.get("comboBonus", 5)), int(state.combo) * 2)
+	else:
+		state.combo = 0
 	_spawn_tile()
 	_update_best_tile()
+	_add_milestone()
 	if not _has_moves():
 		state.phase = "result"
 		state.reason = "没有空格，也没有相邻数字可以合并啦"
@@ -150,6 +161,8 @@ func undo() -> Dictionary:
 	state.score = int(previous.get("score", 0))
 	state.bestTile = int(previous.get("bestTile", 0))
 	state.moves = int(previous.get("moves", 0))
+	state.combo = int(previous.get("combo", 0))
+	state.undoCost = int(state.get("undoCost", 0)) + int(config.get("undoCost", 20))
 	state.undoAvailable = false
 	state.undoSnapshot = {}
 	state.phase = "playing"
@@ -190,6 +203,8 @@ func result() -> Dictionary:
 		"score": int(state.get("score", 0)),
 		"bestTile": int(state.get("bestTile", 0)),
 		"moves": int(state.get("moves", 0)),
+		"maxCombo": int(state.get("maxCombo", 0)),
+		"undoCost": int(state.get("undoCost", 0)),
 		"elapsed": float(state.get("elapsed", 0.0)),
 		"reason": str(state.get("reason", "本局结束")),
 	}
@@ -317,7 +332,20 @@ func _sanitize_config(value: Variant, difficulty: String) -> Dictionary:
 	var chance: float = {"easy": 0.06, "normal": 0.10, "challenge": 0.16}.get(difficulty, 0.10)
 	return {
 		"fourChance": clampf(float(table.get("fourChance", source.get("fourChance", chance))), 0.0, 0.30),
+		"undoCost": clampi(int(table.get("undoCost", source.get("undoCost", 20))), 0, 200),
+		"comboBonus": clampi(int(table.get("comboBonus", source.get("comboBonus", 5))), 0, 100),
+		"milestoneBonus": clampi(int(table.get("milestoneBonus", source.get("milestoneBonus", 150))), 0, 1000),
 	}
+
+
+func _add_milestone() -> void:
+	var milestones: Array = state.get("milestones", [])
+	var best := int(state.get("bestTile", 0))
+	for threshold in [128, 256, 512, 1024, 2048]:
+		if best >= threshold and not milestones.has(threshold):
+			milestones.append(threshold)
+			state.score = int(state.get("score", 0)) + int(config.get("milestoneBonus", 150))
+	state.milestones = milestones
 
 
 static func _strict_int(value: Variant) -> int:

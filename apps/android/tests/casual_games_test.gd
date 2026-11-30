@@ -70,6 +70,8 @@ func _test_garbage() -> void:
 	check(bool(sim.handle_input({"type":"retry"}).get("ok", false)), "garbage retry restores the same item")
 	var correct: Dictionary = sim.handle_input({"type":"sort","binId":str(level.solution[0])})
 	check(bool(correct.get("ok", false)) and bool(correct.get("correct", false)), "garbage sorts correctly after retry")
+	check(int(sim.state.stage) == 1 and int(sim.state.stageProgress) == 1, "garbage tracks stage progress")
+	check(int(sim.state.shield) == 2, "garbage keeps its mistake shield")
 
 
 func _test_kitchen() -> void:
@@ -100,6 +102,7 @@ func _test_kitchen() -> void:
 		check(bool(result.get("ok", false)) and bool(result.get("correct", false)), "kitchen accepts authored step %s" % str(step.label))
 	check(str(sim.state.phase) == "finished", "kitchen advances continuously without a next tap after every step")
 	check(str(sim.state.heldStage) == "plated", "kitchen keeps the held ingredient stage through plating")
+	check(int(sim.state.orderProgress) == 1, "kitchen tracks order-chain progress")
 
 
 func _test_shop() -> void:
@@ -121,6 +124,10 @@ func _test_shop() -> void:
 			sim.handle_input({"type":"add_item","item_id":str(requirement.item)})
 	var checkout: Dictionary = sim.handle_input({"type":"checkout"})
 	check(bool(checkout.get("ok", false)) and sim.scanned_lines().size() == sim.basket_count(), "shop checkout scans every basket item")
+	check(str(sim.state.shopStage) == "scan" and int(sim.state.scanIndex) == 0, "shop starts interactive scanning")
+	for _scan_index in sim.scanned_lines().size():
+		sim.handle_input({"type":"scan_next"})
+	check(str(sim.state.shopStage) == "pay", "shop scanning unlocks the cash drawer")
 	for coin in [50, 20, 10, 5, 2, 1]:
 		while int(sim.state.paid) + int(coin) <= int(sim.state.total):
 			sim.handle_input({"type":"pay","value":int(coin)})
@@ -128,8 +135,13 @@ func _test_shop() -> void:
 	sim.handle_input({"type":"pay","value":1})
 	sim.handle_input({"type":"remove_last_coin"})
 	check(int(sim.state.paid) == paid_before, "shop can undo the last inserted coin")
-	var finished: Dictionary = sim.handle_input({"type":"confirm_payment"})
-	check(bool(finished.get("ok", false)) and str(sim.state.phase) == "finished", "shop completes the scan, cash and change flow")
+	var payment: Dictionary = sim.handle_input({"type":"confirm_payment"})
+	check(bool(payment.get("ok", false)) and str(sim.state.shopStage) in ["change", "bag"], "shop payment unlocks change counting")
+	for _change_index in sim.state.changeCoins.size():
+		sim.handle_input({"type":"count_change"})
+	check(str(sim.state.shopStage) == "bag", "shop change counting unlocks bagging")
+	var finished: Dictionary = sim.handle_input({"type":"bag"})
+	check(bool(finished.get("ok", false)) and str(sim.state.phase) == "finished", "shop completes scan, cash, change and bagging")
 	check(ShopRules.change_breakdown(17) == [10, 5, 2], "shop change breakdown uses large coins first")
 
 

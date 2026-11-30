@@ -7,7 +7,7 @@ const FALLBACK_TITLE := "小小厨房"
 const FALLBACK_ACCENT := "#9b653d"
 const FALLBACK_SOFT := "#f4e7da"
 const BAND_LABELS := {"easy": "轻松", "normal": "标准", "challenge": "挑战"}
-const BAND_AGES := {"easy": "推荐 4–6 岁", "normal": "推荐 7–9 岁", "challenge": "推荐 10–12 岁"}
+const BAND_AGES := {"easy": "推荐 6–7 岁", "normal": "推荐 7–9 岁", "challenge": "推荐 10–12 岁"}
 
 var engine = RULES_SCRIPT.new()
 var field: KitchenField

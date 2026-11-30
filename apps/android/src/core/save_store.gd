@@ -269,8 +269,9 @@ func _normalize_profile(source: Dictionary) -> Dictionary:
 	var age := int(source.get("age", 0))
 	var profile_id := str(source.get("id", "")).strip_edges()
 	var name := str(source.get("name", "")).strip_edges()
-	if profile_id.is_empty() or name.is_empty() or age < 4 or age > 12:
+	if profile_id.is_empty() or name.is_empty() or age < 6 or age > 12:
 		return {}
+	age = maxi(6, age)
 	return {
 		"id": profile_id,
 		"name": name.left(12),

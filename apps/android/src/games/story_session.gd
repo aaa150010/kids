@@ -139,7 +139,7 @@ func restore(value: Dictionary) -> bool:
 	if not value.get("player") is Dictionary or str(value.player.get("id", "")) != str(state.player.id):
 		return false
 	var previous_player: Dictionary = value.player
-	if str(previous_player.get("name", "")).is_empty() or int(_number(previous_player.get("age", 0))) not in range(4, 13):
+	if str(previous_player.get("name", "")).is_empty() or int(_number(previous_player.get("age", 0))) not in range(6, 13):
 		return false
 	for key in state.keys():
 		if value.has(key):

@@ -1,11 +1,15 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "id": "merge2048",
   "title": "数字合并岛",
   "config": {
     "easy": {"fourChance": 0.04},
     "normal": {"fourChance": 0.10},
     "challenge": {"fourChance": 0.18}
+    ,
+    "undoCost": 20,
+    "comboBonus": 5,
+    "milestoneBonus": 150
   },
   "boardSize": 4
 }

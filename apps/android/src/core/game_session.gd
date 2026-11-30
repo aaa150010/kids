@@ -52,7 +52,7 @@ func restore(value: Dictionary) -> bool:
 			return false
 		seen_ids[player_id] = true
 		var age_value: Variant = player.get("age", 0)
-		if not (age_value is int or age_value is float) or int(age_value) not in range(4, 13):
+		if not (age_value is int or age_value is float) or int(age_value) not in range(6, 13):
 			return false
 	state = value.duplicate(true)
 	state.snapshotVersion = 2

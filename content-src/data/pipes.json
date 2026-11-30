@@ -4,7 +4,7 @@
     {
       "id": "pipes-01",
       "band": "easy",
-      "minAge": 4,
+      "minAge":6,
       "title": "小水壶醒了",
       "width": 4,
       "height": 3,
@@ -96,7 +96,7 @@
     {
       "id": "pipes-02",
       "band": "easy",
-      "minAge": 5,
+      "minAge":6,
       "title": "绕过蘑菇石",
       "width": 4,
       "height": 3,
@@ -312,7 +312,7 @@
     {
       "id": "pipes-04",
       "band": "easy",
-      "minAge": 4,
+      "minAge":6,
       "title": "弯弯小水渠",
       "width": 5,
       "height": 4,
@@ -436,7 +436,7 @@
     {
       "id": "pipes-05",
       "band": "easy",
-      "minAge": 5,
+      "minAge":6,
       "title": "向日葵的第一桶水",
       "width": 5,
       "height": 4,
@@ -704,7 +704,7 @@
     {
       "id": "pipes-07",
       "band": "easy",
-      "minAge": 4,
+      "minAge":6,
       "title": "南瓜苗喝饱啦",
       "width": 5,
       "height": 4,
@@ -828,7 +828,7 @@
     {
       "id": "pipes-08",
       "band": "easy",
-      "minAge": 5,
+      "minAge":6,
       "title": "两朵雏菊",
       "width": 6,
       "height": 4,
@@ -1108,7 +1108,7 @@
     {
       "id": "pipes-10",
       "band": "easy",
-      "minAge": 4,
+      "minAge":6,
       "title": "三叶草分岔",
       "width": 6,
       "height": 4,
@@ -1260,7 +1260,7 @@
     {
       "id": "pipes-11",
       "band": "easy",
-      "minAge": 5,
+      "minAge":6,
       "title": "葡萄架下",
       "width": 6,
       "height": 4,

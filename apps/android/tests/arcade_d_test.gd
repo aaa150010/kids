@@ -47,6 +47,7 @@ func _check_shooter(data: Dictionary, player: Dictionary) -> void:
 	check(str(rules.state.get("phase", "")) == "playing", "shooter starts an arcade run")
 	_tick_seconds(rules, 2.6)
 	check((rules.state.get("enemies", []) as Array).size() > 0, "shooter spawns authored waves")
+	check(int(rules.state.get("waveTarget", 0)) >= 1, "shooter tracks a wave target")
 	var moved: Dictionary = rules.handle_input({"type":"move", "x":0.28, "y":0.76})
 	check(bool(moved.get("ok", false)), "shooter accepts drag movement")
 	rules.state.enemies = [{"id":"fixture-enemy","x":0.5,"y":0.5,"pattern":"straight","speed":0.0,"hp":1,"shootEvery":9.0,"shootTimer":9.0,"phase":0.0,"radius":0.045,"kind":"cloud"}]
@@ -80,6 +81,8 @@ func _check_runner(data: Dictionary, player: Dictionary) -> void:
 		"difficulty":"normal", "config":data.get("config", {}), "seed":1701,
 	})
 	check(str(rules.state.get("phase", "")) == "playing", "runner starts an arcade run")
+	check(int(rules.state.get("stage", 0)) == 1, "runner starts stage one")
+	check(float(rules.state.get("stageTarget", 0.0)) >= 12.0, "runner has a stage distance target")
 	var jumped: Dictionary = rules.handle_input({"type":"jump"})
 	check(bool(jumped.get("changed", false)), "runner accepts jump")
 	_tick_seconds(rules, 0.18)

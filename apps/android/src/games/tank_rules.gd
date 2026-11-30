@@ -536,7 +536,7 @@ func restore(value: Dictionary) -> bool:
 			"fireEvery": clampf(_finite_float(enemy.get("fireEvery", 1.8)), 0.55, 8.0),
 			"fireTimer": clampf(_finite_float(enemy.get("fireTimer", 1.0)), 0.0, 8.0),
 			"hp": clampi(_strict_int(enemy.get("hp", 1)), 1, 3),
-			"kind": str(enemy.get("kind", "scout")),
+			"kind": str(enemy.get("kind", "scout")) if str(enemy.get("kind", "scout")) in ["scout", "guard", "runner", "armored"] else "scout",
 		})
 	state.enemies = enemies
 	state.waveIndex = maxi(0, _strict_int(state.get("waveIndex", 0)))
@@ -804,6 +804,15 @@ func _spawn_enemy(wave_index: int, enemy_index: int, source: Dictionary) -> void
 	var enemies_value: Variant = state.get("enemies", [])
 	var enemies: Array = enemies_value if enemies_value is Array else []
 	var identifier := "w%s-e%s" % [wave_index + 1, enemy_index + 1]
+	var kind := str(source.get("kind", "scout"))
+	var move_every := maxf(0.22, _float_value(source.get("moveEvery", 0.48), 0.48))
+	var fire_every := maxf(0.55, _float_value(source.get("fireEvery", 1.8), 1.8))
+	if kind == "runner":
+		move_every = maxf(0.16, move_every * 0.72)
+		fire_every = maxf(0.65, fire_every * 1.15)
+	elif kind == "armored":
+		move_every = move_every * 1.18
+		fire_every = maxf(0.50, fire_every * 0.88)
 	enemies.append({
 		"id": identifier,
 		"wave": wave_index,
@@ -812,12 +821,12 @@ func _spawn_enemy(wave_index: int, enemy_index: int, source: Dictionary) -> void
 		"dir": _safe_direction(str(source.get("dir", path[0]))),
 		"path": path,
 		"pathIndex": 0,
-		"moveEvery": maxf(0.22, _float_value(source.get("moveEvery", 0.48), 0.48)),
+		"moveEvery": move_every,
 		"moveTimer": maxf(0.05, _float_value(source.get("phase", 0.35), 0.35)),
-		"fireEvery": maxf(0.55, _float_value(source.get("fireEvery", 1.8), 1.8)),
+		"fireEvery": fire_every,
 		"fireTimer": maxf(0.2, _float_value(source.get("firePhase", 1.0), 1.0)),
 		"hp": clampi(_int_value(source.get("hp", 1), 1), 1, 3),
-		"kind": str(source.get("kind", "scout")),
+		"kind": kind,
 	})
 	state.enemies = enemies
 	_add_event({
@@ -1620,8 +1629,8 @@ static func validate_level(value: Variant) -> Dictionary:
 	if not band in BANDS:
 		return {"ok": false, "message": "%s 的 band 不合法" % identifier}
 	var min_age := _strict_int(level.get("minAge", null))
-	if min_age < 4 or min_age > 12:
-		return {"ok": false, "message": "%s 的 minAge 必须在 4–12" % identifier}
+	if min_age < 6 or min_age > 12:
+		return {"ok": false, "message": "%s 的 minAge 必须在 6–12" % identifier}
 	if str(level.get("title", "")).strip_edges().is_empty():
 		return {"ok": false, "message": "%s 缺少标题" % identifier}
 	var width := int(level.width)
@@ -1851,8 +1860,8 @@ static func _validate_defense_level(value: Variant) -> Dictionary:
 	if not str(level.get("band", "")) in BANDS:
 		return {"ok": false, "message": "%s 的 band 不合法" % identifier}
 	var min_age := _strict_int(level.get("minAge", null))
-	if min_age < 4 or min_age > 12:
-		return {"ok": false, "message": "%s 的 minAge 必须在 4–12" % identifier}
+	if min_age < 6 or min_age > 12:
+		return {"ok": false, "message": "%s 的 minAge 必须在 6–12" % identifier}
 	if str(level.get("title", "")).strip_edges().is_empty():
 		return {"ok": false, "message": "%s 缺少标题" % identifier}
 	var width := int(level.get("width", 0))

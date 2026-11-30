@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "title": "彩糖花园",
   "config": {
     "colors": {
@@ -13,6 +13,14 @@
       "challenge": 55
     },
     "scorePerCandy": 10
+    ,
+    "hintCost": 8,
+    "shuffleCost": 20,
+    "specialBonus": 80,
+    "waveBonus": 100,
+    "waveTarget": 300,
+    "waveTargetGrowth": 90,
+    "waveTimeBonus": 6
   },
   "palette": [
     "#e46a7e",

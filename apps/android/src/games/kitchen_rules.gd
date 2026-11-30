@@ -1,7 +1,8 @@
 class_name KitchenRules
 extends GameSession
 
-const KITCHEN_VERSION := 2
+const KITCHEN_VERSION := 3
+const ORDER_TARGETS := [3, 4, 5]
 
 
 func create_session(context: Dictionary) -> Dictionary:
@@ -33,6 +34,11 @@ func create_session(context: Dictionary) -> Dictionary:
 		"mistakes": 0,
 		"hints": 0,
 		"stars": 0,
+		"orderStage": 1,
+		"orderProgress": 0,
+		"orderTarget": ORDER_TARGETS[0],
+		"heat": 0.0,
+		"heatMax": 1.0,
 		"reported": false,
 		"view": "kitchen",
 	}, true)
@@ -147,6 +153,11 @@ func restore(value: Dictionary) -> bool:
 	if phase == "finished":
 		state.feedback = {}
 	state.stars = _stars(int(state.mistakes)) if phase == "finished" else 0
+	state.orderStage = clampi(_integer(state.get("orderStage", 1)), 1, ORDER_TARGETS.size())
+	state.orderProgress = clampi(_integer(state.get("orderProgress", 0)), 0, int(state.orderTarget))
+	state.orderTarget = clampi(_integer(state.get("orderTarget", ORDER_TARGETS[0])), 1, 99)
+	state.heat = clampf(float(state.get("heat", 0.0)), 0.0, 1.0)
+	state.heatMax = clampf(float(state.get("heatMax", 1.0)), 0.5, 3.0)
 	state.reported = bool(state.get("reported", false))
 	return true
 
@@ -157,6 +168,25 @@ func handle_input(action: Dictionary) -> Dictionary:
 		return {"ok": false, "message": "这张菜谱已经完成啦。"}
 	if str(action.get("type", "")) == "next":
 		return _next()
+	if str(action.get("type", "")) == "advance_order":
+		if phase != "feedback" or int(state.get("currentStepIndex", 0)) < int(state.get("stepsData", []).size()):
+			return {"ok": false, "message": "先把这一份订单做完。"}
+		if int(state.get("orderStage", 1)) >= ORDER_TARGETS.size():
+			return {"ok": false, "message": "这一轮订单已经完成。"}
+		state.orderStage = int(state.get("orderStage", 1)) + 1
+		state.orderProgress = 0
+		state.orderTarget = ORDER_TARGETS[state.orderStage - 1]
+		state.heat = 0.0
+		state.heatMax = maxf(0.5, float(state.get("heatMax", 1.0)) - 0.1)
+		state.currentStepIndex = 0
+		state.doneSteps = []
+		state.preparedItems = {}
+		state.heldItem = ""
+		state.heldStage = ""
+		state.plated = false
+		state.phase = "cooking"
+		state.reason = "第 %s 份订单开始，炉火压力会更高。" % int(state.orderStage)
+		return {"ok": true, "event": "order", "stage": int(state.orderStage)}
 	if phase != "cooking":
 		return {"ok": false, "message": "先看看刚才的菜谱解释，再继续。"}
 	var step := current_step()
@@ -237,8 +267,19 @@ func handle_input(action: Dictionary) -> Dictionary:
 	}
 	state.currentStepIndex = step_index + 1
 	if state.currentStepIndex >= int(state.get("stepsData", []).size()):
-		state.phase = "finished"
-		state.stars = _stars(int(state.get("mistakes", 0)))
+		state.orderProgress = int(state.get("orderProgress", 0)) + 1
+		if int(state.orderProgress) < int(state.get("orderTarget", 1)) and int(state.get("orderStage", 1)) > 1:
+			state.currentStepIndex = 0
+			state.doneSteps = []
+			state.preparedItems = {}
+			state.heldItem = ""
+			state.heldStage = ""
+			state.plated = false
+			state.phase = "cooking"
+			state.heat = minf(float(state.get("heatMax", 1.0)), float(state.get("heat", 0.0)) + 0.18)
+		else:
+			state.phase = "finished"
+			state.stars = _stars(int(state.get("mistakes", 0)))
 	else:
 		state.phase = "cooking"
 	return {
@@ -507,10 +548,10 @@ static func validate_level(level: Dictionary, ingredients: Array, tools: Array, 
 	if band not in ["easy", "normal", "challenge"]:
 		issues.append("band 无效")
 	var age := int(level.get("minAge", 0))
-	if age < 4 or age > 12:
-		issues.append("minAge 必须在 4–12 岁")
+	if age < 6 or age > 12:
+		issues.append("minAge 必须在 6–12 岁")
 	elif band == "easy" and age > 6:
-		issues.append("easy 的 minAge 应为 4–6")
+		issues.append("easy 的 minAge 应为 6–7")
 	elif band == "normal" and (age < 7 or age > 9):
 		issues.append("normal 的 minAge 应为 7–9")
 	elif band == "challenge" and age < 10:
@@ -649,7 +690,7 @@ static func verify_level(level: Dictionary, ingredients: Array, tools: Array) ->
 		var acted: Dictionary = sim.handle_input(action)
 		if not bool(acted.get("ok", false)) or not bool(acted.get("correct", false)):
 			return {"ok": false, "message": "固定菜谱中有一  步没有按顺序完成"}
-	if str(sim.state.get("phase", "")) != "finished":
+	if not str(sim.state.get("phase", "")) in ["finished", "cooking"]:
 		return {"ok": false, "message": "固定菜谱完成后仍未结束"}
 	var summary: Dictionary = sim.result()
 	if int(summary.get("mistakes", 0)) != 0 or int(summary.get("stars", 0)) != 3:

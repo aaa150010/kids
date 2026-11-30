@@ -8,7 +8,7 @@ const FALLBACK_SOFT := "#f6e7d9"
 const SINGLE_LEVEL_COUNT := 24
 const COOP_LEVEL_COUNT := 8
 const BAND_LABELS := {"easy": "轻松小台", "normal": "标准工作台", "challenge": "挑战检修台"}
-const BAND_AGES := {"easy": "推荐 4–6 岁", "normal": "推荐 7–9 岁", "challenge": "推荐 10–12 岁"}
+const BAND_AGES := {"easy": "推荐 6–7 岁", "normal": "推荐 7–9 岁", "challenge": "推荐 10–12 岁"}
 
 var engine := CircuitRules.new()
 var board: CircuitBoard

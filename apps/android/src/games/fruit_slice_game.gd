@@ -140,6 +140,16 @@ func _show_result() -> void:
 		600,
 		true
 	))
+	var missions: Array = engine.state.get("missions", [])
+	var mission_index := int(engine.state.get("missionIndex", 0))
+	if not missions.is_empty() and mission_index > 0:
+		content.add_child(PlaygroundUI.label(
+			"完成任务：%s" % [missions[mini(mission_index, missions.size()) - 1].get("name", "")],
+			17,
+			accent,
+			700,
+			true
+		))
 	content.add_child(PlaygroundUI.label(
 		"%s难度 · 同屏上限 %s 个 · 本局生成 %s 个" % [
 			GameTuning.label(str(engine.state.get("difficulty", "normal"))),

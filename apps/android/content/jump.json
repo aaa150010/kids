@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "title": "跳跳小方块",
   "config": {
     "gapMin": 0.13,

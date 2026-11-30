@@ -1,7 +1,7 @@
 class_name JumpRules
 extends GameSession
 
-const VERSION := 1
+const VERSION := 2
 const MODE := "arcade"
 const GRAVITY := 1.75
 const CANNON_MIN := 0.18
@@ -49,6 +49,11 @@ func create_session(context: Dictionary) -> Dictionary:
 		"reason": "",
 		"reported": false,
 		"winner": -1,
+		"milestones": [],
+		"boostTimer": 0.0,
+		"rescueCharges": int(config.get("rescueCharges", 1)),
+		"stage": 1,
+		"events": [],
 	}, true)
 	_sync_rng_state()
 	return state
@@ -95,6 +100,8 @@ func release() -> Dictionary:
 		return {"ok": true, "changed": false, "message": "已经跳起来了"}
 	var charge := clampf(float(player.get("charge", 0.0)), 0.0, 1.0)
 	var power := CANNON_MIN + (CANNON_MAX - CANNON_MIN) * charge
+	if float(state.get("boostTimer", 0.0)) > 0.0:
+		power *= 1.12
 	player.charging = false
 	player.onGround = false
 	player.vx = power
@@ -112,6 +119,7 @@ func tick(delta: float) -> bool:
 	if step <= 0.0:
 		return false
 	state.elapsed = float(state.get("elapsed", 0.0)) + step
+	state.boostTimer = maxf(0.0, float(state.get("boostTimer", 0.0)) - step)
 	var player: Dictionary = state.get("player", {}).duplicate(true)
 	if bool(player.get("charging", false)):
 		player.charge = minf(1.0, float(player.get("charge", 0.0)) + step / maxf(0.15, float(state.get("chargeSeconds", 0.72))))
@@ -133,6 +141,11 @@ func tick(delta: float) -> bool:
 		player.platform = int(landing.get("index", player.get("platform", 0)))
 		_land(landing)
 	elif float(player.get("y", 0.0)) > 1.12:
+		if _rescue_player(player):
+			state.player = player
+			state.camera = maxf(float(state.get("camera", 0.0)), float(player.get("x", 0.0)) - 0.34)
+			_sync_rng_state()
+			return true
 		_finish("小方块掉到花园外面了")
 		return true
 	state.player = player
@@ -157,6 +170,8 @@ func restore(value: Dictionary) -> bool:
 		return _reject_restore()
 	var player: Dictionary = player_value
 	if not _finite(player.get("x")) or not _finite(player.get("y")):
+		return _reject_restore()
+	if int(value.get("rescueCharges", 0)) < 0 or int(value.get("stage", 1)) < 1:
 		return _reject_restore()
 	for raw in platforms_value:
 		if not raw is Dictionary:
@@ -193,8 +208,42 @@ func _land(landing: Dictionary) -> void:
 	var points := 10 + int(state.get("combo", 0)) * 2 + (15 if perfect else 0)
 	state.score = int(state.get("score", 0)) + points
 	state.nextPlatform = target_index + 1
+	var milestones: Array = state.get("milestones", [])
+	for threshold in [5, 10, 20, 40, 80]:
+		if int(state.get("jumps", 0)) >= threshold and not milestones.has(threshold):
+			milestones.append(threshold)
+			state.score = int(state.get("score", 0)) + 100
+			if threshold % 10 == 0:
+				state.boostTimer = 10.0
+	state.milestones = milestones
 	state.player.platform = target_index
+	state.stage = 1 + int(int(state.get("jumps", 0)) / 12)
+	state.events = (state.get("events", []) as Array) + [{"type": "land", "index": target_index, "perfect": perfect, "combo": int(state.combo), "stage": int(state.stage)}]
 	_ensure_platforms()
+
+
+func _rescue_player(player: Dictionary) -> bool:
+	if int(state.get("rescueCharges", 0)) <= 0:
+		return false
+	var platforms: Array = state.get("platforms", [])
+	if platforms.is_empty():
+		return false
+	var target_index := clampi(int(player.get("platform", 0)) + 1, 0, platforms.size() - 1)
+	var platform: Dictionary = platforms[target_index]
+	player.x = float(platform.get("x", 0.0)) + float(platform.get("width", 0.16)) * 0.5
+	player.y = float(platform.get("y", PLATFORM_Y))
+	player.vx = 0.0
+	player.vy = 0.0
+	player.onGround = true
+	player.platform = target_index
+	state.rescueCharges = int(state.rescueCharges) - 1
+	state.combo = 0
+	state.jumps = int(state.get("jumps", 0)) + 1
+	state.nextPlatform = maxi(int(state.get("nextPlatform", 1)), target_index + 1)
+	state.stage = 1 + int(int(state.jumps) / 12)
+	state.events = (state.get("events", []) as Array) + [{"type": "rescue", "platform": target_index, "stage": int(state.stage)}]
+	_ensure_platforms()
+	return true
 
 
 func _landing_for(player: Dictionary, old_y: float) -> Dictionary:
@@ -274,7 +323,19 @@ func _make_config(content: Dictionary, difficulty: String) -> Dictionary:
 		"chargeSeconds": clampf(float(GameTuning.value("jump", difficulty, "chargeSeconds", source.get("chargeSeconds", 0.72))), 0.35, 1.2),
 		"gravity": clampf(float(GameTuning.value("jump", difficulty, "gravity", source.get("gravity", GRAVITY))), 1.2, 2.4),
 		"perfectWindow": clampf(float(GameTuning.value("jump", difficulty, "perfectWindow", source.get("perfectWindow", 0.045))), 0.02, 0.10),
+		"rescueCharges": clampi(int(_difficulty_value(source, difficulty, "rescueCharges", 1)), 0, 3),
 	}
+
+
+func _difficulty_value(source: Dictionary, difficulty: String, key: String, fallback: Variant) -> Variant:
+	var table_value: Variant = source.get("difficulty", {})
+	if not table_value is Dictionary:
+		return source.get(key, fallback)
+	var table: Dictionary = table_value
+	var values: Variant = table.get(difficulty, {})
+	if values is Dictionary:
+		return values.get(key, source.get(key, fallback))
+	return source.get(key, fallback)
 
 
 func _sync_rng_state() -> void:

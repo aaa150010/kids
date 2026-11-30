@@ -8,7 +8,7 @@
     "title": "森林野餐",
     "theme": "forest",
     "band": "easy",
-    "minAge": 4,
+    "minAge":6,
     "objects": [
       {"id": "sun", "kind": "sun", "x": 0.82, "y": 0.16, "size": 0.1, "color": "#f2c84d"},
       {"id": "cloud", "kind": "cloud", "x": 0.26, "y": 0.18, "size": 0.1, "color": "#fffdf2", "right": {"size": 0.13}},
@@ -32,7 +32,7 @@
     "title": "树屋清晨",
     "theme": "forest",
     "band": "easy",
-    "minAge": 5,
+    "minAge":6,
     "objects": [
       {"id": "sun", "kind": "sun", "x": 0.18, "y": 0.17, "size": 0.1, "color": "#f4c84f", "right": {"color": "#f1a940"}},
       {"id": "tree", "kind": "tree", "x": 0.23, "y": 0.58, "size": 0.2, "color": "#568f51"},
@@ -80,7 +80,7 @@
     "title": "海边沙堡",
     "theme": "beach",
     "band": "easy",
-    "minAge": 4,
+    "minAge":6,
     "objects": [
       {"id": "sun", "kind": "sun", "x": 0.83, "y": 0.17, "size": 0.11, "color": "#f4c750"},
       {"id": "cloud", "kind": "cloud", "x": 0.24, "y": 0.15, "size": 0.11, "color": "#fffdf2", "right": {"color": "#d8effa"}},
@@ -104,7 +104,7 @@
     "title": "贝壳收藏家",
     "theme": "beach",
     "band": "easy",
-    "minAge": 5,
+    "minAge":6,
     "objects": [
       {"id": "sun", "kind": "sun", "x": 0.18, "y": 0.18, "size": 0.1, "color": "#f2c84d", "right": {"size": 0.13}},
       {"id": "fish", "kind": "fish", "x": 0.56, "y": 0.43, "size": 0.1, "color": "#d98555", "right": {"color": "#d8a53c"}},
@@ -224,7 +224,7 @@
     "title": "早餐时间",
     "theme": "kitchen",
     "band": "easy",
-    "minAge": 4,
+    "minAge":6,
     "objects": [
       {"id": "sun", "kind": "sun", "x": 0.82, "y": 0.18, "size": 0.1, "color": "#f3c451"},
       {"id": "cup", "kind": "cup", "x": 0.27, "y": 0.66, "size": 0.11, "color": "#d96c58", "right": {"color": "#5ba2c0"}},
@@ -296,7 +296,7 @@
     "title": "蝴蝶花园",
     "theme": "garden",
     "band": "easy",
-    "minAge": 4,
+    "minAge":6,
     "objects": [
       {"id": "sun", "kind": "sun", "x": 0.82, "y": 0.18, "size": 0.1, "color": "#f3c750"},
       {"id": "flower", "kind": "flower", "x": 0.3, "y": 0.73, "size": 0.12, "color": "#df7b9b", "right": {"color": "#a27ac5"}},
@@ -368,7 +368,7 @@
     "title": "图书角",
     "theme": "classroom",
     "band": "easy",
-    "minAge": 5,
+    "minAge":6,
     "objects": [
       {"id": "book", "kind": "book", "x": 0.36, "y": 0.72, "size": 0.14, "color": "#b9785d", "right": {"color": "#5e92bd"}},
       {"id": "book2", "kind": "book", "x": 0.53, "y": 0.79, "size": 0.11, "color": "#6ca26d", "right": {"visible": false}},
@@ -440,7 +440,7 @@
     "title": "农场朋友",
     "theme": "farm",
     "band": "easy",
-    "minAge": 4,
+    "minAge":6,
     "objects": [
       {"id": "sun", "kind": "sun", "x": 0.82, "y": 0.18, "size": 0.11, "color": "#f3c750"},
       {"id": "house", "kind": "house", "x": 0.23, "y": 0.58, "size": 0.2, "color": "#d69c5c", "right": {"size": 0.23}},

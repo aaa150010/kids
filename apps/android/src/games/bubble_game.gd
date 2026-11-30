@@ -9,7 +9,7 @@ const FALLBACK_ACCENT := "#2f7e91"
 const FALLBACK_SOFT := "#e2f0f2"
 const BUBBLE_VERSION := 1
 const BAND_LABELS := {"easy":"轻松", "normal":"标准", "challenge":"挑战"}
-const BAND_AGES := {"easy":"推荐 4–6 岁", "normal":"推荐 7–9 岁", "challenge":"推荐 10–12 岁"}
+const BAND_AGES := {"easy":"推荐 6–7 岁", "normal":"推荐 7–9 岁", "challenge":"推荐 10–12 岁"}
 const FALLBACK_MODES := {
 	"adventure":{"id":"adventure","name":"泡泡闯关","player_range":[1,1],"description":"18 个固定泡泡关，颜色队列和步数目标"},
 	"classic":{"id":"classic","name":"双人连泡","player_range":[2,2],"description":"两人轮流发射，共享棋盘与分数"},

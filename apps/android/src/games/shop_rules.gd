@@ -2,7 +2,9 @@ class_name ShopRules
 extends GameSession
 
 const SHOP_VERSION := 2
+const SHOP_RULES_VERSION := 3
 const COIN_VALUES := [1, 2, 5, 10, 20, 50]
+const SHOP_STAGES := ["scan", "pay", "change", "bag"]
 
 
 func create_session(context: Dictionary) -> Dictionary:
@@ -11,7 +13,7 @@ func create_session(context: Dictionary) -> Dictionary:
 	var order: Dictionary = context.get("order", {})
 	var total := order_total(order, catalog)
 	state.merge({
-		"shopVersion": SHOP_VERSION,
+		"shopVersion": SHOP_RULES_VERSION,
 		"modeId": str(context.get("modeId", "classic")),
 		"phase": "basket",
 		"levelId": int(context.get("levelId", 1)),
@@ -26,6 +28,9 @@ func create_session(context: Dictionary) -> Dictionary:
 		"scannedItems": [],
 		"scanIndex": 0,
 		"bagged": false,
+		"shopStage": "basket",
+		"changeIndex": 0,
+		"customerMood": 3,
 		"score": 0,
 		"stars": 0,
 		"hints": 0,
@@ -40,7 +45,7 @@ func create_session(context: Dictionary) -> Dictionary:
 
 
 func restore(value: Dictionary) -> bool:
-	if int(value.get("shopVersion", 0)) != SHOP_VERSION:
+	if int(value.get("shopVersion", 0)) != SHOP_RULES_VERSION:
 		return false
 	if not super.restore(value):
 		return false
@@ -75,6 +80,9 @@ func restore(value: Dictionary) -> bool:
 	state.paid = maxi(0, int(state.get("paid", 0)))
 	state.change = maxi(0, int(state.get("change", 0)))
 	state.bagged = bool(state.get("bagged", false))
+	state.shopStage = str(state.get("shopStage", "basket")) if str(state.get("shopStage", "basket")) in ["basket"] + SHOP_STAGES else "basket"
+	state.changeIndex = clampi(_integer(state.get("changeIndex", 0)), 0, state.changeCoins.size())
+	state.customerMood = clampi(_integer(state.get("customerMood", 3)), 0, 3)
 	state.score = maxi(0, int(state.get("score", 0)))
 	state.stars = clampi(int(state.get("stars", 0)), 0, 3)
 	state.hints = maxi(0, int(state.get("hints", 0)))
@@ -162,8 +170,17 @@ func handle_input(action: Dictionary) -> Dictionary:
 				return {"ok": false, "message": "商品和顾客清单还不能对上，再检查一下"}
 			state.phase = "pay"
 			state.scannedItems = _scanned_lines()
-			state.scanIndex = state.scannedItems.size()
+			state.scanIndex = 0
+			state.shopStage = "scan"
 			return {"ok": true, "event": "scan", "total": int(state.total), "scanned": state.scannedItems.duplicate(true)}
+		"scan_next":
+			if str(state.phase) != "pay" or str(state.get("shopStage", "")) != "scan":
+				return {"ok": false, "message": "先把商品放到扫码器上"}
+			state.scanIndex = int(state.get("scanIndex", 0)) + 1
+			if int(state.scanIndex) >= int(state.get("scannedItems", []).size()):
+				state.shopStage = "pay"
+				return {"ok": true, "event": "scan_done"}
+			return {"ok": true, "event": "scan"}
 		"pay":
 			if str(state.phase) != "pay":
 				return {"ok": false}
@@ -189,8 +206,24 @@ func handle_input(action: Dictionary) -> Dictionary:
 				return {"ok": false, "message": "还差 %s 元，再数一数" % (int(state.total) - int(state.paid))}
 			state.change = int(state.paid) - int(state.total)
 			state.changeCoins = change_breakdown(int(state.change))
-			state.phase = "finished"
+			state.shopStage = "bag" if int(state.change) == 0 else "change"
+			state.changeIndex = 0
+			state.customerMood = maxi(0, 3 - int(state.get("mistakes", 0)))
 			state.score = maxi(1, 10 - int(state.hints) - int(state.mistakes))
+			return {"ok": true, "event": "change", "change": int(state.change)}
+		"count_change":
+			if str(state.phase) != "pay" or str(state.get("shopStage", "")) != "change":
+				return {"ok": false, "message": "先把找零数给顾客"}
+			state.changeIndex = int(state.get("changeIndex", 0)) + 1
+			if int(state.changeIndex) >= int(state.get("changeCoins", []).size()):
+				state.shopStage = "bag"
+				return {"ok": true, "event": "change_done"}
+			return {"ok": true, "event": "change"}
+		"bag":
+			if str(state.phase) != "pay" or str(state.get("shopStage", "")) != "bag":
+				return {"ok": false, "message": "先完成扫码、付款和找零"}
+			state.bagged = true
+			state.phase = "finished"
 			state.stars = _calculate_stars()
 			return {"ok": true, "event": "finished", "change": int(state.change)}
 		"back_to_basket":
@@ -247,14 +280,11 @@ func item(item_id: String) -> Dictionary:
 
 
 func checkout_stage() -> String:
-	match str(state.get("phase", "")):
-		"basket":
-			return "checkout"
-		"pay":
-			return "scan" if int(state.get("paid", 0)) == 0 else "change"
-		"finished":
-			return "done"
-	return "counter"
+	if str(state.get("phase", "")) == "basket":
+		return "checkout"
+	if str(state.get("phase", "")) == "finished":
+		return "done"
+	return str(state.get("shopStage", "scan"))
 
 
 func scanned_lines() -> Array:
@@ -338,3 +368,11 @@ func _calculate_stars() -> int:
 	if int(state.hints) <= 1 and int(state.mistakes) <= 1:
 		return 2
 	return 1
+
+
+func _integer(value: Variant, fallback: int = 0) -> int:
+	if value is int:
+		return int(value)
+	if value is float and is_finite(float(value)) and is_equal_approx(float(value), float(int(value))):
+		return int(value)
+	return fallback

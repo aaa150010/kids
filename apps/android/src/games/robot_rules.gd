@@ -523,8 +523,8 @@ static func validate_level(value: Variant) -> Dictionary:
 	if str(level.get("band", "")) not in BANDS:
 		return {"ok": false, "message": "%s 的 band 不合法" % identifier}
 	var min_age := _strict_int(level.get("minAge", null))
-	if min_age < 4 or min_age > 12:
-		return {"ok": false, "message": "%s 的 minAge 必须在 4–12" % identifier}
+	if min_age < 6 or min_age > 12:
+		return {"ok": false, "message": "%s 的 minAge 必须在 6–12" % identifier}
 	if str(level.get("title", "")).strip_edges().is_empty():
 		return {"ok": false, "message": "%s 缺少标题" % identifier}
 	var width := _strict_int(level.get("width", null))

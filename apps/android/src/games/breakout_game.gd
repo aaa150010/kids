@@ -9,7 +9,7 @@ const FALLBACK_ACCENT := "#b35f36"
 const FALLBACK_SOFT := "#f7e7dc"
 const BREAKOUT_VERSION := 1
 const BAND_LABELS := {"easy": "轻松", "normal": "标准", "challenge": "挑战"}
-const BAND_AGES := {"easy": "推荐 4–6 岁", "normal": "推荐 7–9 岁", "challenge": "推荐 10–12 岁"}
+const BAND_AGES := {"easy": "推荐 6–7 岁", "normal": "推荐 7–9 岁", "challenge": "推荐 10–12 岁"}
 const FALLBACK_MODES := {
 	"adventure": {"id": "adventure", "name": "砖堡闯关", "player_range": [1, 1], "description": "18 座固定砖堡，挡板接球、砖块和道具"},
 	"classic": {"id": "classic", "name": "双人守护", "player_range": [2, 2], "description": "两块挡板一起守护小球，共享爱心与进度"},

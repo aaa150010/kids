@@ -6,7 +6,7 @@ const FALLBACK_TITLE := "句子小火车"
 const FALLBACK_ACCENT := "#a35a2d"
 const FALLBACK_SOFT := "#f4e4d8"
 const BAND_NAMES := {
-	"easy": "4–6 岁",
+	"easy": "6–7 岁",
 	"normal": "7–9 岁",
 	"challenge": "10–12 岁",
 }

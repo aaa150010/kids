@@ -8,9 +8,9 @@ const height = 13
 const base = { x: 6, y: 11 }
 
 const bandInfo = {
-  easy: { minAge: 4, waves: 3, perWave: 4, moveEvery: 0.64, fireEvery: 2.8 },
-  normal: { minAge: 7, waves: 4, perWave: 4, moveEvery: 0.54, fireEvery: 2.25 },
-  challenge: { minAge: 10, waves: 5, perWave: 5, moveEvery: 0.44, fireEvery: 1.8 },
+  easy: { minAge: 6, waves: 3, perWave: 5, moveEvery: 0.64, fireEvery: 2.8 },
+  normal: { minAge: 8, waves: 4, perWave: 6, moveEvery: 0.54, fireEvery: 2.25 },
+  challenge: { minAge: 10, waves: 5, perWave: 7, moveEvery: 0.44, fireEvery: 1.8 },
 }
 
 const paths = [
@@ -90,8 +90,8 @@ function makeWaves(band, index, mode) {
         moveEvery: Number((info.moveEvery + ((enemy + index) % 3) * 0.05).toFixed(2)),
         fireEvery: Number((info.fireEvery + ((wave + enemy) % 4) * 0.2).toFixed(2)),
         firePhase: Number((1.0 + enemy * 0.28).toFixed(2)),
-        hp: band === 'challenge' && enemy % 4 === 3 ? 2 : 1,
-        kind: enemy % 4 === 3 ? 'guard' : 'scout',
+        hp: band === 'challenge' && enemy % 4 === 3 ? 3 : band === 'normal' && enemy % 5 === 4 ? 2 : 1,
+        kind: enemy % 7 === 6 ? 'armored' : enemy % 5 === 4 ? 'guard' : enemy % 4 === 2 ? 'runner' : 'scout',
       })
     }
     waves.push({ enemies })

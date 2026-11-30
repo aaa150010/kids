@@ -9,7 +9,7 @@ const FALLBACK_ACCENT := "#6f4b98"
 const FALLBACK_SOFT := "#ede5f6"
 const PINBALL_VERSION := 1
 const BAND_LABELS := {"easy": "轻松", "normal": "标准", "challenge": "挑战"}
-const BAND_AGES := {"easy": "推荐 4–6 岁", "normal": "推荐 7–9 岁", "challenge": "推荐 10–12 岁"}
+const BAND_AGES := {"easy": "推荐 6–7 岁", "normal": "推荐 7–9 岁", "challenge": "推荐 10–12 岁"}
 const FALLBACK_MODES := {
 	"adventure": {
 		"id": "adventure",

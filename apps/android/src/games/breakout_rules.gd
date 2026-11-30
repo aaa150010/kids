@@ -1195,8 +1195,8 @@ static func validate_level(value: Variant) -> Dictionary:
 	if not band in BANDS:
 		issues.append("band 必须是 easy、normal 或 challenge")
 	var min_age := _value_int(level.get("minAge", 0), 0)
-	if min_age < 4 or min_age > 12:
-		issues.append("minAge 必须在 4–12")
+	if min_age < 6 or min_age > 12:
+		issues.append("minAge 必须在 6–12")
 	var level_number := _value_int(level.get("levelNumber", 0), 0)
 	if level_number < 1 or level_number > 18:
 		issues.append("levelNumber 无效")

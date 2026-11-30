@@ -90,6 +90,7 @@ func _process(delta: float) -> void:
 	if str(engine.state.get("phase", "")) != "playing":
 		return
 	engine.tick(delta)
+	field.consume_events(engine.drain_events())
 	_refresh_hud()
 	field.queue_redraw()
 	_save_clock += delta
@@ -107,8 +108,12 @@ func _refresh_hud() -> void:
 		int(engine.state.get("score", 0)),
 		maxi(_previous_best, int(engine.state.get("score", 0))),
 		float(engine.state.get("elapsed", 0.0)),
-		"第 %s 轮" % int(engine.state.get("stage", 1)),
-		"命中 %s · 漏 %s" % [int(engine.state.get("hits", 0)), int(engine.state.get("misses", 0))]
+		"第 %s 波 · 护盾 %s" % [int(engine.state.get("wave", 1)), int(engine.state.get("shields", 0))],
+		"目标 %s/%s · 连击 x%s" % [
+			int(engine.state.get("waveHits", 0)),
+			int(engine.state.get("waveTarget", 8)),
+			int(engine.state.get("combo", 0)),
+		]
 	)
 
 
@@ -119,11 +124,14 @@ func _on_hole_pressed(hole: int) -> void:
 	if not bool(result.get("ok", false)):
 		SfxMap.play(&"error")
 		return
+	field.consume_events(engine.drain_events())
 	if bool(result.get("bomb", false)):
 		SfxMap.play(&"error")
 		FeedbackKit.haptic(18)
+	elif bool(result.get("locked", false)):
+		SfxMap.play(&"error")
 	else:
-		SfxMap.play(&"tap")
+		SfxMap.play(&"move" if str(result.get("kind", "")) == "chain" else &"tap")
 		FeedbackKit.haptic(5)
 	if is_instance_valid(field):
 		field.flash_hit()
@@ -166,9 +174,12 @@ func _show_result() -> void:
 	content.add_theme_constant_override("separation", 12)
 	content.add_child(PlaygroundUI.label("得分 %s" % score, 42, accent, 700))
 	content.add_child(PlaygroundUI.label(
-		"命中 %s 只 · 漏掉 %s 只 · 最高连击 x%s" % [
+		"打到第 %s 波 · 命中 %s 只 · 漏掉 %s 只\n连锁 %s 次 · 时间鼠 %s 次 · 最高连击 x%s" % [
+			int(summary.get("wave", 1)),
 			int(summary.get("hits", 0)),
 			int(summary.get("misses", 0)),
+			int(summary.get("chainHits", 0)),
+			int(summary.get("timeBonuses", 0)),
 			int(summary.get("maxCombo", 0)),
 		],
 		20,

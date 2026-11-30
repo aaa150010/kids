@@ -1,7 +1,7 @@
 class_name RunnerRules
 extends GameSession
 
-const VERSION := 1
+const VERSION := 2
 const LOGIC_HZ := 120
 const LOGIC_STEP := 1.0 / float(LOGIC_HZ)
 const PLAYER_X := 0.20
@@ -53,6 +53,11 @@ func create_session(context: Dictionary) -> Dictionary:
 		"winner": -1,
 		"reason": "",
 		"reported": false,
+		"magnetTimer": 0.0,
+		"shieldTimer": 0.0,
+		"stage": 1,
+		"stageDistance": 0.0,
+		"stageTarget": 12.0,
 	}, true)
 	_accumulator = 0.0
 	return state
@@ -147,6 +152,15 @@ func _step(delta: float) -> void:
 	_tick_objects(delta, speed)
 	_check_collisions()
 	state.score = int(state.get("distance", 0.0) * 10.0) + int(state.get("coins", 0)) * 20
+	state.magnetTimer = maxf(0.0, float(state.get("magnetTimer", 0.0)) - delta)
+	state.shieldTimer = maxf(0.0, float(state.get("shieldTimer", 0.0)) - delta)
+	state.stageDistance = float(state.get("stageDistance", 0.0)) + speed * delta
+	if float(state.stageDistance) >= float(state.get("stageTarget", 12.0)):
+		state.stage = int(state.get("stage", 1)) + 1
+		state.stageDistance = 0.0
+		state.stageTarget = float(state.get("stageTarget", 12.0)) + 4.0
+		state.score = int(state.get("score", 0)) + 100
+		_add_event({"type": "stage", "stage": int(state.stage), "bonus": 100})
 	if int(player.get("hearts", 0)) <= 0:
 		_finish("小飞跑撞到了太多障碍")
 
@@ -215,12 +229,16 @@ func _check_collisions() -> void:
 			kept.append(object)
 			continue
 		if str(object.get("type", "")) == "coin":
-			if _coin_reached(player, object):
+			var magnet := float(state.get("magnetTimer", 0.0)) > 0.0
+			if magnet or _coin_reached(player, object):
 				state.coins = int(state.get("coins", 0)) + 1
 				state.combo = int(state.get("combo", 0)) + 1
 				_add_event({"type": "coin", "x": x, "y": float(object.get("y", 0.7))})
 			else:
 				kept.append(object)
+			continue
+		if float(state.get("shieldTimer", 0.0)) > 0.0:
+			kept.append(object)
 			continue
 		if float(player.get("invuln", 0.0)) <= 0.0 and _obstacle_hits(player, object):
 			player.hearts = maxi(0, int(player.get("hearts", 0)) - 1)
@@ -228,6 +246,12 @@ func _check_collisions() -> void:
 			player.sliding = false
 			state.player = player
 			state.combo = 0
+			if int(state.get("combo", 0)) in [10, 25, 50]:
+				state.magnetTimer = 4.0
+				_add_event({"type": "magnet", "seconds": 4})
+			if int(state.get("coins", 0)) in [15, 35, 60]:
+				state.shieldTimer = 5.0
+				_add_event({"type": "shield", "seconds": 5})
 			_add_event({"type": "hit", "x": x, "y": 0.5})
 		else:
 			kept.append(object)

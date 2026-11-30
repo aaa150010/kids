@@ -1,7 +1,7 @@
 class_name Match3Rules
 extends GameSession
 
-const VERSION := 1
+const VERSION := 2
 const SIZE := 8
 const MAX_EVENTS := 24
 const FALLBACK_PALETTE := ["#e46a7e", "#f0b84f", "#78b96b", "#6aa7d8", "#a67ad1", "#e78a55"]
@@ -35,6 +35,11 @@ func create_session(context: Dictionary) -> Dictionary:
 		"combo": 0,
 		"shuffles": 0,
 		"hints": 0,
+		"wave": 1,
+		"waveScore": 0,
+		"waveTarget": 300,
+		"specials": 0,
+		"cascades": 0,
 		"events": [],
 		"palette": palette,
 		"config": config,
@@ -106,6 +111,8 @@ func hint() -> Dictionary:
 		for other in _neighbors(index):
 			if _would_match_after_swap(board, index, other):
 				state.hints = int(state.get("hints", 0)) + 1
+				state.score = maxi(0, int(state.get("score", 0)) - int(config.get("hintCost", 8)))
+				state.waveScore = maxi(0, int(state.get("waveScore", 0)) - int(config.get("hintCost", 8)))
 				state.hintCells = [index, other]
 				return {"ok": true, "changed": true, "cells": [index, other], "message": "这两颗糖果可以交换"}
 	state.hintCells = []
@@ -136,6 +143,8 @@ func shuffle_board() -> Dictionary:
 	state.selected = -1
 	state.hintCells = []
 	state.shuffles = int(state.get("shuffles", 0)) + 1
+	state.score = maxi(0, int(state.get("score", 0)) - int(config.get("shuffleCost", 20)))
+	state.waveScore = maxi(0, int(state.get("waveScore", 0)) - int(config.get("shuffleCost", 20)))
 	_sync_rng_state()
 	return {"ok": true, "changed": true, "message": "花园重新排好了"}
 
@@ -170,23 +179,37 @@ func _try_swap(first: int, second: int) -> Dictionary:
 	state.selected = -1
 	state.hintCells = []
 	var chain := 0
+	var cascade_events: Array = []
 	while not matches.is_empty():
 		chain += 1
 		state.combo = chain
 		state.maxCombo = maxi(int(state.get("maxCombo", 0)), chain)
 		state.matches = int(state.get("matches", 0)) + matches.size()
-		state.score = int(state.get("score", 0)) + _match_score(matches.size(), chain)
+		var gained := _match_score(matches.size(), chain)
+		if matches.size() >= 5:
+			gained += int(config.get("specialBonus", 80))
+			state.specials = int(state.get("specials", 0)) + 1
+			cascade_events.append({"type": "special", "count": matches.size(), "chain": chain})
+		state.score = int(state.get("score", 0)) + gained
+		state.waveScore = int(state.get("waveScore", 0)) + gained
 		for index in matches:
 			if index >= 0 and index < board.size():
 				board[index] = 0
 		board = _collapse_and_refill(board)
 		matches = _matches(board)
+	if chain >= 2:
+		state.cascades = int(state.get("cascades", 0)) + 1
+		cascade_events.append({"type": "cascade", "chain": chain})
 	state.board = board
 	if not _has_possible_move(board):
 		state.board = _generate_board(int(config.get("colors", 5)))
 		state.shuffles = int(state.get("shuffles", 0)) + 1
 		state.hintCells = []
 		state.events.append({"type": "auto_shuffle"})
+	for event in cascade_events:
+		state.events.append(event)
+	if int(state.get("waveScore", 0)) >= int(state.get("waveTarget", 300)):
+		_clear_wave()
 	_sync_rng_state()
 	return {
 		"ok": true,
@@ -200,6 +223,16 @@ func _try_swap(first: int, second: int) -> Dictionary:
 
 func _match_score(count: int, chain: int) -> int:
 	return count * 10 * chain + maxi(0, count - 3) * 12
+
+
+func _clear_wave() -> void:
+	var bonus := int(config.get("waveBonus", 100)) + int(state.get("wave", 1)) * 25
+	state.score = int(state.get("score", 0)) + bonus
+	state.wave = int(state.get("wave", 1)) + 1
+	state.waveScore = 0
+	state.waveTarget = int(state.get("waveTarget", 300)) + int(config.get("waveTargetGrowth", 90))
+	state.remaining = minf(float(config.get("runSeconds", 60.0)), float(state.get("remaining", 0.0)) + float(config.get("waveTimeBonus", 6.0)))
+	state.events.append({"type": "wave_clear", "wave": int(state.wave), "bonus": bonus})
 
 
 func _collapse_and_refill(board: Array) -> Array:
@@ -337,6 +370,9 @@ func result() -> Dictionary:
 		"matches": int(state.get("matches", 0)),
 		"maxCombo": int(state.get("maxCombo", 0)),
 		"shuffles": int(state.get("shuffles", 0)),
+		"wave": int(state.get("wave", 1)),
+		"specials": int(state.get("specials", 0)),
+		"cascades": int(state.get("cascades", 0)),
 		"elapsed": float(state.get("elapsed", 0.0)),
 		"reason": str(state.get("reason", "")),
 	}
@@ -398,6 +434,13 @@ func _config_for(content: Dictionary, difficulty: String) -> Dictionary:
 		"colors": clampi(int(colors), 3, 6),
 		"runSeconds": clampf(float(seconds), 20.0, 180.0),
 		"scorePerCandy": maxi(1, int(score_per)),
+		"hintCost": maxi(0, int(_value(source, "hintCost", 8, difficulty))),
+		"shuffleCost": maxi(0, int(_value(source, "shuffleCost", 20, difficulty))),
+		"specialBonus": maxi(0, int(_value(source, "specialBonus", 80, difficulty))),
+		"waveBonus": maxi(0, int(_value(source, "waveBonus", 100, difficulty))),
+		"waveTarget": maxi(80, int(_value(source, "waveTarget", 300, difficulty))),
+		"waveTargetGrowth": maxi(10, int(_value(source, "waveTargetGrowth", 90, difficulty))),
+		"waveTimeBonus": clampf(float(_value(source, "waveTimeBonus", 6.0, difficulty)), 0.0, 20.0),
 	}
 
 

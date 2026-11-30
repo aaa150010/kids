@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "ageBands": [
     {
-      "maxAge": 6,
+      "maxAge": 7,
       "difficulty": "easy"
     },
     {

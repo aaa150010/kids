@@ -1275,8 +1275,8 @@ static func validate_table(value: Variant, expected_level: int = -1) -> Dictiona
 	if not band in BANDS:
 		issues.append("band 必须是 easy、normal 或 challenge")
 	var min_age := _strict_int(table.get("minAge", null))
-	if min_age < 4 or min_age > 12:
-		issues.append("minAge 必须在 4–12 之间")
+	if min_age < 6 or min_age > 12:
+		issues.append("minAge 必须在 6–12 之间")
 	if str(table.get("id", "")).strip_edges().is_empty():
 		issues.append("缺少 id")
 	if str(table.get("title", "")).strip_edges().is_empty():

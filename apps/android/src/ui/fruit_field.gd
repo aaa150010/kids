@@ -246,8 +246,17 @@ func _apply_events(events: Array) -> void:
 				AudioFX.play("fruit_miss")
 			"wave":
 				_add_ring(0.5, 0.36, 0.04, 0.65, Color("#fff0a0"))
-				_text_popup("第 %s 波" % int(event.get("wave", 2)), 0.5, 0.36, Color("#fff6bd"), 30)
+				var stage_name := _stage_name(int(event.get("stage", 0)))
+				_text_popup("第 %s 波 · %s" % [int(event.get("wave", 2)), stage_name], 0.5, 0.36, Color("#fff6bd"), 28)
 				AudioFX.play("turn")
+			"skill":
+				var skill_name: String = str({"frost":"冰霜时间","magnet":"磁力吸果","blade":"旋风刀光"}.get(str(event.get("special", "")), "技能"))
+				_text_popup(skill_name, float(event.get("x", 0.5)), float(event.get("y", 0.5)), Color("#d8f4ff"), 28)
+				_add_ring(float(event.get("x", 0.5)), float(event.get("y", 0.5)), 0.05, 0.55, Color("#8fd7e8"))
+				AudioFX.play("select")
+			"mission":
+				_text_popup("任务完成：%s +%s" % [str(event.get("name", "")), int(event.get("reward", 0))], 0.5, 0.28, Color("#ffe9a8"), 30)
+				AudioFX.play("bonus")
 			"closing":
 				_add_ring(0.5, 0.40, 0.05, 0.72, Color("#ffd45f"))
 				_text_popup("最后冲刺！", 0.5, 0.38, Color("#fff0a8"), 32)
@@ -530,8 +539,15 @@ func _draw() -> void:
 
 
 func _draw_background() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("#f5ead5"), true)
-	draw_rect(Rect2(0, size.y * 0.72, size.x, size.y * 0.28), Color("#dceac8"), true)
+	var stages: Array = engine.state.get("stages", []) if engine != null else []
+	var stage_index := int(engine.state.get("stageIndex", 0)) if engine != null else 0
+	var stage: Dictionary = stages[stage_index] if stage_index >= 0 and stage_index < stages.size() and stages[stage_index] is Dictionary else {}
+	var sky: Array = stage.get("sky", ["#f5ead5", "#fff7e8"]) if stage.get("sky") is Array else ["#f5ead5", "#fff7e8"]
+	var sky_top := _safe_color(str(sky[0] if sky.size() > 0 else "#f5ead5"))
+	var sky_bottom := _safe_color(str(sky[1] if sky.size() > 1 else "#fff7e8"))
+	draw_rect(Rect2(Vector2.ZERO, size), sky_top, true)
+	draw_rect(Rect2(0, size.y * 0.72, size.x, size.y * 0.28), _safe_color(str(stage.get("ground", "#dceac8"))), true)
+	draw_rect(Rect2(0, 0, size.x, size.y * 0.72), Color(sky_bottom, 0.45), true)
 	for index in 7:
 		var x := size.x * float(index) / 6.0
 		var y := size.y * (0.16 + 0.06 * sin(float(index) * 1.7))
@@ -541,6 +557,13 @@ func _draw_background() -> void:
 		var x := size.x * (0.06 + 0.11 * float(index))
 		var y := size.y * (0.18 + 0.035 * float(index % 3))
 		draw_circle(Vector2(x, y), 5.0, Color(0.36, 0.58, 0.30, 0.48))
+
+
+func _stage_name(index: int) -> String:
+	var stages: Array = engine.state.get("stages", []) if engine != null else []
+	if index < 0 or index >= stages.size() or not stages[index] is Dictionary:
+		return "果园"
+	return str(stages[index].get("name", "果园"))
 
 
 func _to_pixels(x: float, y: float) -> Vector2:
@@ -575,6 +598,12 @@ func _draw_fruit(fruit: Dictionary, center: Vector2) -> void:
 			_draw_star(sparkle_center, radius * 0.14, Color(1.0, 0.92, 0.54, 0.80 * quality), sparkle_angle)
 	elif special == "bomb":
 		draw_circle(center, radius * (1.28 + pulse * 0.08), Color(0.98, 0.44, 0.18, 0.08 * quality))
+	elif special in ["frost", "magnet", "blade"]:
+		var skill_tint := Color("#8fd7e8") if special == "frost" else Color("#9f8fd8") if special == "magnet" else Color("#f2b95c")
+		draw_arc(center, radius * (1.36 + pulse * 0.10), 0, TAU, 42, Color(skill_tint, 0.80), 3.5, true)
+		for orbit in range(3):
+			var orbit_angle := _clock * 2.2 + float(orbit) * TAU / 3.0
+			draw_circle(center + Vector2(cos(orbit_angle), sin(orbit_angle)) * radius * 1.42, radius * 0.10, Color(skill_tint, 0.72))
 	draw_set_transform(center + Vector2(0, radius * 0.8), 0.0, Vector2(1.0, 0.28))
 	draw_circle(Vector2.ZERO, radius * 0.9, Color(0.18, 0.14, 0.11, 0.14))
 	var fruit_scale: Vector2 = (Vector2.ONE * (1.0 + pulse * 0.035)) if special == "bonus" else Vector2.ONE

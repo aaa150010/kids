@@ -149,7 +149,7 @@ func _restore_snapshot(value: Dictionary, profile_id: String) -> bool:
 	var saved_id := str(saved_player.get("id", ""))
 	if saved_id != profile_id:
 		return false
-	if str(saved_player.get("name", "")).strip_edges().is_empty() or not _numeric(saved_player.get("age", 0)) or _integer(saved_player.get("age", 0)) not in range(4, 13):
+	if str(saved_player.get("name", "")).strip_edges().is_empty() or not _numeric(saved_player.get("age", 0)) or _integer(saved_player.get("age", 0)) not in range(6, 13):
 		return false
 	players = [saved_player.duplicate(true)]
 	var valid_ids := {}

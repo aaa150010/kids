@@ -41,13 +41,13 @@ func _run() -> void:
 		var script: GDScript = load(script_path)
 		check(script != null and script.can_instantiate(), "%s parses and can be instantiated" % script_path)
 	check(content.games.size() == 45, "catalog contains 45 entries including the 11 arcade games")
-	check(int(content.content_version) == 27, "content package version is 27")
+	check(int(content.content_version) == 28, "content package version is 28")
 	var app_version_value: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://version.json"))
 	check(
 		app_version_value is Dictionary
-		and int(app_version_value.get("versionCode", 0)) == 24
-		and str(app_version_value.get("versionName", "")) == "3.2.0",
-		"app version is 3.2.0 (24)"
+		and int(app_version_value.get("versionCode", 0)) == 25
+		and str(app_version_value.get("versionName", "")) == "3.3.0",
+		"app version is 3.3.0 (25)"
 	)
 	check(content.tuning.get("games", {}).size() == content.games.size(), "tuning covers all catalog entries")
 	for content_issue in content.content_issues():
@@ -663,13 +663,19 @@ func _check_new_games(content: Node, player_one: Dictionary, player_two: Diction
 		check(shop.basket_count() > 0, "shop basket accepts ordered products")
 		var checkout: Dictionary = shop.handle_input({"type": "checkout"})
 		check(bool(checkout.get("ok", false)) and str(shop_state.phase) == "pay", "shop advances to payment with a matching basket")
+		for _scan_index in int(shop_state.get("scannedItems", []).size()):
+			shop.handle_input({"type": "scan_next"})
 		var total := int(shop_state.total)
 		for coin in [50, 20, 10, 5, 2, 1]:
 			while int(shop_state.paid) + int(coin) <= total:
 				shop.handle_input({"type": "pay", "value": int(coin)})
 		check(int(shop_state.paid) == total, "shop coins can pay the exact order total")
 		var payment: Dictionary = shop.handle_input({"type": "confirm_payment"})
-		check(bool(payment.get("ok", false)) and str(shop_state.phase) == "finished", "shop completes after enough payment")
+		check(bool(payment.get("ok", false)) and str(shop_state.get("shopStage", "")) in ["change", "bag"], "shop reaches change or bag after enough payment")
+		for _change_index in int(shop_state.get("changeCoins", []).size()):
+			shop.handle_input({"type": "count_change"})
+		var bagging: Dictionary = shop.handle_input({"type": "bag"})
+		check(bool(bagging.get("ok", false)) and str(shop_state.phase) == "finished", "shop completes after scanning, payment, change and bagging")
 		check(int(shop_state.change) == 0 and int(shop_state.stars) == 3, "shop keeps exact change and a clean three-star result")
 		var shop_restored = ShopRules.new()
 		check(shop_restored.restore(shop.snapshot()), "shop completed snapshot restores")

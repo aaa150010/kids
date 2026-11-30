@@ -6,7 +6,7 @@ const FALLBACK_TITLE := "坦克小卫士"
 const FALLBACK_ACCENT := "#34465a"
 const FALLBACK_SOFT := "#e3e8ef"
 const BAND_LABELS := {"easy": "轻松", "normal": "标准", "challenge": "挑战"}
-const BAND_AGES := {"easy": "推荐 4–6 岁", "normal": "推荐 7–9 岁", "challenge": "推荐 10–12 岁"}
+const BAND_AGES := {"easy": "推荐 6–7 岁", "normal": "推荐 7–9 岁", "challenge": "推荐 10–12 岁"}
 const TANK_RULES_SCRIPT := preload("res://src/games/tank_rules.gd")
 const TANK_VERSION := 2
 
