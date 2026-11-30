@@ -468,6 +468,22 @@
     "license": "CC BY-SA 4.0",
     "accessedAt": "2026-11-27",
     "note": "只参考像素网格和色号填色的通用美术概念；画稿、配色、画布和交互均为本项目原创。"
+  },
+  {
+    "title": "PvZ-Portable lane-defense behavior study",
+    "url": "https://github.com/wszqkzqk/PvZ-Portable",
+    "license": "LGPL-3.0",
+    "commit": "6627339a8ae516dbd500692d9c78a4b93b142623",
+    "accessedAt": "2026-11-30",
+    "note": "仅参考五路防守、资源循环、卡牌冷却和固定波次的通用行为；原版代码与素材不复制，项目使用花果山蟠桃园原创角色、关卡、界面和合成音效。"
+  },
+  {
+    "title": "Godot 4 tower-defense template",
+    "url": "https://github.com/quiver-dev/tower-defense-godot4",
+    "license": "MIT",
+    "commit": "1cbd622116dbf5acc0f284f57ece22970338afe8",
+    "accessedAt": "2026-11-30",
+    "note": "只参考波次调度、对象池、触摸命中和结算组织方式；本项目独立实现规则与绘制。"
   }
   ]
 }

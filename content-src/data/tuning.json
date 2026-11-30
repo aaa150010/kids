@@ -577,6 +577,16 @@
       "cameraHeight": 18,
       "maxLevelSeconds": 600
     },
+    "garden_guard": {
+      "kind": "lane_defense",
+      "difficultyEnabled": true,
+      "startSunBonus": {"easy": 25, "normal": 0, "challenge": -10},
+      "enemyHpScale": {"easy": 0.85, "normal": 1.0, "challenge": 1.15},
+      "enemySpeedScale": {"easy": 0.88, "normal": 1.0, "challenge": 1.12},
+      "sunSecondsScale": {"easy": 0.85, "normal": 1.0, "challenge": 1.12},
+      "cooldownScale": {"easy": 0.88, "normal": 1.0, "challenge": 1.08},
+      "waveGapScale": {"easy": 1.10, "normal": 1.0, "challenge": 0.90}
+    },
     "rope_candy": {
       "kind": "arcade",
       "gravity": {"easy": 1.02, "normal": 1.18, "challenge": 1.34},

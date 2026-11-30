@@ -47,6 +47,7 @@ const GAME_SCRIPTS := {
 	"jump": "res://src/games/jump_game.gd",
 	"rope_candy": "res://src/games/rope_candy_game.gd",
 	"water_bath": "res://src/games/water_bath_game.gd",
+	"garden_guard": "res://src/games/garden_guard_game.gd",
 }
 const MUSIC_THEMES := {
 	"jungle": "forest",
@@ -95,6 +96,7 @@ const MUSIC_THEMES := {
 	"jump": "rainbow",
 	"rope_candy": "rainbow",
 	"water_bath": "water",
+	"garden_guard": "garden",
 }
 const AVATARS := ["🦊", "🐼", "🐯", "🐰", "🐻", "🦁", "🐧", "🐨", "🦉", "🐬"]
 const PROFILE_COLORS := ["#d56c29", "#2878c8", "#64a244", "#8657a7", "#c05b8f", "#167d74", "#5b63b2", "#b69014"]

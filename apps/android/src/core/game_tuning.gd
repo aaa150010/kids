@@ -48,6 +48,7 @@ const FALLBACK := {
 	"runner": {"kind":"arcade","difficultyEnabled":true},
 	"snake": {"kind":"arcade","stepSeconds":{"easy":0.22,"normal":0.17,"challenge":0.13},"minStepSeconds":{"easy":0.11,"normal":0.08,"challenge":0.06}},
 	"jump": {"kind":"arcade","gapMin":{"easy":0.10,"normal":0.13,"challenge":0.16},"gapMax":{"easy":0.20,"normal":0.25,"challenge":0.30},"chargeSeconds":{"easy":0.82,"normal":0.72,"challenge":0.62},"perfectWindow":{"easy":0.065,"normal":0.045,"challenge":0.03}},
+	"garden_guard": {"kind":"lane_defense","difficultyEnabled":true,"startSunBonus":{"easy":25,"normal":0,"challenge":-10},"enemyHpScale":{"easy":0.85,"normal":1.0,"challenge":1.15},"enemySpeedScale":{"easy":0.88,"normal":1.0,"challenge":1.12},"sunSecondsScale":{"easy":0.85,"normal":1.0,"challenge":1.12},"cooldownScale":{"easy":0.88,"normal":1.0,"challenge":1.08},"waveGapScale":{"easy":1.10,"normal":1.0,"challenge":0.90}},
 	"rope_candy": {"kind":"arcade","gravity":{"easy":1.02,"normal":1.18,"challenge":1.34},"starRadius":{"easy":0.082,"normal":0.065,"challenge":0.052}},
 }
 

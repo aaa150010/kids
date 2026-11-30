@@ -4,6 +4,7 @@ const BoardRulesResource = preload("res://src/games/board_rules.gd")
 const QuizRulesResource = preload("res://src/games/quiz_rules.gd")
 const MemoryRulesResource = preload("res://src/games/memory_rules.gd")
 const StoryFixtures = preload("res://tests/story_fixtures.gd")
+const GardenGuardFixture = preload("res://tests/garden_guard_fixture.gd")
 
 var failures: Array[String] = []
 
@@ -40,19 +41,20 @@ func _run() -> void:
 	for script_path in all_scripts("res://src"):
 		var script: GDScript = load(script_path)
 		check(script != null and script.can_instantiate(), "%s parses and can be instantiated" % script_path)
-	check(content.games.size() == 46, "catalog contains 46 entries including the water bath physics samples")
-	check(int(content.content_version) == 28, "content package version is 28")
+	check(content.games.size() == 47, "catalog contains 47 entries including GardenGuard and the water bath physics samples")
+	check(int(content.content_version) == 29, "content package version is 29")
 	var app_version_value: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://version.json"))
 	check(
 		app_version_value is Dictionary
-		and int(app_version_value.get("versionCode", 0)) == 25
-		and str(app_version_value.get("versionName", "")) == "3.3.0",
-		"app version is 3.3.0 (25)"
+		and int(app_version_value.get("versionCode", 0)) == 26
+		and str(app_version_value.get("versionName", "")) == "3.4.0",
+		"app version is 3.4.0 (26)"
 	)
 	check(content.tuning.get("games", {}).size() == content.games.size(), "tuning covers all catalog entries")
 	for content_issue in content.content_issues():
 		check(false, "content validation: %s" % str(content_issue))
 	StoryFixtures.new().run(content, Callable(self, "check"))
+	GardenGuardFixture.new().run(content, Callable(self, "check"))
 	for icon_path in [
 		"res://assets/branding/app-icon-192.png",
 		"res://assets/branding/app-icon-512.png",
@@ -106,6 +108,7 @@ func _run() -> void:
 	check(content.pinball_tables().size() == 24, "pinball has 24 tables")
 	check(content.breakout_levels().size() == 24, "breakout has 24 levels")
 	check(content.air_hockey_arenas().size() == 18, "air hockey has 18 arenas")
+	check(content.garden_guard_data.get("levels", []).size() == 12, "garden guard has twelve fixed peach-garden levels")
 	for cover_path in [
 		"res://assets/covers/tangram.svg",
 		"res://assets/covers/spot.svg",
@@ -127,6 +130,7 @@ func _run() -> void:
 		"res://assets/covers/pinball.svg",
 		"res://assets/covers/breakout.svg",
 		"res://assets/covers/air_hockey.svg",
+		"res://assets/covers/garden_guard.svg",
 	]:
 		check(FileAccess.file_exists(cover_path), "%s is bundled" % cover_path)
 	check(content.search_games("拼图").has("tangram"), "lobby search finds tangram by Chinese alias")

@@ -43,6 +43,7 @@ var snake_data: Dictionary = {}
 var jump_data: Dictionary = {}
 var rope_candy_data: Dictionary = {}
 var water_bath_data: Dictionary = {}
+var garden_guard_data: Dictionary = {}
 var content_version: int = 1
 var chapters: Dictionary = {}
 var puzzles: Dictionary = {}
@@ -111,6 +112,7 @@ func _load_json_files() -> void:
 	jump_data = _json_dictionary("jump.json")
 	rope_candy_data = _json_dictionary("rope_candy.json")
 	water_bath_data = _json_dictionary("water_bath.json")
+	garden_guard_data = _json_dictionary("garden_guard.json")
 	chapters = _json_dictionary("chapters.json")
 	puzzles = _json_dictionary("puzzles.json")
 	tuning = _json_dictionary("tuning.json")
@@ -496,8 +498,8 @@ func content_issues() -> Array[String]:
 
 func _validate_content() -> void:
 	_content_issues.clear()
-	if games.size() != 46:
-		_content_issues.append("游戏目录应为 46 项，实际 %s 项" % games.size())
+	if games.size() != 47:
+		_content_issues.append("游戏目录应为 47 项，实际 %s 项" % games.size())
 	for game_id in ["math", "pinyin", "patterns", "animals"]:
 		if questions(game_id, 5).is_empty() and questions(game_id, 6).is_empty():
 			_content_issues.append("%s 题库为空或年龄映射异常" % game_id)
@@ -570,6 +572,7 @@ func _validate_content() -> void:
 	_append_rule_issues("砖块小城堡", BreakoutRules.validate_catalog(breakout_data))
 	_append_rule_issues("冰球碰碰台", AirHockeyRules.validate_catalog(air_hockey_data))
 	_append_rule_issues("小鳄鱼爱洗澡", WaterBathRules.validate_catalog(water_bath_data))
+	_append_rule_issues("蟠桃园小卫士", GardenGuardRules.validate_catalog(garden_guard_data))
 	for level in tangram_levels:
 		if not level is Dictionary or not level.get("targetPieces") is Array or level.targetPieces.size() != 7:
 			_content_issues.append("七巧板关卡碎片配置异常")

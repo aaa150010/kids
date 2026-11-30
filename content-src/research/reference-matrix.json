@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-11-28",
+  "reviewedAt": "2026-11-30",
   "policy": "每款近期新增游戏必须记录真实开源仓库、许可证、采用的系统和不采用的内容。MIT/Apache/BSD 代码经审查后可移植；GPL/AGPL 只做行为研究，不复制代码、关卡、美术、音频或文案。",
   "games": {
     "tank": {
@@ -244,6 +244,14 @@
       ],
       "localFiles": ["apps/android/src/games/water_bath_rules.gd", "apps/android/src/ui/water_bath_field.gd", "apps/android/native/water_bath/src/bath_fluid_world.cpp"],
       "copyPolicy": "流体库按 Zlib 许可使用；鳄鱼、鸭子、浴缸、土层、界面和物理样章关卡由项目原创。原版 APK 仅用于免费版关卡目录与机制核对，不打包原版图片、音频或关卡几何。"
+    },
+    "garden_guard": {
+      "references": [
+        {"repo": "https://github.com/wszqkzqk/PvZ-Portable", "license": "LGPL-3.0", "commit": "6627339a8ae516dbd500692d9c78a4b93b142623", "use": "仅做五路防守、资源循环和卡牌冷却的行为研究", "systems": ["五路草坪", "阳光资源", "种植卡冷却", "波次推进", "割草机救场"]},
+        {"repo": "https://github.com/quiver-dev/tower-defense-godot4", "license": "MIT", "commit": "1cbd622116dbf5acc0f284f57ece22970338afe8", "use": "Godot 4 波次编排和触摸防守组织参考", "systems": ["波次调度", "对象池", "触摸命中", "结算"]}
+      ],
+      "localFiles": ["apps/android/src/games/garden_guard_rules.gd", "apps/android/src/ui/garden_guard_field.gd", "apps/android/src/games/garden_guard_game.gd"],
+      "copyPolicy": "只参考通用草坪防守行为；灵植、小妖、仙露、蟠桃园、石狮、关卡、界面、合成音效和封面全部为项目原创，不复制 PvZ 原作或第三方 APK 的代码、图片、音频、关卡和文案。"
     }
   }
 }

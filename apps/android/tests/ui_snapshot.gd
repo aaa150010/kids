@@ -47,6 +47,7 @@ const GAME_SCRIPTS := {
 	"jump": "res://src/games/jump_game.gd",
 	"rope_candy": "res://src/games/rope_candy_game.gd",
 	"water_bath": "res://src/games/water_bath_game.gd",
+	"garden_guard": "res://src/games/garden_guard_game.gd",
 }
 const SIZES := [
 	{"label":"3000x2120", "logical":Vector2i(1600, 1129), "physical":Vector2i(3000, 2120)},
@@ -265,7 +266,7 @@ func _capture_games(capture: Dictionary) -> void:
 		await _save(viewport, capture, game_id)
 		if game_id in ["tangram", "spot", "shop", "tank", "sokoban", "circuit",
 			"pinball", "breakout", "air_hockey", "rhythm", "garbage_sort", "kitchen",
-			"maze", "slide_puzzle", "bubble", "pixel_art"]:
+			"maze", "slide_puzzle", "bubble", "pixel_art", "garden_guard"]:
 			if game_id == "pinball" and screen.has_method("_choose_table"):
 				screen.call("_choose_table", 1)
 			elif game_id == "rhythm" and screen.has_method("_choose_chart"):

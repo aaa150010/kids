@@ -19,6 +19,16 @@ const SFX_COOLDOWN := {
 	"tap": 0.035,
 	"select": 0.045,
 	"flip": 0.04,
+	"garden_shoot": 0.055,
+	"garden_hit": 0.05,
+	"garden_bite": 0.09,
+	"garden_down": 0.05,
+	"garden_sun": 0.06,
+	"garden_plant": 0.08,
+	"garden_wave": 0.65,
+	"garden_boom": 0.28,
+	"garden_mower": 0.36,
+	"garden_shovel": 0.08,
 }
 
 
@@ -114,7 +124,7 @@ func _configure_buses() -> void:
 
 
 func _prewarm_sfx() -> void:
-	for name in ["correct","wrong","turn","tap","select","back","pause","win","flip","pair","studio","title","whoosh","confirm","save","dialog_open","dialog_close","move","capture","drop","fruit_slice","fruit_splat","fruit_combo","fruit_bomb","fruit_bonus","fruit_miss"]:
+	for name in ["correct","wrong","turn","tap","select","back","pause","win","flip","pair","studio","title","whoosh","confirm","save","dialog_open","dialog_close","move","capture","drop","fruit_slice","fruit_splat","fruit_combo","fruit_bomb","fruit_bonus","fruit_miss","garden_sun","garden_plant","garden_shoot","garden_hit","garden_down","garden_bite","garden_wave","garden_boom","garden_mower","garden_shovel"]:
 		_sfx_stream(name)
 
 
@@ -230,6 +240,26 @@ func _recipe(name: String) -> Dictionary:
 			return _notes([880.0, 1174.66, 1567.98], 0.06, [0.06, 0.06, 0.22])
 		"fruit_miss":
 			return _notes([196.0, 174.61], 0.08, [0.08, 0.16])
+		"garden_sun":
+			return _notes([987.77, 1318.51, 1567.98], 0.055, [0.055, 0.055, 0.18])
+		"garden_plant":
+			return _notes([196.0, 261.63, 329.63], 0.055, [0.055, 0.06, 0.15])
+		"garden_shoot":
+			return _notes([880.0, 1046.5], 0.028, [0.03, 0.065])
+		"garden_hit":
+			return _notes([329.63, 392.0], 0.035, [0.035, 0.07])
+		"garden_down":
+			return _notes([392.0, 261.63, 196.0], 0.055, [0.05, 0.06, 0.14])
+		"garden_bite":
+			return _notes([196.0, 174.61], 0.045, [0.04, 0.09])
+		"garden_wave":
+			return _notes([392.0, 523.25, 659.25], 0.085, [0.11, 0.11, 0.28])
+		"garden_boom":
+			return _notes([130.81, 98.0, 65.41], 0.15, [0.14, 0.2, 0.34])
+		"garden_mower":
+			return _notes([196.0, 293.66, 440.0, 659.25], 0.055, [0.05, 0.06, 0.07, 0.22])
+		"garden_shovel":
+			return _notes([329.63, 246.94], 0.045, [0.04, 0.11])
 		_:
 			return _notes([523.25], 0.05, [0.1])
 
@@ -348,9 +378,12 @@ func _build_music(theme: String) -> AudioStreamWAV:
 		"water": 261.63,
 		"forest": 293.66,
 		"rainbow": 349.23,
+		"garden": 293.66,
 	}
 	var root := float(roots.get(theme, 261.63))
 	var pattern := [1.0, 1.25, 1.5, 2.0, 1.5, 1.25, 1.125, 1.5]
+	if theme == "garden":
+		pattern = [1.0, 1.25, 1.5, 1.875, 1.5, 1.25, 1.125, 1.6667]
 	var values: Array = []
 	for index in 16:
 		values.append(0.38 if index % 4 == 3 else 0.24)

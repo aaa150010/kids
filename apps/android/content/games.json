@@ -1758,5 +1758,33 @@
         "description": "原生挖土与粒子流体，免费版第一包 20 关已导入，逐关校准中"
       }
     ]
+  },
+  {
+    "id": "garden_guard",
+    "title": "蟠桃园小卫士",
+    "subtitle": "种下灵植，挡住偷桃小妖",
+    "icon": "🍑",
+    "category": "动作策略",
+    "accent": "#71516b",
+    "soft": "#f2e2e9",
+    "cover": "res://assets/covers/garden_guard.svg",
+    "group": "games",
+    "players": "1 人",
+    "player_range": [1, 1],
+    "features": ["五路草坪", "灵植守卫", "小妖波次", "石狮救场"],
+    "searchTerms": ["植物大战僵尸", "塔防", "草坪", "西游", "蟠桃", "小妖", "种植", "阳光", "仙露", "花园守卫", "lane defense", "pvz"],
+    "guide": [
+      "先点落下的金色仙露，再点灵植卡和草坪格子。",
+      "灵植会自动攻击同一行的小妖，坚果根负责挡路。",
+      "小妖走到最左侧时石狮子会救一次；守住全部波次就过关。"
+    ],
+    "modes": [
+      {
+        "id": "adventure",
+        "name": "单人守园",
+        "player_range": [1, 1],
+        "description": "固定关卡、灵植卡和五路小妖波次；每次操作都会自动保存"
+      }
+    ]
   }
 ]
