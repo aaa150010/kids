@@ -64,11 +64,11 @@ const COOP_TITLES = [
 ]
 
 const SINGLE_SPECS = [
-  { band: 'easy', minAge: 4, width: 4, height: 3, goals: 1, switches: 0, resistors: 0, inter: 2, types: ['bulb'] },
-  { band: 'easy', minAge: 4, width: 4, height: 3, goals: 1, switches: 1, resistors: 0, inter: 2, types: ['fan'] },
-  { band: 'easy', minAge: 5, width: 5, height: 3, goals: 1, switches: 1, resistors: 0, inter: 2, types: ['buzzer'] },
-  { band: 'easy', minAge: 5, width: 5, height: 3, goals: 2, switches: 1, resistors: 0, inter: 3, types: ['bulb', 'bulb'] },
-  { band: 'easy', minAge: 5, width: 5, height: 4, goals: 2, switches: 1, resistors: 0, inter: 3, types: ['buzzer', 'bulb'] },
+  { band: 'easy', minAge: 6, width: 4, height: 3, goals: 1, switches: 0, resistors: 0, inter: 2, types: ['bulb'] },
+  { band: 'easy', minAge: 6, width: 4, height: 3, goals: 1, switches: 1, resistors: 0, inter: 2, types: ['fan'] },
+  { band: 'easy', minAge: 6, width: 5, height: 3, goals: 1, switches: 1, resistors: 0, inter: 2, types: ['buzzer'] },
+  { band: 'easy', minAge: 6, width: 5, height: 3, goals: 2, switches: 1, resistors: 0, inter: 3, types: ['bulb', 'bulb'] },
+  { band: 'easy', minAge: 6, width: 5, height: 4, goals: 2, switches: 1, resistors: 0, inter: 3, types: ['buzzer', 'bulb'] },
   { band: 'easy', minAge: 6, width: 6, height: 4, goals: 2, switches: 2, resistors: 0, inter: 3, types: ['fan', 'bulb'] },
   { band: 'easy', minAge: 6, width: 6, height: 4, goals: 2, switches: 2, resistors: 0, inter: 4, types: ['bulb', 'buzzer'] },
   { band: 'easy', minAge: 6, width: 6, height: 4, goals: 2, switches: 2, resistors: 0, inter: 4, types: ['bulb', 'fan'] },
@@ -91,8 +91,8 @@ const SINGLE_SPECS = [
 ]
 
 const COOP_SPECS = [
-  { band: 'easy', minAge: 4, width: 4, height: 3, goals: 1, switches: 0, resistors: 0, inter: 2, types: ['bulb'] },
-  { band: 'easy', minAge: 5, width: 5, height: 3, goals: 1, switches: 1, resistors: 0, inter: 3, types: ['fan'] },
+  { band: 'easy', minAge: 6, width: 4, height: 3, goals: 1, switches: 0, resistors: 0, inter: 2, types: ['bulb'] },
+  { band: 'easy', minAge: 6, width: 5, height: 3, goals: 1, switches: 1, resistors: 0, inter: 3, types: ['fan'] },
   { band: 'normal', minAge: 7, width: 5, height: 4, goals: 2, switches: 1, resistors: 0, inter: 3, types: ['fan', 'fan'] },
   { band: 'normal', minAge: 7, width: 6, height: 4, goals: 2, switches: 1, resistors: 0, inter: 4, types: ['bulb', 'fan'] },
   { band: 'normal', minAge: 8, width: 6, height: 4, goals: 2, switches: 2, resistors: 1, inter: 4, types: ['bulb', 'buzzer'] },
@@ -486,7 +486,7 @@ function validateLevel(levelNumber, level) {
     if (!Object.hasOwn(level, field)) throw new Error(`第 ${levelNumber} 关缺少字段：${field}`)
   }
   if (!BANDS.has(level.band)) throw new Error(`第 ${levelNumber} 关 band 非法`)
-  if (!Number.isInteger(level.minAge) || level.minAge < 4 || level.minAge > 12) throw new Error(`第 ${levelNumber} 关 minAge 非法`)
+  if (!Number.isInteger(level.minAge) || level.minAge < 6 || level.minAge > 12) throw new Error(`第 ${levelNumber} 关 minAge 非法`)
   if (!Number.isInteger(level.width) || level.width < 4 || level.width > 9) throw new Error(`第 ${levelNumber} 关 width 非法`)
   if (!Number.isInteger(level.height) || level.height < 3 || level.height > 7) throw new Error(`第 ${levelNumber} 关 height 非法`)
   if (!Array.isArray(level.parts) || level.parts.length < 3) throw new Error(`第 ${levelNumber} 关 parts 非法`)
