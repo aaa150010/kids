@@ -40,7 +40,7 @@ func _run() -> void:
 	for script_path in all_scripts("res://src"):
 		var script: GDScript = load(script_path)
 		check(script != null and script.can_instantiate(), "%s parses and can be instantiated" % script_path)
-	check(content.games.size() == 45, "catalog contains 45 entries including the 11 arcade games")
+	check(content.games.size() == 46, "catalog contains 46 entries including the water bath physics samples")
 	check(int(content.content_version) == 28, "content package version is 28")
 	var app_version_value: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://version.json"))
 	check(

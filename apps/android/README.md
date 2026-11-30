@@ -6,9 +6,9 @@ Godot 4.7.2 Compatibility 渲染器的原生 APK。界面只使用 Godot Control
 
 - `content/` 与 `assets/` 由 `content-src/` 生成，不手工维护。
 - `src/core/`：存档、内容读取、音频、朗读、更新服务。
-- `src/games/`：45 款深度街机/益智游戏和中外故事馆的会话、书架、阅读器与音频互动状态。
+- `src/games/`：46 款深度街机/益智游戏和中外故事馆的会话、书架、阅读器与音频互动状态。
 - `src/ui/`：共享组件、大厅卡片、棋盘、答题场景、翻牌和成长雷达。
-- `tests/test_runner.gd`：原生内容、规则和存档夹具。
+- `tests/test_runner.gd`：原生内容、规则和存档夹具；`water_bath_fixture.gd` 与 `water_bath_native_fixture.gd` 覆盖新增流体游戏。
 - `tools/pack_content.gd`：只把数据和素材写入热更新包，拒绝脚本和场景。
 
 ## 生成与构建
@@ -18,7 +18,7 @@ pnpm native:content
 GODOT_BIN=/path/to/godot bash scripts/native/build-android.sh
 ```
 
-构建机需要 Android SDK、JDK 17、Gradle 8.9+ 和 Godot 4.7.2 Android 导出模板。首次构建会下载 Gradle 依赖并编译 `UpdateInstaller.aar`。签名材料在 `$HOME/Library/Application Support/KidsPlayground/keys/`，必须单独备份。
+构建机需要 Android SDK、NDK 28.1、CMake 3.22+、JDK 17、Gradle 8.9+ 和 Godot 4.7.2 Android 导出模板。首次构建会下载 Gradle 依赖、编译 `UpdateInstaller.aar` 和流体扩展。签名材料在 `$HOME/Library/Application Support/KidsPlayground/keys/`，必须单独备份。
 
 Docker 构建并发布：
 
@@ -66,3 +66,12 @@ pnpm native:audit
 - 更新清单：`latest.json` + Base64 `latest.sig`，App 校验 RSA-SHA256、大小和 SHA-256。
 - 内容包下载后下次启动切换，校验失败自动回退。
 - 人工下载页和 App 更新共用 `https://lynote.xyz/play-app/`；构建脚本会自动更新下载页上的版本、大小、日期和 APK 链接。
+
+## 小鳄鱼爱洗澡流体扩展
+
+- 原生扩展源码位于 `apps/android/native/water_bath/`，固定使用 LiquidFun `1.1.0` 与 godot-cpp `714c9e2`。
+- 免费版关卡从本地正版 APK 结构生成：`python3 scripts/native/author-water-bath.py --apk <path>`；脚本只输出项目自有 JSON，不复制图片或音频。
+- 首次准备依赖运行 `bash scripts/native/build-water-bath.sh --bootstrap`；CMake 3.22+ 可通过 `CMAKE_BIN` 指定，Android 编译需要 NDK `28.1.13356709`。
+- `bash scripts/native/build-water-bath.sh macos` 生成桌面验证库，`bash scripts/native/build-water-bath.sh android` 生成 APK 使用的 arm64 库。产物位于 `native/water_bath/bin/`，不提交到仓库。
+- 正式 Android 构建会先编译流体扩展，并校验 APK 包含 `lib/arm64-v8a/libwater_bath.android.arm64.so`。
+- 当前内容为从 `WMWLite 1.11.1` 结构重建的 20 个免费版关卡；原版图片、音频和角色未打包，逐关可玩性与手感仍待运行时校准。目录记录在 `content-src/research/water-bath-reference.json`。

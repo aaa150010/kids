@@ -36,6 +36,12 @@ const EMOJI_VEHICLES := ["🚗","🚌","🚆","🚄","✈️","🚁","🚢","⛵
 
 static func semantic_texture(name: String, _kind: String = "ui") -> Texture2D:
 	var key := name.strip_edges().to_lower()
+	if key in ["water_bath_crocodile", "water_bath_duck", "water_bath_bath", "water_bath_terrain"]:
+		var asset_key := "water-bath:" + key
+		if not cache.has(asset_key):
+			var asset_path := "res://assets/water_bath/%s.svg" % key.trim_prefix("water_bath_")
+			cache[asset_key] = load(asset_path) if ResourceLoader.exists(asset_path) else null
+		return cache[asset_key]
 	if not SEMANTIC_SLOTS.has(key):
 		return _content_texture(name)
 	var cache_key := "semantic:" + key

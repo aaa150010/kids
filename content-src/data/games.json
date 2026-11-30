@@ -1731,5 +1731,32 @@
         "description": "单人糖果物理解谜，记录最高分和当前局进度"
       }
     ]
+  },
+  {
+    "id": "water_bath",
+    "title": "小鳄鱼爱洗澡",
+    "subtitle": "挖出水路，帮小鳄鱼接通淋浴",
+    "category": "单人物理解谜",
+    "accent": "#087fca",
+    "soft": "#def6ff",
+    "cover": "res://assets/covers/water_bath.svg",
+    "group": "games",
+    "players": "1 人",
+    "player_range": [1, 1],
+    "features": ["连续挖土", "真实水流", "收集小鸭", "材料反应"],
+    "searchTerms": ["鳄鱼", "洗澡", "挖土", "引水", "小顽皮", "流体", "water", "物理样章"],
+    "guide": [
+      "用手指在泥土上划出水路，岩石通常不能挖。",
+      "清水向下流，蒸汽向上升，先看清终点需要哪种材料。",
+      "让足够的水到达终点，小鸭子是额外收集目标；每次操作都会自动保存。"
+    ],
+    "modes": [
+      {
+        "id": "adventure",
+        "name": "单人闯关",
+        "player_range": [1, 1],
+        "description": "原生挖土与粒子流体，免费版第一包 20 关已导入，逐关校准中"
+      }
+    ]
   }
 ]

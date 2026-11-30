@@ -65,6 +65,26 @@ if [[ ! -f "$user_home/Library/Application Support/KidsPlayground/keys/release.e
   echo "缺少发布签名材料；先运行 node scripts/native/signing.mjs。" >&2
   exit 1
 fi
+native_root="$project_root/apps/android/native/water_bath"
+native_cmake="${CMAKE_BIN:-$(command -v cmake 2>/dev/null || true)}"
+if [[ -z "$native_cmake" && -x "$project_root/build/tools/cmake-env/bin/cmake" ]]; then
+  native_cmake="$project_root/build/tools/cmake-env/bin/cmake"
+fi
+native_ndk="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-$android_sdk/ndk/28.1.13356709}}"
+if [[ ! -f "$native_root/CMakeLists.txt" ]]; then
+  echo "缺少小鳄鱼流体扩展源码：$native_root" >&2
+  exit 1
+fi
+if [[ -z "$native_cmake" || ! -x "$native_cmake" ]]; then
+  echo "缺少 CMake 3.22+；设置 CMAKE_BIN，或把 CMake 安装到 build/tools/cmake-env。" >&2
+  exit 1
+fi
+if [[ ! -f "$native_ndk/build/cmake/android.toolchain.cmake" ]]; then
+  echo "缺少 Android NDK 28.1；运行：sdkmanager \"ndk;28.1.13356709\"" >&2
+  exit 1
+fi
+export CMAKE_BIN="$native_cmake"
+export ANDROID_NDK_HOME="$native_ndk"
 
 export JAVA_HOME="$java_home"
 export ANDROID_HOME="$android_sdk"
@@ -79,11 +99,14 @@ echo "  JAVA_HOME=$JAVA_HOME"
 echo "  ANDROID_HOME=$ANDROID_HOME"
 echo "  GRADLE_USER_HOME=$GRADLE_USER_HOME"
 echo "  ExportTemplates=$export_templates"
+echo "  NativeCMake=$CMAKE_BIN"
+echo "  NativeNDK=$ANDROID_NDK_HOME"
 if [[ "${CHECK_ONLY:-0}" == "1" ]]; then
   exit 0
 fi
 
 cd "$project_root"
+bash scripts/native/build-water-bath.sh android
 node scripts/native/audit-references.mjs
 node scripts/native/audit-casual-games.mjs
 node scripts/native/audit-stories.mjs
@@ -190,6 +213,10 @@ if rg -q '^lib/armeabi-v7a/' <<<"$apk_entries"; then
 fi
 if ! rg -q '^lib/arm64-v8a/libgodot_android\.so$' <<<"$apk_entries"; then
   echo "发布 APK 缺少 ARM64 Godot 运行库。" >&2
+  exit 1
+fi
+if ! rg -q '^lib/arm64-v8a/libwater_bath\.android\.arm64\.so$' <<<"$apk_entries"; then
+  echo "发布 APK 缺少 ARM64 小鳄鱼流体内核。" >&2
   exit 1
 fi
 if rg -q '^assets/(assets/)?stories/' <<<"$apk_entries"; then

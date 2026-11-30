@@ -1,0 +1,14 @@
+[configuration]
+
+entry_symbol = "water_bath_library_init"
+compatibility_minimum = "4.4"
+reloadable = false
+
+[libraries]
+
+macos.debug.arm64 = "res://native/water_bath/bin/libwater_bath.macos.arm64.dylib"
+macos.release.arm64 = "res://native/water_bath/bin/libwater_bath.macos.arm64.dylib"
+macos.debug.x86_64 = "res://native/water_bath/bin/libwater_bath.macos.x86_64.dylib"
+macos.release.x86_64 = "res://native/water_bath/bin/libwater_bath.macos.x86_64.dylib"
+android.debug.arm64 = "res://native/water_bath/bin/libwater_bath.android.arm64.so"
+android.release.arm64 = "res://native/water_bath/bin/libwater_bath.android.arm64.so"

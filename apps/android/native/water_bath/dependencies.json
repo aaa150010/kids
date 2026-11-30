@@ -1,0 +1,27 @@
+{
+  "liquidfun": {
+    "repository": "https://github.com/google/liquidfun",
+    "archive": "https://codeload.github.com/google/liquidfun/tar.gz/{commit}",
+    "version": "1.1.0",
+    "commit": "f38db7c627c3dc5ec879d726e16fa5a12ad6e478",
+    "license": "Zlib",
+    "sourceDirectory": "liquidfun/Box2D/Box2D"
+  },
+  "godotCpp": {
+    "repository": "https://github.com/godotengine/godot-cpp",
+    "archive": "https://codeload.github.com/godotengine/godot-cpp/tar.gz/{commit}",
+    "version": "godot-4.4-stable",
+    "commit": "714c9e2c165db2dcb7e6ea57e62a04204d3cfbfa",
+    "license": "MIT",
+    "minimumRuntimeVersion": "4.4",
+    "targetRuntimeVersion": "4.7.2"
+  },
+  "simulation": {
+    "version": 1,
+    "ticksPerSecond": 60,
+    "particleIterations": 2,
+    "velocityIterations": 8,
+    "positionIterations": 3,
+    "maximumParticles": 8000
+  }
+}

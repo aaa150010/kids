@@ -46,6 +46,7 @@ const GAME_SCRIPTS := {
 	"snake": "res://src/games/snake_game.gd",
 	"jump": "res://src/games/jump_game.gd",
 	"rope_candy": "res://src/games/rope_candy_game.gd",
+	"water_bath": "res://src/games/water_bath_game.gd",
 }
 const SIZES := [
 	{"label":"3000x2120", "logical":Vector2i(1600, 1129), "physical":Vector2i(3000, 2120)},

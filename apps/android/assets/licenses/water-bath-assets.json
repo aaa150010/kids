@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "createdAt": "2026-11-30",
+  "project": "童心游乐场",
+  "assetOrigin": "project-original-vector-art",
+  "description": "本次新增素材由项目独立绘制。鳄鱼、鸭子、浴缸与地层均为原创形状、配色和细节，未从 Where's My Water? 系列、视频、截图或游戏安装包提取。",
+  "files": [
+    "assets/covers/water_bath.svg",
+    "assets/water_bath/crocodile.svg",
+    "assets/water_bath/duck.svg",
+    "assets/water_bath/bath.svg",
+    "assets/water_bath/terrain.svg"
+  ],
+  "sourceCode": [
+    "licenses/liquidfun-LICENSE.txt",
+    "licenses/godot-cpp-LICENSE.txt"
+  ],
+  "thirdPartyAssets": [],
+  "thirdPartyAssetRightsGranted": false,
+  "reusePolicy": "按项目自身许可策略维护这些原创素材；此记录不授予 Disney 或其他第三方原版角色、商标、动画、音乐和关卡的任何权利。",
+  "referenceIndex": "research/water-bath-reference.json",
+  "notes": [
+    "研究链接仅作为玩法与美术生产方法参考，没有把其媒体文件打包到本项目。",
+    "data/water_bath.json 的八关为独立物理样章，不声称是原版关卡数据。",
+    "未使用 emoji、第三方字体、外链图片或远程纹理。"
+  ]
+}

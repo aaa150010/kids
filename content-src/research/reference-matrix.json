@@ -236,6 +236,14 @@
       ],
       "localFiles": ["apps/android/src/games/rope_candy_rules.gd", "apps/android/src/ui/rope_candy_field.gd"],
       "copyPolicy": "独立房间和物理规则；糖果、篮子、绳子与界面原创。"
+    },
+    "water_bath": {
+      "references": [
+        {"repo": "https://github.com/google/liquidfun", "license": "Zlib", "commit": "f38db7c627c3dc5ec879d726e16fa5a12ad6e478", "use": "粒子流体与刚体碰撞底座", "systems": ["连续水体", "地形碰撞", "流体快照"]},
+        {"repo": "https://github.com/godotengine/godot-cpp", "license": "MIT", "commit": "714c9e2c165db2dcb7e6ea57e62a04204d3cfbfa", "use": "Godot 原生扩展绑定", "systems": ["GDExtension", "Android arm64"]}
+      ],
+      "localFiles": ["apps/android/src/games/water_bath_rules.gd", "apps/android/src/ui/water_bath_field.gd", "apps/android/native/water_bath/src/bath_fluid_world.cpp"],
+      "copyPolicy": "流体库按 Zlib 许可使用；鳄鱼、鸭子、浴缸、土层、界面和物理样章关卡由项目原创。原版 APK 仅用于免费版关卡目录与机制核对，不打包原版图片、音频或关卡几何。"
     }
   }
 }

@@ -1,0 +1,63 @@
+{
+  "version": 2,
+  "researchedAt": "2026-11-30",
+  "target": "Where's My Water? Lite",
+  "status": "free-catalog-captured-runtime-partial",
+  "method": "读取用户提供的正版 APK 元数据、assets/Data/water.db 的 LevelInfo/LevelPackInfo、SN_LevelSelect-Lite.xml 与 LP_ONE 关卡 XML；只记录结构与机制，未将原版图片、音频或关卡几何导入项目。",
+  "baseline": {
+    "packageName": "com.disney.WMWLite",
+    "versionName": "1.11.1",
+    "versionCode": 108,
+    "apkSha256": "5927563499bc3776d2e73c26b656d0cfe0ae354b6c1260c5e604244c19b38eeb",
+    "source": "用户提供的本地正版 APK",
+    "freePack": "LP_ONE",
+    "freePackId": 10,
+    "freePackUnlocked": true,
+    "freeLevelCount": 20,
+    "levelSelect": "SN_LevelSelect-Lite.xml 只展示 Swampy 第一包，付费完整版与 Cranky/Mystery 内容不纳入本次免费版交付。"
+  },
+  "freeLevels": [
+    {"id": 0, "name": "LN_FIRST_DIG", "filename": "/Levels/first_dig", "parTime": 20},
+    {"id": 1, "name": "LN_ROCK_HARD_PLACE", "filename": "/Levels/rock_is_a_hard_place", "parTime": 22},
+    {"id": 2, "name": "LN_YELLOW_BRICK_ROAD", "filename": "/Levels/yellow_brick_road", "parTime": 23},
+    {"id": 3, "name": "LN_JUMP_ON_IT", "filename": "/Levels/jump_on_it", "parTime": 19},
+    {"id": 4, "name": "LN_DONT_DILLY_DALLY", "filename": "/Levels/itll_grow_on_you", "parTime": 23},
+    {"id": 5, "name": "LN_DEEP_DIG", "filename": "/Levels/deep_dig", "parTime": 32},
+    {"id": 6, "name": "LN_DRAIN_IT_FIRST", "filename": "/Levels/drain_it_first", "parTime": 33},
+    {"id": 7, "name": "LN_DIRTY_WATER", "filename": "/Levels/dirty_water_and_algae", "parTime": 48},
+    {"id": 8, "name": "LN_MAKE_MORE_DIRTY", "filename": "/Levels/make_more_dirty_water", "parTime": 43},
+    {"id": 9, "name": "LN_SPLIT_DECISION", "filename": "/Levels/split_decision_numero_dos", "parTime": 63},
+    {"id": 10, "name": "LN_DIVERT", "filename": "/Levels/divert", "parTime": 23},
+    {"id": 11, "name": "LN_FIRST_SWITCH", "filename": "/Levels/first_switch", "parTime": 27},
+    {"id": 12, "name": "LN_SWITCH_FALL", "filename": "/Levels/switch_fall", "parTime": 60},
+    {"id": 13, "name": "LN_LOOP_THE_LOOP", "filename": "/Levels/loop_redux", "parTime": 58},
+    {"id": 14, "name": "LN_MOTOR_TEST", "filename": "/Levels/motor_test", "parTime": 50},
+    {"id": 15, "name": "LN_FLINGING_HORSESHOES", "filename": "/Levels/flinging_horseshoes", "parTime": 33},
+    {"id": 16, "name": "LN_OFF_TRACK", "filename": "/Levels/off_track", "parTime": 32},
+    {"id": 17, "name": "LN_SWITCH_OFF_GRASS", "filename": "/Levels/switch_off_the_grass", "parTime": 34},
+    {"id": 18, "name": "LN_SEESAW", "filename": "/Levels/seesaw", "parTime": 31},
+    {"id": 19, "name": "LN_TARRED_FEATHERED", "filename": "/Levels/tarred_and_feathered", "parTime": 33}
+  ],
+  "mechanicEvidence": [
+    {"id": "dig", "status": "apk-level-ui-observed", "description": "连续挖土、有限水量和淋浴终点。"},
+    {"id": "pipe-path", "status": "apk-level-ui-observed", "description": "首包大量使用管道、弯头和路径锁定对象；具体流速和碰撞参数仍需运行对照。"},
+    {"id": "switch", "status": "apk-level-ui-observed", "description": "首包出现普通、绿色和蓝色开关；触发顺序和运动范围需逐关录制。"},
+    {"id": "collectibles", "status": "apk-level-ui-observed", "description": "每关包含鸭子、小鸭、传送鸭或大型鸭等不同收集对象。"},
+    {"id": "water-types", "status": "free-pack-observed", "description": "免费第一包以清水关为主；紫水、蒸汽和后续角色内容不属于这 20 关的已核对范围。"}
+  ],
+  "currentImplementation": {
+    "gameId": "water_bath",
+    "nativeWorld": "LiquidFun 1.1.0 + godot-cpp 4.4 + custom GDExtension",
+    "originalLevelsImplemented": 20,
+    "levelDataStatus": "converted-from-user-supplied-free-version-and-native-configured",
+    "runtimeStatus": "not-playthrough-verified",
+    "reason": "20 关的 PNG 材料、蓝色初始水、黄色终点、XML 星星/开关/墙体/管道位置已转换成项目自有关卡数据；原版媒体资源未打包。真实设备上的逐关解法和手感仍需校准。"
+  },
+  "missingEvidence": [
+    {"id": "runtime-level-recordings", "required": "在 OPPO Pad 或等效 Android 设备上逐关操作，记录开关触发、管道连接、鸭量、终点水量和失败条件。", "status": "not-run"},
+    {"id": "terrain-and-objects", "required": "每关已转换并可由原生流体世界初始化；仍需逐关试玩确认可解性和触控手感。", "status": "converted-not-playthrough-verified"},
+    {"id": "performance", "required": "在目标平板上测量 1500/3000/6000 粒子、切后台和快照耗时。", "status": "not-run"},
+    {"id": "rights", "required": "角色、原图、音频和关卡数据没有随 APK 取得再分发授权；正式包只使用项目原创素材。", "status": "original-assets-only"}
+  ],
+  "publicationGate": "免费版 20 关已完成结构导入并通过原生初始化夹具；在逐关试玩、真机触控和性能通过前，不把当前构建标为完成版复刻。"
+}

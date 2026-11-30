@@ -1,11 +1,12 @@
 {
-  "reviewedAt": "2026-11-28",
+  "reviewedAt": "2026-11-30",
   "recentGameReferencePolicy": "2026-11-28 起，2.3–3.0 新游与 11 款单人街机均以 research/reference-matrix.json 中的真实开源仓库、许可证、采用系统与本地文件映射为准；下方旧 Wikipedia 概念条目只保留历史沿革，不得再作为实现依据。",
   "researchIndexes": [
     "research/reference-matrix.json",
     "research/strategy-interactions.json",
     "research/learning-interactions.json",
-    "research/reading-memory-interactions.json"
+    "research/reading-memory-interactions.json",
+    "research/water-bath-reference.json"
   ],
   "researchCountingPolicy": "逐游戏以研究索引中的正文实读记录和实现对照为准；同仓库不同主题源码是技术文件而非独立项目；跨游戏通用资料单独标注；旧references条目数量不作为本轮达标证据。研究记录不等于功能验收通过。",
   "references": [
@@ -15,6 +16,20 @@
       "stars": 9800,
       "license": "MIT",
       "use": "原生组件、触摸和动画方案参考；未复制完整项目"
+    },
+    {
+      "id": "liquidfun",
+      "url": "https://github.com/google/liquidfun",
+      "commit": "f38db7c627c3dc5ec879d726e16fa5a12ad6e478",
+      "license": "Zlib",
+      "use": "小鳄鱼爱洗澡的二维粒子流体与刚体碰撞底座；保留许可与固定源码提交"
+    },
+    {
+      "id": "godot-cpp",
+      "url": "https://github.com/godotengine/godot-cpp",
+      "commit": "714c9e2c165db2dcb7e6ea57e62a04204d3cfbfa",
+      "license": "MIT",
+      "use": "LiquidFun 扩展与 Godot 4.7.2 之间的 C++ 绑定"
     },
     {
       "id": "boardgame-io",
