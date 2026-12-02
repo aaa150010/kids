@@ -172,7 +172,8 @@ func _download_file(url: String, destination: String) -> Dictionary:
 
 func download_content(content: Dictionary) -> void:
 	var url := absolute_url(str(content.get("url", "")))
-	var temporary := CONTENT_DIR + "next.pck"
+	var compressed := str(content.get("compression", "")) == "gzip"
+	var temporary := CONTENT_DIR + ("next.pck.gz" if compressed else "next.pck")
 	var result := await _download_file(url, temporary)
 	if not bool(result.ok):
 		last_error = "内容更新下载失败。"
@@ -187,10 +188,33 @@ func download_content(content: Dictionary) -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(temporary))
 		last_error = "内容更新大小不正确，已保留旧版本。"
 		return
+	var prepared_pack := temporary
+	if compressed:
+		prepared_pack = CONTENT_DIR + "next.pck"
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(prepared_pack))
+		if not _decompress_gzip(temporary, prepared_pack):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(temporary))
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(prepared_pack))
+			last_error = "内容更新解压失败，已保留旧版本。"
+			return
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(temporary))
+	var expected_pck_hash := str(content.get("pckSha256", "")).to_lower()
+	if not expected_pck_hash.is_empty() and file_sha256(prepared_pack) != expected_pck_hash:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(prepared_pack))
+		last_error = "内容包解压后的校验失败，已保留旧版本。"
+		return
+	var expected_pck_size := int(content.get("pckSize", 0))
+	if expected_pck_size > 0 and _file_size(prepared_pack) != expected_pck_size:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(prepared_pack))
+		last_error = "内容包解压后的大小不正确，已保留旧版本。"
+		return
 	var meta := {
 		"schema": 1,
 		"version": int(content.get("version", 0)),
-		"sha256": expected_hash,
+		"sha256": expected_pck_hash if not expected_pck_hash.is_empty() else expected_hash,
+		"downloadSha256": expected_hash,
+		"downloadSize": expected_size,
+		"compression": "gzip" if compressed else "none",
 		"appVersionCode": app_version_code(),
 		"minAppVersionCode": int(content.get("minAppVersionCode", 0)),
 		"maxAppVersionCode": int(content.get("maxAppVersionCode", 2147483647)),
@@ -208,10 +232,26 @@ func download_content(content: Dictionary) -> void:
 		)
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(CONTENT_PACK))
 	DirAccess.rename_absolute(
-		ProjectSettings.globalize_path(temporary),
+		ProjectSettings.globalize_path(prepared_pack),
 		ProjectSettings.globalize_path(CONTENT_PACK)
 	)
 	content_downloaded.emit(int(content.get("version", 0)))
+
+
+func _decompress_gzip(source: String, destination: String) -> bool:
+	var input := FileAccess.open_compressed(source, FileAccess.READ, FileAccess.COMPRESSION_GZIP)
+	if input == null:
+		return false
+	var output := FileAccess.open(destination, FileAccess.WRITE)
+	if output == null:
+		input.close()
+		return false
+	while not input.eof_reached():
+		output.store_buffer(input.get_buffer(1024 * 1024))
+	var failed := output.get_error() != OK
+	input.close()
+	output.close()
+	return not failed
 
 
 func load_applied_content_pack() -> void:

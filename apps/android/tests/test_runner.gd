@@ -497,6 +497,7 @@ func _run() -> void:
 	check(isolated, "save tests run against an isolated save path")
 	if isolated and save_store != null:
 		_check_refactor_saves(save_store)
+	_check_content_gzip_roundtrip()
 
 	if failures.is_empty():
 		print("Native content, board, quiz and memory checks passed.")
@@ -504,6 +505,32 @@ func _run() -> void:
 	else:
 		print("Native checks failed: %d" % failures.size())
 		get_tree().quit(1)
+
+
+func _check_content_gzip_roundtrip() -> void:
+	var source_path := "user://content-gzip-source.txt"
+	var gzip_path := "user://content-gzip-test.gz"
+	var restored_path := "user://content-gzip-restored.txt"
+	var payload := "童心游乐场内容包压缩校验\n".repeat(2048)
+	var source := FileAccess.open(source_path, FileAccess.WRITE)
+	if source == null:
+		check(false, "gzip fixture source can be created")
+		return
+	source.store_string(payload)
+	source.close()
+	var compressed := FileAccess.open_compressed(gzip_path, FileAccess.WRITE, FileAccess.COMPRESSION_GZIP)
+	if compressed == null:
+		check(false, "gzip fixture can be compressed")
+		return
+	compressed.store_string(payload)
+	compressed.close()
+	var update_service := get_tree().root.get_node_or_null("/root/UpdateService")
+	check(update_service != null and bool(update_service.call("_decompress_gzip", gzip_path, restored_path)), "gzip content helper decompresses a package")
+	var restored := FileAccess.get_file_as_string(restored_path)
+	check(restored == payload, "gzip content helper preserves package bytes")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(source_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(gzip_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(restored_path))
 
 
 func _check_start_options_and_seats(save_store: Node) -> void:

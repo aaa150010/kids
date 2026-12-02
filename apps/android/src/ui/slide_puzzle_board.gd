@@ -16,6 +16,7 @@ var _gap := 6.0
 var _press_index := -1
 var _pressed := false
 var _last_touch_msec := -1000
+var _clock := 0.0
 var _tile_offsets: Dictionary = {}
 var _slide_trails: Array = []
 var _blocked_index := -1
@@ -187,7 +188,7 @@ func _draw() -> void:
 		var banner := Rect2(size.x * 0.16, size.y - margin - 74.0, size.x * 0.68, 64.0)
 		draw_style_box(PlaygroundUI.style(Color("#fff9ed"), 22, accent, 3, 8, Color(0, 0, 0, 0.16)), banner)
 		_text("拼好啦！", banner.get_center(), 26, accent, true)
-		var age := _clock - _celebrate_started
+		var age: float = _clock - _celebrate_started
 		if age >= 0.0 and age < 1.1:
 			var ratio := clampf(age / 1.1, 0.0, 1.0)
 			draw_arc(banner.get_center(), 48.0 + ratio * 240.0, 0, TAU, 56, Color(accent, 0.32 * (1.0 - ratio)), 4.0, true)
@@ -197,7 +198,7 @@ func _draw_slide_trails() -> void:
 	if _slide_trails.is_empty():
 		return
 	for trail in _slide_trails:
-		var age := _clock - float(trail.get("started", 0.0))
+		var age: float = _clock - float(trail.get("started", 0.0))
 		if age < 0.0 or age > 0.46:
 			continue
 		var life := clampf(1.0 - age / 0.46, 0.0, 1.0)
@@ -222,10 +223,10 @@ func _draw_blank(rect: Rect2) -> void:
 
 func _draw_tile(rect: Rect2, value: int, hinted: bool, pressed: bool) -> void:
 	var moving := _tile_offsets.has(value)
-	var blocked := _blocked_index >= 0 and int(state.get("tiles", []).find(value)) == _blocked_index and _clock - _blocked_started < 0.42
+	var blocked: bool = _blocked_index >= 0 and int(state.get("tiles", []).find(value)) == _blocked_index and _clock - _blocked_started < 0.42
 	var shown := rect.grow(-1.0) if not pressed and not blocked else rect.grow(-5.0)
 	if blocked:
-		var age := _clock - _blocked_started
+		var age: float = _clock - _blocked_started
 		shown.position.x += sin(age * 88.0) * 4.0 * (1.0 - age / 0.42)
 	var tint := _tile_tint(value)
 	var border := accent.darkened(0.32)

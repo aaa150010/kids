@@ -97,10 +97,16 @@ public_base="https://lynote.xyz/play-app"
 verify_dir="$(mktemp -d "${TMPDIR:-/tmp}/kids-playground-public.XXXXXX")"
 trap 'rm -rf "$verify_dir"' EXIT
 curl --fail --silent --show-error --location "$public_base/latest.json" -o "$verify_dir/latest.json"
-node - "$verify_dir/latest.json" "$code" "$apk_name" "$content_name" <<'NODE'
+curl --fail --silent --show-error --location "$public_base/latest.sig" -o "$verify_dir/latest.sig"
+node - "$verify_dir/latest.json" "$verify_dir/latest.sig" "$project_root/apps/android/trust/update_public_key.pem" "$code" "$apk_name" "$content_name" <<'NODE'
 const fs = require('fs');
-const [path, code, apkName, contentName] = process.argv.slice(2);
+const crypto = require('crypto');
+const [path, sigPath, keyPath, code, apkName, contentName] = process.argv.slice(2);
 const payload = JSON.parse(fs.readFileSync(path, 'utf8'));
+const payloadBytes = fs.readFileSync(path);
+const signature = Buffer.from(fs.readFileSync(sigPath, 'utf8').trim(), 'base64');
+const publicKey = fs.readFileSync(keyPath, 'utf8');
+if (!crypto.verify('sha256', payloadBytes, publicKey, signature)) throw new Error('公网 latest.json 签名无效');
 if (Number(payload?.apk?.versionCode) !== Number(code)) throw new Error('公网 latest.json 的 APK 版本不正确');
 if (String(payload?.apk?.url) !== String(apkName)) throw new Error('公网 latest.json 的 APK 文件名不正确');
 if (String(payload?.content?.url) !== String(contentName)) throw new Error('公网 latest.json 的内容包文件名不正确');
@@ -109,6 +115,18 @@ curl --fail --silent --show-error --location "$public_base/$apk_name" -o "$verif
 curl --fail --silent --show-error --location "$public_base/$content_name" -o "$verify_dir/$content_name"
 printf '%s  %s\n' "$apk_sha" "$verify_dir/$apk_name" | sha256sum -c -
 printf '%s  %s\n' "$content_sha" "$verify_dir/$content_name" | sha256sum -c -
+node - "$verify_dir/latest.json" "$verify_dir/$content_name" <<'NODE'
+const fs = require('fs');
+const crypto = require('crypto');
+const zlib = require('zlib');
+const [manifestPath, contentPath] = process.argv.slice(2);
+const content = JSON.parse(fs.readFileSync(manifestPath, 'utf8')).content;
+const downloaded = fs.readFileSync(contentPath);
+const pack = content.compression === 'gzip' ? zlib.gunzipSync(downloaded) : downloaded;
+const sha256 = crypto.createHash('sha256').update(pack).digest('hex');
+if (sha256 !== content.pckSha256) throw new Error('公网内容包解压后的 SHA-256 不正确');
+if (pack.length !== Number(content.pckSize)) throw new Error('公网内容包解压后的大小不正确');
+NODE
 curl --fail --silent --show-error --location "$public_base/" -o "$verify_dir/index.html"
 test -s "$verify_dir/index.html"
 
@@ -116,7 +134,8 @@ test -s "$verify_dir/index.html"
 # locally and on the server, so old APK/content artifacts cannot accumulate.
 for artifact in \
   "$release_dir"/*.apk \
-  "$release_dir"/content-*.pck; do
+  "$release_dir"/content-*.pck \
+  "$release_dir"/content-*.pck.gz; do
   [[ -e "$artifact" ]] || continue
   name="$(basename "$artifact")"
   if [[ "$name" != "$apk_name" && "$name" != "$content_name" ]]; then
@@ -124,7 +143,7 @@ for artifact in \
   fi
 done
 ssh aliyun "set -eu
-find '$remote_root' -maxdepth 1 -type f \\( -name 'kids-playground-*.apk' -o -name 'content-*.pck' \\) ! -name '$apk_name' ! -name '$content_name' -delete
+find '$remote_root' -maxdepth 1 -type f \\( -name 'kids-playground-*.apk' -o -name 'content-*.pck' -o -name 'content-*.pck.gz' \\) ! -name '$apk_name' ! -name '$content_name' -delete
 find '$remote_root/releases' -mindepth 1 -maxdepth 1 -type d ! -name '$code' -exec rm -rf {} +
 rm -rf /opt/kids-playground/backups/play-app-*"
 

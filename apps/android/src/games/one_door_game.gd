@@ -136,7 +136,7 @@ func _refresh() -> void:
 	if engine.state.is_empty():
 		return
 	var rooms_value: Variant = engine.state.get("levels", [])
-	var room_count := rooms_value.size() if rooms_value is Array else 0
+	var room_count: int = rooms_value.size() if rooms_value is Array else 0
 	var hazard := "尖刺危险" if bool(engine.state.get("hazardActive", true)) else "通过窗口"
 	set_stage_status("机关房 %s/%s · %s · 失误 %s · 唯一出口已点亮" % [
 		int(engine.state.get("levelIndex", 0)) + 1,

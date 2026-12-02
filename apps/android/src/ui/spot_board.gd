@@ -381,7 +381,7 @@ func _draw_progress_markers() -> void:
 	if not hint.is_empty():
 		for side in 2:
 			var content := content_rect(rects[side])
-			var center := _point_in_view(content, Vector2(float(hint.get("x", 0.5)), float(hint.get("y", 0.5))))
+			var center := _point_in_view(content, {"x": float(hint.get("x", 0.5)), "y": float(hint.get("y", 0.5))})
 			var radius := float(hint.get("radius", 0.08)) * minf(content.size.x, content.size.y) * _zoom
 			var pulse := 0.5 + 0.5 * sin(_clock * 6.0)
 			draw_arc(center, radius * (1.05 + pulse * 0.14), 0, TAU, 40, Color("#f5cf4d", 0.54 + pulse * 0.26), 4.0, true)

@@ -54,7 +54,7 @@ textures/vram_compression/import_etc2_astc=true
 [importer_defaults]
 
 texture={
-"compress/mode": 2,
+"compress/mode": 0,
 "mipmaps/generate": true
 }
 

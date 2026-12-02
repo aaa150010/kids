@@ -71,6 +71,7 @@ var poem_font_size := 30
 var library_scroll_y := 0
 var library_page := 0
 const LIBRARY_PAGE_SIZE := 40
+const HINT_REVEAL_COUNTS := {0: 0, 1: 1, 2: 2, 3: 4}
 var library_scroll: ScrollContainer = null
 var known_ids: Array = []
 var review_ids: Array = []
@@ -491,7 +492,7 @@ func _reveal_more_hint() -> void:
 func _poem_hint_text() -> String:
 	if current_poem.is_empty() or hint_level <= 0:
 		return ""
-	var reveal_count := [0, 1, 2, 4][clampi(hint_level, 0, 3)]
+	var reveal_count: int = int(HINT_REVEAL_COUNTS.get(clampi(hint_level, 0, 3), 0))
 	var parts := PackedStringArray()
 	for raw_line in current_poem.get("lines", []):
 		var line := str(raw_line).strip_edges()

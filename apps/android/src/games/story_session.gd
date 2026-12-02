@@ -272,7 +272,10 @@ func manual_bookmark() -> Dictionary:
 
 func has_manual_bookmark() -> bool:
 	var bookmarks: Variant = state.get("manualBookmarks", {})
-	return bookmarks is Dictionary and bool(bookmarks.get(str(state.get("storyId", "")), {}))
+	if not bookmarks is Dictionary:
+		return false
+	var manual: Variant = bookmarks.get(str(state.get("storyId", "")), {})
+	return manual is Dictionary and not (manual as Dictionary).is_empty()
 
 
 func reading_anchor() -> Dictionary:

@@ -140,7 +140,7 @@ func _refresh() -> void:
 		return
 	var room := int(engine.state.get("levelIndex", 0)) + 1
 	var level_values: Variant = engine.state.get("levels", [])
-	var level_count := level_values.size() if level_values is Array else 0
+	var level_count: int = level_values.size() if level_values is Array else 0
 	var gems_left := 0
 	for gem in engine.state.get("gems", []):
 		if not bool(gem.get("taken", false)):

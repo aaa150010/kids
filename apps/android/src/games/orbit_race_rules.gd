@@ -118,7 +118,7 @@ func tick(delta: float) -> bool:
 	var boost_angles: Array = stage.get("boostAngles", [])
 	var hazard_angles: Array = stage.get("hazardAngles", [])
 	var runners: Array = state.get("runners", []).duplicate(true)
-	var race_complete := false
+	var finished_seats: Array[int] = []
 	for seat in runners.size():
 		var runner: Dictionary = runners[seat]
 		runner.boostCooldown = maxf(0.0, float(runner.get("boostCooldown", 0.0)) - step)
@@ -153,11 +153,13 @@ func tick(delta: float) -> bool:
 			item.age = float(item.get("age", 0.0)) + step
 		runner.trail = trail.slice(0, 8)
 		runners[seat] = runner
-		if laps >= target_laps:
-			race_complete = true
+	# 先完成全部玩家的本步更新，再统一判定冲线，避免先遍历到的玩家提前结束本步。
+	for seat in runners.size():
+		if int(runners[seat].get("laps", 0)) >= target_laps:
+			finished_seats.append(seat)
 	state.runners = runners
-	if race_complete:
-		_clear_stage()
+	if not finished_seats.is_empty():
+		_clear_stage(finished_seats)
 	return true
 
 
@@ -212,33 +214,37 @@ func _stage() -> Dictionary:
 	return stages[index] if stages[index] is Dictionary else {}
 
 
-func _clear_stage() -> void:
+func _clear_stage(finished_seats: Array = []) -> void:
 	state.phase = "stage_clear"
 	state.stageClearTimer = 1.15
 	var winner := -1
 	var runners: Array = state.get("runners", [])
-	if not runners.is_empty():
-		winner = 0
-		var best_distance := float(runners[0].get("totalTravelled", 0.0))
-		var tied := false
-		for index in range(1, runners.size()):
-			var distance := float(runners[index].get("totalTravelled", 0.0))
-			if distance > best_distance + 0.0001:
-				winner = index
-				best_distance = distance
-				tied = false
-			elif absf(distance - best_distance) <= 0.0001:
-				tied = true
-		if tied:
-			winner = -1
-		if winner < 0:
-			state.stageWinner = -1
-			_add_event({"type": "stage_clear", "winner": -1, "level": int(state.get("levelIndex", 0)) + 1, "x": 0.5, "y": 0.5})
-			return
-		var winner_entry: Dictionary = runners[winner]
-		winner_entry.stageWins = int(winner_entry.get("stageWins", 0)) + 1
-		runners[winner] = winner_entry
-		state.runners = runners
+	var candidates: Array = finished_seats
+	if candidates.is_empty():
+		candidates = range(runners.size())
+	var best_distance := -INF
+	var tied := false
+	for raw_seat in candidates:
+		var seat := int(raw_seat)
+		if seat < 0 or seat >= runners.size():
+			continue
+		var distance := float(runners[seat].get("totalTravelled", 0.0))
+		if winner < 0 or distance > best_distance + 0.0001:
+			winner = seat
+			best_distance = distance
+			tied = false
+		elif absf(distance - best_distance) <= 0.0001:
+			tied = true
+	if tied:
+		winner = -1
+	if winner < 0:
+		state.stageWinner = -1
+		_add_event({"type": "stage_clear", "winner": -1, "level": int(state.get("levelIndex", 0)) + 1, "x": 0.5, "y": 0.5})
+		return
+	var winner_entry: Dictionary = runners[winner]
+	winner_entry.stageWins = int(winner_entry.get("stageWins", 0)) + 1
+	runners[winner] = winner_entry
+	state.runners = runners
 	state.stageWinner = winner
 	_add_event({"type": "stage_clear", "winner": winner, "level": int(state.get("levelIndex", 0)) + 1, "x": 0.5, "y": 0.5})
 
@@ -277,9 +283,11 @@ func _finish(reason: String) -> void:
 	if runners.size() >= 2:
 		var first_wins := int(runners[0].get("stageWins", 0))
 		var second_wins := int(runners[1].get("stageWins", 0))
-		state.winner = 0 if first_wins > second_wins else 1 if second_wins > first_wins else -1
-		if state.winner < 0:
+		if first_wins == second_wins:
+			state.winner = -1
 			state.reason = "星轨竞速打平"
+		else:
+			state.winner = 0 if first_wins > second_wins else 1
 	elif not runners.is_empty():
 		state.winner = 0
 	_add_event({"type": "finish", "x": 0.5, "y": 0.5})

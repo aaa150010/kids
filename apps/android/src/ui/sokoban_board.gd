@@ -773,7 +773,7 @@ func _draw_blocked_move() -> void:
 	var workers := _worker_points()
 	if workers.is_empty():
 		return
-	var center := _cell_center_float(Vector2(workers[0])) + DIRECTION_ARROWS.get(_blocked_direction, Vector2.ZERO) * _cell_size * 0.55
+	var center: Vector2 = _cell_center_float(Vector2(workers[0])) + DIRECTION_ARROWS.get(_blocked_direction, Vector2.ZERO) * _cell_size * 0.55
 	var strength := 1.0 - age / 0.42
 	draw_circle(center, _cell_size * (0.18 + age * 0.25), Color("#b64f3c", 0.12 * strength))
 	draw_arc(center, _cell_size * (0.20 + age * 0.28), 0, TAU, 26, Color("#b64f3c", 0.68 * strength), maxf(2.0, _cell_size * 0.040), true)

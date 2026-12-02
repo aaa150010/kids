@@ -132,7 +132,7 @@ func _refresh() -> void:
 	if engine.state.is_empty():
 		return
 	var levels_value: Variant = engine.state.get("levels", [])
-	var level_count := levels_value.size() if levels_value is Array else 0
+	var level_count: int = levels_value.size() if levels_value is Array else 0
 	var player: Dictionary = engine.state.get("player", {})
 	var coins: Array = engine.state.get("coinsRuntime", [])
 	var coins_left := 0

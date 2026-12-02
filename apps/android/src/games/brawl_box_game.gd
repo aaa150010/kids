@@ -161,7 +161,7 @@ func _refresh() -> void:
 	for fighter in fighters:
 		hearts.append(str(int(fighter.get("hearts", 0))))
 	var wave := int(engine.state.get("waveIndex", 0)) + 1
-	var wave_total := engine.state.get("waveList", []).size()
+	var wave_total: int = engine.state.get("waveList", []).size()
 	var status := "第 %s/%s 波" % [wave, wave_total]
 	if float(engine.state.get("waveIntermission", 0.0)) > 0.0:
 		status = "下一波准备"

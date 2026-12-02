@@ -206,6 +206,7 @@ APK_PATH="$staging/build/kids-playground.apk" PCK_PATH="$staging/build/content.p
   node scripts/native/generate-release.mjs
 
 apk_path="$project_root/build/native-release/kids-playground-$(node -e "console.log(require('./apps/android/version.json').versionCode)").apk"
+pck_path="$project_root/build/native-release/content-$(node -e "console.log(require('./content-src/data/version.json').version)").pck.gz"
 apk_entries="$(unzip -Z1 "$apk_path")"
 if rg -q '^lib/armeabi-v7a/' <<<"$apk_entries"; then
   echo "发布 APK 不应包含 ARM32 运行库。" >&2
@@ -230,6 +231,19 @@ fi
 apk_bytes="$(wc -c < "$apk_path" | tr -d '[:space:]')"
 if (( apk_bytes > 100 * 1024 * 1024 )); then
   echo "APK 体积 ${apk_bytes} 字节，超过 100 MiB 发布上限。" >&2
+  exit 1
+fi
+if ! unzip -lv "$apk_path" | rg 'lib/arm64-v8a/libgodot_android\.so' | rg -q 'Defl'; then
+  echo "发布 APK 的原生库未压缩，请检查 export preset 的 compress_native_libraries。" >&2
+  exit 1
+fi
+if ! "$android_sdk/build-tools/34.0.0/aapt" dump xmltree "$apk_path" AndroidManifest.xml | rg -q 'extractNativeLibs.*=\(type 0x12\)(0xffffffff|0x1)\s*$'; then
+  echo "发布 APK 未启用原生库解压安装。" >&2
+  exit 1
+fi
+pck_bytes="$(wc -c < "$pck_path" | tr -d '[:space:]')"
+if (( pck_bytes > 8 * 1024 * 1024 )); then
+  echo "内容包体积 ${pck_bytes} 字节，疑似再次打包了 APK 内置资源。" >&2
   exit 1
 fi
 echo "原生安装包已生成：$project_root/build/native-release"

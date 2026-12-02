@@ -89,11 +89,14 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		_last_touch_msec = Time.get_ticks_msec()
 		if event.pressed:
+			if _pointer_seats.has(event.index):
+				accept_event()
+				return
 			var seat := _seat_for_position(event.position)
-			for existing_seat in _pointer_seats.values():
-				if int(existing_seat) == seat:
-					accept_event()
-					return
+			var active_seats: Array = _pointer_seats.values()
+			if active_seats.has(seat):
+				accept_event()
+				return
 			_pointer_seats[event.index] = seat
 			_emit_move(seat, event.position)
 		else:
@@ -214,7 +217,7 @@ func _draw_coral(ocean: Rect2) -> void:
 	for index in 9:
 		var x := ocean.position.x + ocean.size.x * (0.05 + float(index) * 0.115)
 		var height := 20.0 + float(index % 4) * 9.0
-		var tint := [Color("#e98276"), Color("#d86fa1"), Color("#e8b95d")][index % 3]
+		var tint: Color = [Color("#e98276"), Color("#d86fa1"), Color("#e8b95d")][index % 3]
 		draw_line(Vector2(x, sand_y), Vector2(x, sand_y - height), tint, 5.0, true)
 		draw_line(Vector2(x, sand_y - height * 0.55), Vector2(x - 7, sand_y - height * 0.82), tint, 4.0, true)
 		draw_line(Vector2(x, sand_y - height * 0.45), Vector2(x + 8, sand_y - height * 0.72), tint.lightened(0.12), 4.0, true)

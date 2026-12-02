@@ -232,6 +232,11 @@ func begin_lesson(force: bool = false) -> void:
 
 func _finish_lesson_and_resume() -> void:
 	_finish_lesson()
+	if _modal_stack.is_empty():
+		return
+	var top: Control = _modal_stack.back()
+	if bool(top.get_meta("pause_root", false)):
+		return
 	_close_top_modal()
 
 

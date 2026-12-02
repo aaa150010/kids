@@ -16,11 +16,10 @@ func _init() -> void:
 		quit(1)
 		return
 	_walk("res://content")
-	_walk("res://assets")
 	if failed or packer.flush() != OK:
 		quit(1)
 		return
-	print("已生成只包含数据与资源的内容包：%s 个文件。" % included.size())
+	print("已生成数据内容包：%s 个文件。" % included.size())
 	quit(0)
 
 func _walk(path: String) -> void:

@@ -102,7 +102,7 @@ func _gui_input(event: InputEvent) -> void:
 		var press: Dictionary = _presses[event.index]
 		press.last = event.position
 		var start: Vector2 = press.start
-		var dx := event.position.x - start.x
+		var dx: float = event.position.x - start.x
 		if absf(dx) > 18.0:
 			direction_requested.emit(int(press.seat), 1 if dx > 0.0 else -1)
 			press.start = event.position
@@ -125,12 +125,12 @@ func _gui_input(event: InputEvent) -> void:
 		if Time.get_ticks_msec() - _last_touch_msec >= 500:
 			var press: Dictionary = _presses[-1]
 			var start: Vector2 = press.get("start", event.position)
-			var dx := event.position.x - start.x
+			var dx: float = event.position.x - start.x
 			if absf(dx) > 18.0:
 				direction_requested.emit(int(press.get("seat", 0)), 1 if dx > 0.0 else -1)
 				press.start = event.position
 				press.dragged = true
-				_presses[-1] = press
+			_presses[-1] = press
 		accept_event()
 
 

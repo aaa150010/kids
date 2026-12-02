@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash, sign, verify } from 'node:crypto'
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, dirname, resolve } from 'node:path'
+import { gzipSync } from 'node:zlib'
 import { prepareSigning } from './signing.mjs'
 
 const root = resolve(import.meta.dirname, '../..')
@@ -51,7 +52,7 @@ if (process.env.REUSE_CONTENT_MANIFEST) {
   }
   reusedContent = JSON.parse(previousBytes.toString('utf8')).content
   if (Number(reusedContent?.version) !== contentVersion ||
-      !/^content-\d+\.pck$/.test(reusedContent?.url ?? '') ||
+      !/^content-\d+\.pck(?:\.gz)?$/.test(reusedContent?.url ?? '') ||
       !/^[a-f0-9]{64}$/.test(reusedContent?.sha256 ?? '') ||
       Number(reusedContent?.size) <= 0 ||
       Number(reusedContent?.minAppVersionCode) > version.versionCode ||
@@ -61,17 +62,23 @@ if (process.env.REUSE_CONTENT_MANIFEST) {
 }
 
 const apkInfo = await hash(apk)
-const pckInfo = reusedContent ?? await hash(pck)
+const pckRawInfo = await hash(pck)
+const pckCompressed = gzipSync(pckRawInfo.bytes, { level: 9, mtime: 0 })
+const pckInfo = reusedContent ?? {
+  bytes: pckCompressed,
+  sha256: createHash('sha256').update(pckCompressed).digest('hex'),
+  size: pckCompressed.byteLength,
+}
 await mkdir(output, { recursive: true })
 const apkName = `kids-playground-${version.versionCode}.apk`
-const pckName = reusedContent?.url ?? `content-${contentVersion}.pck`
+const pckName = reusedContent?.url ?? `content-${contentVersion}.pck.gz`
 const apkTarget = resolve(output, apkName)
 const pckTarget = resolve(output, pckName)
 if (apk !== apkTarget) {
   await copyFile(apk, apkTarget)
 }
 if (!reusedContent && pck !== pckTarget) {
-  await copyFile(pck, pckTarget)
+  await writeFile(pckTarget, pckCompressed)
 }
 const payload = {
   schema: 1,
@@ -89,6 +96,9 @@ const payload = {
     url: pckName,
     sha256: pckInfo.sha256,
     size: pckInfo.size,
+    compression: reusedContent ? (reusedContent.compression ?? 'none') : 'gzip',
+    pckSha256: reusedContent ? (reusedContent.pckSha256 ?? reusedContent.sha256) : pckRawInfo.sha256,
+    pckSize: reusedContent ? (reusedContent.pckSize ?? reusedContent.size) : pckRawInfo.size,
     minAppVersionCode: Number(process.env.MIN_APP_VERSION_CODE ?? reusedContent?.minAppVersionCode ?? contentVersionFile.minAppVersionCode ?? version.versionCode),
     maxAppVersionCode: Number(process.env.MAX_APP_VERSION_CODE ?? reusedContent?.maxAppVersionCode ?? contentVersionFile.maxAppVersionCode ?? 2147483647),
   },

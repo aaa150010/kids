@@ -84,9 +84,7 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenTouch:
 		if event.canceled:
-			if event.index == _pointer_id:
-				_pointer_id = -1
-			_presses.erase(event.index)
+			cancel_inputs()
 			accept_event()
 			return
 		if event.device == InputEvent.DEVICE_ID_EMULATION:
