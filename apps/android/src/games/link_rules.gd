@@ -100,18 +100,22 @@ func tap_cell(index: int) -> Dictionary:
 	if selected < 0:
 		state.selected = index
 		state.hintPair = []
+		state.events.append({"type": "select", "index": index})
 		return {"ok": true, "changed": true, "selected": index}
 	if selected == index:
 		state.selected = -1
+		state.events.append({"type": "deselect", "index": index})
 		return {"ok": true, "changed": true, "selected": -1}
 	if int(board[selected]) != int(board[index]):
 		state.selected = index
 		state.hintPair = []
+		state.events.append({"type": "mismatch", "first": selected, "second": index})
 		return {"ok": true, "changed": true, "selected": index, "message": "两个图案要相同哦"}
 	var path := _connect_path(board, selected, index)
 	if path.is_empty():
 		state.selected = index
 		state.hintPair = []
+		state.events.append({"type": "invalid_path", "first": selected, "second": index})
 		return {"ok": true, "changed": true, "selected": index, "message": "这条路超过两个拐角啦"}
 	board[selected] = 0
 	board[index] = 0
@@ -131,6 +135,15 @@ func tap_cell(index: int) -> Dictionary:
 	points = int(round(float(points) * (1.0 + minf(1.0, float(int(state.combo) - 1) * 0.08))))
 	state.score = int(state.get("score", 0)) + points
 	state.wavePairs = int(state.get("wavePairs", 0)) + 1
+	state.events.append({
+		"type": "match",
+		"first": selected,
+		"second": index,
+		"path": _path_dicts(path),
+		"points": points,
+		"combo": int(state.combo),
+		"special": path_turns == 2,
+	})
 	_sync_rng_state()
 	if _remaining_tiles(board) <= 0:
 		state.score = int(state.get("score", 0)) + int(config.get("roundBonus", 30))
@@ -162,6 +175,7 @@ func hint() -> Dictionary:
 	state.hints = int(state.get("hints", 0)) + 1
 	state.score = maxi(0, int(state.get("score", 0)) - int(config.get("hintCost", 8)))
 	state.hintPair = pair
+	state.events.append({"type": "hint", "cells": pair})
 	return {"ok": true, "changed": true, "cells": pair, "message": "这两个图案可以连起来"}
 
 
@@ -173,8 +187,15 @@ func shuffle_board() -> Dictionary:
 	state.hintPair = []
 	state.shuffles = int(state.get("shuffles", 0)) + 1
 	state.score = maxi(0, int(state.get("score", 0)) - int(config.get("shuffleCost", 20)))
+	state.events.append({"type": "shuffle"})
 	_sync_rng_state()
 	return {"ok": true, "changed": true, "message": "图案重新排好了"}
+
+
+func drain_events() -> Array:
+	var result: Array = state.get("events", []).duplicate(true)
+	state.events = []
+	return result
 
 
 func tick(delta: float) -> bool:
@@ -341,6 +362,7 @@ func _finish(reason: String) -> Dictionary:
 	state.outcome = "played"
 	state.reported = false
 	state.remaining = maxf(0.0, float(state.get("remaining", 0.0)))
+	state.events.append({"type": "finished", "reason": reason})
 	_sync_rng_state()
 	return {"ok": true, "changed": true, "finished": true, "score": int(state.score)}
 

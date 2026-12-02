@@ -409,12 +409,11 @@ func restore(value: Dictionary) -> bool:
 	state.turn = turn
 	state.turnCount = turn_count
 	state.pressureEvery = maxi(0, _strict_int(state.get("pressureEvery", level.get("pressureEvery", 0))))
-	state.pressureRows = maxi(0, _strict_int(state.get("pressureRows", 0)))
+	# 下压次数是累计计数器，可长期增长；当前危险深度由棋盘实际最低行计算。
+	state.pressureRows = clampi(_strict_int(state.get("pressureRows", 0)), 0, 1000000)
 	state.pressureCounter = maxi(0, _strict_int(state.get("pressureCounter", 0)))
 	state.pressureColors = _normalize_color_id_list(state.get("pressureColors", level.get("pressureColors", [])), colors)
 	if state.pressureEvery != int(level.get("pressureEvery", 0)):
-		return _reject_restore()
-	if int(state.pressureRows) > int(level.get("maxRows", MAX_ROWS)):
 		return _reject_restore()
 	if int(state.pressureCounter) > maxi(0, int(state.pressureEvery)):
 		return _reject_restore()

@@ -4,6 +4,7 @@ extends Control
 signal cell_pressed(index: int)
 
 const SIZE := 8
+const MAX_EFFECTS := 72
 
 var engine: Match3Rules
 var accent := Color("#d45b78")
@@ -21,6 +22,12 @@ var _pointer_used := false
 var _last_touch_device := -1
 var _resolution: Dictionary = {}
 var _resolution_time := 0.0
+var _effects: Array = []
+var _effect_cursor := 0
+var _shake := Vector2.ZERO
+var _shake_time := 0.0
+var _combo_banner := ""
+var _combo_time := 0.0
 
 
 func _ready() -> void:
@@ -29,10 +36,18 @@ func _ready() -> void:
 	clip_contents = true
 	resized.connect(_layout)
 	_layout()
+	_ensure_effects()
 
 
 func bind(value: Match3Rules) -> void:
 	engine = value
+	_effects.clear()
+	_effect_cursor = 0
+	_ensure_effects()
+	_shake = Vector2.ZERO
+	_shake_time = 0.0
+	_combo_banner = ""
+	_combo_time = 0.0
 	_layout()
 	queue_redraw()
 
@@ -65,10 +80,43 @@ func consume_events(events: Array) -> void:
 	for event in events:
 		if not event is Dictionary:
 			continue
-		if str(event.get("type", "")) in ["resolution", "invalid_swap"]:
+		var kind := str(event.get("type", ""))
+		if kind in ["resolution", "invalid_swap"]:
 			_resolution = event.duplicate(true)
 			_resolution_time = 0.001
-			break
+			if kind == "invalid_swap":
+				_add_effect("invalid", cell_rect(int(event.get("first", -1))).get_center(), 0.28, {"color": Color("#cf6b6b")})
+				_add_effect("invalid", cell_rect(int(event.get("second", -1))).get_center(), 0.28, {"color": Color("#cf6b6b")})
+				_shake_time = maxf(_shake_time, 0.14)
+			else:
+				var stages: Array = event.get("stages", [])
+				var before_board: Array = event.get("beforeBoard", [])
+				var palette: Array = engine.state.get("palette", [])
+				var chain := 1
+				for stage_value in stages:
+					if not stage_value is Dictionary:
+						continue
+					var stage: Dictionary = stage_value
+					for index in stage.get("matches", []):
+						var cell_index := int(index)
+						var value := int(before_board[cell_index]) if cell_index >= 0 and cell_index < before_board.size() else 0
+						_add_effect("match", cell_rect(int(index)).get_center(), 0.48, {
+							"color": _color_for(palette, value),
+							"chain": chain,
+						})
+					chain += 1
+		elif kind == "cascade":
+			_combo_banner = "连锁 x%s" % int(event.get("chain", 2))
+			_combo_time = 0.9
+			_shake_time = maxf(_shake_time, 0.12)
+		elif kind == "special":
+			_combo_banner = "特殊糖果"
+			_combo_time = 0.8
+			_shake_time = maxf(_shake_time, 0.18)
+		elif kind == "wave_clear":
+			_add_effect("celebrate", size * 0.5, 0.9, {"color": Color("#f2c84b")})
+			_combo_banner = "完成第 %s 波" % int(event.get("wave", 1))
+			_combo_time = 1.2
 	queue_redraw()
 
 
@@ -98,7 +146,21 @@ func index_at(point: Vector2) -> int:
 
 
 func _process(delta: float) -> void:
+	if _parent_paused():
+		return
 	_clock += delta
+	_shake_time = maxf(0.0, _shake_time - delta)
+	_shake = Vector2.ZERO if _shake_time <= 0.0 else Vector2(
+		randf_range(-1.0, 1.0) * _shake_time * 18.0,
+		randf_range(-1.0, 1.0) * _shake_time * 18.0
+	)
+	_combo_time = maxf(0.0, _combo_time - delta)
+	for effect in _effects:
+		if not bool(effect.get("active", false)):
+			continue
+		effect.age = float(effect.get("age", 0.0)) + delta
+		if float(effect.age) >= float(effect.get("life", 0.45)):
+			effect.active = false
 	if not _resolution.is_empty():
 		_resolution_time += clampf(delta, 0.0, 0.1)
 		if _resolution_time > _resolution_duration():
@@ -107,9 +169,19 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+func _parent_paused() -> bool:
+	var owner := get_parent()
+	while owner != null:
+		if owner is NativeGameScreen:
+			return owner.paused
+		owner = owner.get_parent()
+	return false
+
+
 func _draw() -> void:
 	if engine == null or engine.state.is_empty():
 		return
+	var shake := _shake
 	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(soft, Color.WHITE, 0.28), 30, PlaygroundUI.mix(accent, Color.WHITE, 0.40), 2, 10, Color(0, 0, 0, 0.10)), Rect2(Vector2.ZERO, size))
 	var board: Array = engine.state.get("board", [])
 	var palette: Array = engine.state.get("palette", [])
@@ -122,6 +194,7 @@ func _draw() -> void:
 		hint = []
 	for index in mini(SIZE * SIZE, board.size()):
 		var rect := cell_rect(index).grow(-3.0)
+		rect.position += shake
 		var value := int(board[index])
 		var tint := _color_for(palette, value)
 		draw_style_box(PlaygroundUI.style(Color("#fffdf7"), maxi(8, int(_cell_size * 0.16)), Color(accent, 0.10), 1), rect)
@@ -141,6 +214,8 @@ func _draw() -> void:
 		_draw_center_hint("点击开始，交换相邻糖果")
 	elif str(engine.state.get("phase", "")) == "finished":
 		_draw_center_hint("时间到，看看糖果分数")
+	_draw_effects(shake)
+	_draw_combo_banner()
 
 
 func _draw_candy(rect: Rect2, value: int, tint: Color) -> void:
@@ -168,6 +243,63 @@ func _draw_center_hint(text: String) -> void:
 	var rect := Rect2((size.x - width) * 0.5, size.y - 58.0, width, 42.0)
 	draw_style_box(PlaygroundUI.style(Color(0.15, 0.18, 0.17, 0.88), 15, Color(1, 1, 1, 0.12), 1), rect)
 	draw_string(font, rect.position + Vector2(24, 28), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
+
+
+func _draw_effects(shake: Vector2) -> void:
+	for effect in _effects:
+		if not bool(effect.get("active", false)):
+			continue
+		var ratio := clampf(float(effect.get("age", 0.0)) / maxf(0.04, float(effect.get("life", 0.45))), 0.0, 1.0)
+		var center := Vector2(effect.get("position", Vector2.ZERO)) + shake
+		var tint: Color = effect.get("color", accent)
+		match str(effect.get("kind", "")):
+			"match":
+				draw_arc(center, _cell_size * (0.22 + ratio * 0.32), 0, TAU, 24, Color(tint, (1.0 - ratio) * 0.74), 2.4, true)
+				for spark_index in 6:
+					var angle := TAU * float(spark_index) / 6.0 + _clock
+					var radius := _cell_size * (0.08 + ratio * 0.38)
+					draw_circle(center + Vector2(cos(angle), sin(angle)) * radius, maxf(1.4, 2.8 * (1.0 - ratio)), Color(tint, 1.0 - ratio))
+			"invalid":
+				draw_line(center + Vector2(-10, -10), center + Vector2(10, 10), Color(tint, (1.0 - ratio) * 0.9), 4.0, true)
+				draw_line(center + Vector2(10, -10), center + Vector2(-10, 10), Color(tint, (1.0 - ratio) * 0.9), 4.0, true)
+			"celebrate":
+				draw_arc(center, 28.0 + ratio * 76.0, 0, TAU, 32, Color(tint, (1.0 - ratio) * 0.72), 4.0, true)
+
+
+func _draw_combo_banner() -> void:
+	if _combo_time <= 0.0 or _combo_banner.is_empty():
+		return
+	var ratio := clampf(_combo_time / 1.0, 0.0, 1.0)
+	var font := PlaygroundUI.font()
+	var width := font.get_string_size(_combo_banner, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x + 48.0
+	var rect := Rect2(Vector2((size.x - width) * 0.5, 22.0), Vector2(width, 44.0))
+	draw_style_box(PlaygroundUI.style(Color(accent, 0.86 * ratio), 16, Color(1, 1, 1, 0.18 * ratio), 1), rect)
+	draw_string(font, rect.position + Vector2(24, 30), _combo_banner, HORIZONTAL_ALIGNMENT_LEFT, width - 48.0, 22, Color(1, 1, 1, ratio))
+
+
+func _add_effect(kind: String, position: Vector2, life: float, data: Dictionary = {}) -> void:
+	var effect: Dictionary = _effects[_effect_cursor]
+	effect.active = true
+	effect.kind = kind
+	effect.position = position
+	effect.age = 0.0
+	effect.life = life
+	for key in data:
+		effect[key] = data[key]
+	_effect_cursor = (_effect_cursor + 1) % _effects.size()
+
+
+func _ensure_effects() -> void:
+	while _effects.size() < MAX_EFFECTS:
+		_effects.append({
+			"active": false,
+			"kind": "",
+			"position": Vector2.ZERO,
+			"age": 0.0,
+			"life": 0.45,
+			"color": accent,
+			"chain": 1,
+		})
 
 
 func _color_for(palette: Array, value: int) -> Color:

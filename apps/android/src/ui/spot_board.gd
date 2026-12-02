@@ -15,6 +15,7 @@ var _last_touch_msec := -1000
 var _press_position := Vector2.ZERO
 var _press_active := false
 var _tap_ripples: Array = []
+var _found_pulses: Array = []
 var _scene_textures: Array = []
 var _zoom := 1.0
 var _view_center := Vector2(0.5, 0.5)
@@ -49,6 +50,7 @@ func configure(value: Dictionary, tint: Color = Color("#526f88")) -> void:
 			texture = load(path) as Texture2D
 		_scene_textures.append(texture)
 	found_ids.clear()
+	_found_pulses.clear()
 	hint_id = ""
 	interactive = true
 	_wrong_at = Vector2(-1, -1)
@@ -64,7 +66,18 @@ func configure(value: Dictionary, tint: Color = Color("#526f88")) -> void:
 
 
 func update_progress(found: Array, hint: String, wrong_at: Vector2 = Vector2(-1, -1)) -> void:
+	var previous_found := found_ids.duplicate()
 	found_ids = found.duplicate()
+	for identifier in found_ids:
+		if identifier in previous_found:
+			continue
+		var difference := _difference_by_id(str(identifier))
+		if not difference.is_empty():
+			_found_pulses.append({
+				"point": Vector2(float(difference.get("x", 0.0)), float(difference.get("y", 0.0))),
+				"radius": float(difference.get("radius", 0.08)),
+				"started": _clock,
+			})
 	hint_id = hint
 	if wrong_at.x >= 0.0 and wrong_at.y >= 0.0:
 		_wrong_at = wrong_at
@@ -72,7 +85,7 @@ func update_progress(found: Array, hint: String, wrong_at: Vector2 = Vector2(-1,
 	else:
 		_wrong_at = Vector2(-1, -1)
 		_wrong_remaining = 0.0
-	set_process(not hint_id.is_empty() or _wrong_remaining > 0.0)
+	set_process(not hint_id.is_empty() or _wrong_remaining > 0.0 or not _found_pulses.is_empty())
 	queue_redraw()
 
 
@@ -96,6 +109,8 @@ func reset_view() -> void:
 
 
 func _process(delta: float) -> void:
+	if TabletopLayout.input_blocked(self):
+		return
 	_clock += delta
 	_wrong_remaining = maxf(0.0, _wrong_remaining - delta)
 	for index in range(_tap_ripples.size() - 1, -1, -1):
@@ -105,8 +120,11 @@ func _process(delta: float) -> void:
 			_tap_ripples.remove_at(index)
 		else:
 			_tap_ripples[index] = ripple
+	for index in range(_found_pulses.size() - 1, -1, -1):
+		if _clock - float(_found_pulses[index].get("started", 0.0)) > 1.0:
+			_found_pulses.remove_at(index)
 	queue_redraw()
-	if hint_id.is_empty() and _wrong_remaining <= 0.0 and _tap_ripples.is_empty():
+	if hint_id.is_empty() and _wrong_remaining <= 0.0 and _tap_ripples.is_empty() and _found_pulses.is_empty():
 		set_process(false)
 
 
@@ -339,6 +357,57 @@ func _draw() -> void:
 		var life := clampf(float(ripple.get("life", 0.0)) / 0.36, 0.0, 1.0)
 		var center: Vector2 = ripple.position
 		draw_arc(center, 12.0 + (1.0 - life) * 34.0, 0, TAU, 32, Color(ripple.get("color", accent), life * 0.55), 2.0, true)
+	_draw_progress_markers()
+
+
+func _draw_progress_markers() -> void:
+	var rects := panel_rects()
+	if rects.size() < 2:
+		return
+	for pulse in _found_pulses:
+		var age := _clock - float(pulse.get("started", 0.0))
+		if age < 0.0 or age > 1.0:
+			continue
+		var ratio := clampf(age / 1.0, 0.0, 1.0)
+		var radius := float(pulse.get("radius", 0.08))
+		for side in 2:
+			var content := content_rect(rects[side])
+			var scene_point: Vector2 = pulse.get("point", Vector2(0.5, 0.5))
+			var center := _point_in_view(content, {"x": scene_point.x, "y": scene_point.y})
+			var pixel_radius := radius * minf(content.size.x, content.size.y) * _zoom
+			draw_arc(center, pixel_radius * (0.82 + ratio * 0.55), 0, TAU, 36, Color(accent, 0.66 * (1.0 - ratio)), 3.0, true)
+			draw_circle(center, maxf(2.0, pixel_radius * (1.0 - ratio) * 0.20), Color("#fff0a6", 0.62 * (1.0 - ratio)))
+	var hint := _difference_by_id(hint_id)
+	if not hint.is_empty():
+		for side in 2:
+			var content := content_rect(rects[side])
+			var center := _point_in_view(content, Vector2(float(hint.get("x", 0.5)), float(hint.get("y", 0.5))))
+			var radius := float(hint.get("radius", 0.08)) * minf(content.size.x, content.size.y) * _zoom
+			var pulse := 0.5 + 0.5 * sin(_clock * 6.0)
+			draw_arc(center, radius * (1.05 + pulse * 0.14), 0, TAU, 40, Color("#f5cf4d", 0.54 + pulse * 0.26), 4.0, true)
+			draw_line(center + Vector2(radius * 0.62, radius * 0.62), center + Vector2(radius * 1.12, radius * 1.12), Color("#8d6b25", 0.72), 6.0, true)
+			draw_circle(center + Vector2(radius * 1.12, radius * 1.12), radius * 0.23, Color("#ecdaa2", 0.28))
+	if _wrong_remaining > 0.0:
+		for side in 2:
+			var point := _wrong_at
+			if point.x < 0.0:
+				continue
+			var content := content_rect(rects[side])
+			var center := _point_in_view(content, {"x": point.x, "y": point.y})
+			var strength := clampf(_wrong_remaining / 0.65, 0.0, 1.0)
+			var size := 15.0 + (1.0 - strength) * 10.0
+			draw_arc(center, size, 0, TAU, 28, Color("#c45c47", 0.78 * strength), 3.0, true)
+			draw_line(center + Vector2(-size * 0.42, -size * 0.42), center + Vector2(size * 0.42, size * 0.42), Color("#c45c47", strength), 3.0, true)
+			draw_line(center + Vector2(size * 0.42, -size * 0.42), center + Vector2(-size * 0.42, size * 0.42), Color("#c45c47", strength), 3.0, true)
+
+
+func _difference_by_id(identifier: String) -> Dictionary:
+	if identifier.is_empty():
+		return {}
+	for raw in scene.get("differences", []):
+		if raw is Dictionary and str(raw.get("id", "")) == identifier:
+			return raw
+	return {}
 
 
 func _draw_panel(rect: Rect2, side: int) -> void:

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "title": "珊瑚湾长大记",
+  "fishTypes": [
+    {"id": "pip", "color": "#f2c14e", "shape": "round"},
+    {"id": "bubble", "color": "#69bfd0", "shape": "round"},
+    {"id": "coral", "color": "#ef8b77", "shape": "long"},
+    {"id": "mint", "color": "#7fc59a", "shape": "long"},
+    {"id": "violet", "color": "#9b7bc4", "shape": "round"}
+  ],
+  "stages": [
+    {"name": "浅湾暖流", "targetScore": 64, "spawnInterval": 0.72, "waves": [1, 1, 2]},
+    {"name": "泡泡珊瑚", "targetScore": 112, "spawnInterval": 0.64, "waves": [1, 2, 2, 3]},
+    {"name": "蓝洞回旋", "targetScore": 168, "spawnInterval": 0.58, "waves": [2, 2, 3, 1]},
+    {"name": "海草长廊", "targetScore": 232, "spawnInterval": 0.52, "waves": [2, 3, 3, 1]},
+    {"name": "星光礁盘", "targetScore": 304, "spawnInterval": 0.46, "waves": [3, 2, 3, 3]},
+    {"name": "珊瑚王座", "targetScore": 384, "spawnInterval": 0.40, "waves": [3, 3, 2, 3, 3]}
+  ]
+}

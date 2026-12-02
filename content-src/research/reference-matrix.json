@@ -56,6 +56,7 @@
     "gomoku": {
       "references": [
         {"repo": "https://github.com/JTtNinjaCode/gomoku", "license": "MIT", "use": "本地双人五子棋落子、胜负线和回退行为参考", "systems": ["十五路棋盘", "五连检测", "本地双人"]},
+        {"repo": "https://github.com/virgoone/pixi-gomoku", "license": "GPL-3.0（仅交互行为研究，不复制代码）", "commit": "ea9cf9f8eaccb08fd775276cbad61344ced30c21", "use": "落子预览、最后一步、胜线与移动端交互参考", "systems": ["落子预览", "最后一步", "胜线", "悔棋"]},
         {"repo": "https://github.com/lichess-org/lila", "license": "AGPL-3.0-or-later", "use": "仅参考棋类错招和状态反馈", "systems": ["回合提示", "落子确认"]}
       ],
       "localFiles": ["apps/android/src/games/board_rules.gd", "apps/android/src/ui/board_surface.gd"],
@@ -78,7 +79,9 @@
     },
     "military": {
       "references": [
-        {"repo": "https://github.com/lichess-org/lila", "license": "AGPL-3.0-or-later", "use": "仅参考回合棋盘的选中、合法落点和回退状态", "systems": ["回合提示", "路径显示", "撤销"]}
+        {"repo": "https://github.com/lichess-org/lila", "license": "AGPL-3.0-or-later", "use": "仅参考回合棋盘的选中、合法落点和回退状态", "systems": ["回合提示", "路径显示", "撤销"]},
+        {"repo": "https://github.com/YuRos2/pengpengjunqi", "license": "MIT", "commit": "d272ffe324036af124f42fd47a12faef880e454b", "use": "同引擎军棋翻棋输入路由与棋盘组织参考", "systems": ["翻棋", "走棋", "输入互斥"]},
+        {"repo": "https://github.com/samuelyuan/online-junqi", "license": "MIT", "commit": "f5ba2e8cedaa7e1dc3975349d5bbe097f2d5e13a", "use": "公路、铁路和战斗规则行为参考", "systems": ["公路", "铁路", "战斗"]}
       ],
       "localFiles": ["apps/android/src/games/military_rules.gd", "apps/android/src/ui/military_board.gd", "content-src/data/military.json"],
       "copyPolicy": "军棋规则、预置阵法、明棋表现、棋子图标和场地图形均由项目独立实现。"
@@ -92,7 +95,8 @@
     },
     "stories": {
       "references": [
-        {"repo": "https://github.com/gcompris/GCompris-qt", "license": "AGPL-3.0", "use": "仅参考儿童阅读工具的字号、拼音和按需朗读组织", "systems": ["阅读设置", "分段朗读", "手动控制"]}
+        {"repo": "https://github.com/gcompris/GCompris-qt", "license": "AGPL-3.0", "use": "仅参考儿童阅读工具的字号、拼音和按需朗读组织", "systems": ["阅读设置", "分段朗读", "手动控制"]},
+        {"repo": "https://github.com/koreader/koreader", "license": "仅核对交互，许可证是否复用需另行确认", "use": "K03/K04 的用户书签、语义锚点与离页回调组织", "systems": ["手工书签", "语义阅读锚点", "布局后恢复"]}
       ],
       "localFiles": ["apps/android/src/games/story_game.gd", "apps/android/src/games/story_session.gd", "apps/android/src/ui/story_text.gd"],
       "copyPolicy": "故事正文、拼音、插画、书架和朗读控制原创；系统 TTS 由安卓设备提供。"
@@ -346,6 +350,86 @@
       ],
       "localFiles": ["apps/android/src/games/garden_guard_rules.gd", "apps/android/src/ui/garden_guard_field.gd", "apps/android/src/games/garden_guard_game.gd"],
       "copyPolicy": "只参考通用草坪防守行为；灵植、小妖、仙露、蟠桃园、石狮、关卡、界面、合成音效和封面全部为项目原创，不复制 PvZ 原作或第三方 APK 的代码、图片、音频、关卡和文案。"
+    },
+    "elemental_grotto": {
+      "references": [
+        {"repo": "https://www.4399.com/flash/267213.htm", "license": "公开玩法资料，仅行为研究", "use": "双角色元素、协作机关、宝石和共同终点的通用玩法依据", "systems": ["双角色协作", "元素危险区", "机关与宝石"]},
+        {"repo": "https://github.com/godotengine/godot-demo-projects", "license": "MIT", "use": "2D 平台碰撞、角色控制和场景组织参考", "systems": ["CharacterBody2D", "平台输入", "场景切换"]}
+      ],
+      "localFiles": ["apps/android/src/games/elemental_grotto_rules.gd", "apps/android/src/ui/elemental_grotto_field.gd", "content-src/data/elemental_grotto.json"],
+      "copyPolicy": "只研究通用双人元素机关玩法；角色、晶洞、机关、关卡、界面、封面和音效全部原创。"
+    },
+    "bumper_bay": {
+      "references": [
+        {"repo": "https://www.4399.com/flash/175808.htm", "license": "公开玩法资料，仅行为研究", "use": "同屏碰碰车、冲撞淘汰和场地选择的行为依据", "systems": ["碰撞", "冲撞", "淘汰计分"]},
+        {"repo": "https://github.com/godotengine/godot-demo-projects", "license": "MIT", "use": "Godot 2D 物理与触摸控制参考", "systems": ["刚体碰撞", "2D 物理", "触摸输入"]}
+      ],
+      "localFiles": ["apps/android/src/games/bumper_bay_rules.gd", "apps/android/src/ui/bumper_bay_field.gd", "content-src/data/bumper_bay.json"],
+      "copyPolicy": "只参考通用碰碰车淘汰玩法；车辆、海湾、护盾、赛道、界面和音效原创。"
+    },
+    "reef_grow": {
+      "references": [
+        {"repo": "https://www.4399.com/flash/121925_1.htm", "license": "公开玩法资料，仅行为研究", "use": "吃小鱼成长、躲避大鱼和双人分屏竞争的行为依据", "systems": ["等级成长", "吞食", "危险鱼群"]},
+        {"repo": "https://github.com/godotengine/godot-demo-projects", "license": "MIT", "use": "2D 移动、碰撞和视差场景参考", "systems": ["2D 碰撞", "移动", "背景视差"]}
+      ],
+      "localFiles": ["apps/android/src/games/reef_grow_rules.gd", "apps/android/src/ui/reef_grow_field.gd", "content-src/data/reef_grow.json"],
+      "copyPolicy": "鱼群节拍和原创珊瑚角色独立实现；不复制原游戏鱼类、海底场景、名称或界面。"
+    },
+    "spin_dojo": {
+      "references": [
+        {"repo": "https://www.4399.com/flash/100030_2.htm", "license": "公开玩法资料，仅行为研究", "use": "旋转武器、移动闪避和竞技场对抗的通用行为依据", "systems": ["旋转攻击", "移动", "竞技场"]},
+        {"repo": "https://github.com/godotengine/godot-demo-projects", "license": "MIT", "use": "2D 输入、碰撞和技能冷却组织参考", "systems": ["触摸输入", "碰撞", "状态机"]}
+      ],
+      "localFiles": ["apps/android/src/games/spin_dojo_rules.gd", "apps/android/src/ui/spin_dojo_field.gd", "content-src/data/spin_dojo.json"],
+      "copyPolicy": "只研究通用旋转近战；武者、武器、武场、固定波次、界面和音效原创。"
+    },
+    "orbit_race": {
+      "references": [
+        {"repo": "https://www.4399.com/flash/10305.htm", "license": "公开玩法资料，仅行为研究", "use": "双人竞速和特殊赛道输入的通用行为依据", "systems": ["双人竞速", "赛道", "圈数"]},
+        {"repo": "https://github.com/godotengine/godot-demo-projects", "license": "MIT", "use": "Godot 2D 运动、相机和触摸输入参考", "systems": ["2D 运动", "圈速", "触摸控制"]}
+      ],
+      "localFiles": ["apps/android/src/games/orbit_race_rules.gd", "apps/android/src/ui/orbit_race_field.gd", "content-src/data/orbit_race.json"],
+      "copyPolicy": "圆形星轨、赛车、加速带和界面均独立设计；不复制原游戏赛道、车辆或美术。"
+    },
+    "one_door": {
+      "references": [
+        {"repo": "https://www.4399.com/flash/252002.htm", "license": "公开玩法资料，仅行为研究", "use": "每关唯一出口、可见陷阱和双人到达门边的行为依据", "systems": ["唯一出口", "机关预警", "双人协作"]},
+        {"repo": "https://github.com/godotengine/godot-demo-projects", "license": "MIT", "use": "平台碰撞、检查点和场景切换参考", "systems": ["平台碰撞", "检查点", "场景"]}
+      ],
+      "localFiles": ["apps/android/src/games/one_door_rules.gd", "apps/android/src/ui/one_door_field.gd", "content-src/data/one_door.json"],
+      "copyPolicy": "不复制原关卡的恶意陷阱或视觉笑点；所有机关、房间、门、角色和界面原创且提供预警。"
+    },
+    "brawl_box": {
+      "references": [
+        {"repo": "https://www.4399.com/flash/250030_4.htm", "license": "公开玩法资料，仅行为研究", "use": "平台小人乱斗、击退和多人比分的通用行为依据", "systems": ["平台移动", "近战击退", "胜负计分"]},
+        {"repo": "https://github.com/godotengine/godot-demo-projects", "license": "MIT", "use": "2D 平台控制和固定波次组织参考", "systems": ["平台输入", "场景对象池", "碰撞"]}
+      ],
+      "localFiles": ["apps/android/src/games/brawl_box_rules.gd", "apps/android/src/ui/brawl_box_field.gd", "content-src/data/brawl_box.json"],
+      "copyPolicy": "只参考通用平台乱斗规则；纸箱角色、舞台、固定波次、技能、界面和音效原创。"
+    },
+    "cloud_slalom": {
+      "references": [
+        {"repo": "https://www.4399.com/flash/246509_1.htm", "license": "公开玩法资料，仅行为研究", "use": "控制飞行角色躲避障碍并到达终点的通用行为依据", "systems": ["持续飞行", "障碍预警", "护盾"]},
+        {"repo": "https://github.com/godotengine/godot-demo-projects", "license": "MIT", "use": "2D 飞行输入、对象池和碰撞参考", "systems": ["2D 输入", "对象池", "碰撞"]}
+      ],
+      "localFiles": ["apps/android/src/games/cloud_slalom_rules.gd", "apps/android/src/ui/cloud_slalom_field.gd", "content-src/data/cloud_slalom.json"],
+      "copyPolicy": "云门、风墙、飞机、星星、关卡和界面全部原创；不复制原游戏障碍布局或音频。"
+    },
+    "turkey_sprint": {
+      "references": [
+        {"repo": "https://www.4399.com/special/75_69.htm", "license": "公开玩法资料，仅行为研究", "use": "逃命火鸡类持续跑酷、跳跃滑铲和追逐压力依据", "systems": ["自动前进", "跳跃滑铲", "连续加速"]},
+        {"repo": "https://github.com/godotengine/godot-demo-projects", "license": "MIT", "use": "2D 横向移动、输入缓冲和场景滚动参考", "systems": ["2D 移动", "输入", "场景滚动"]}
+      ],
+      "localFiles": ["apps/android/src/games/turkey_sprint_rules.gd", "apps/android/src/ui/turkey_sprint_field.gd", "content-src/data/turkey_sprint.json"],
+      "copyPolicy": "只研究通用跑酷规则；火鸡、农场、玉米、障碍、界面和音效原创。"
+    },
+    "egg_escape": {
+      "references": [
+        {"repo": "https://www.4399.com/flash/226200.htm", "license": "公开玩法资料，仅行为研究", "use": "圆润角色解谜、机关障碍和固定出口的通用行为依据", "systems": ["平台移动", "机关", "固定关卡"]},
+        {"repo": "https://github.com/godotengine/godot-demo-projects", "license": "MIT", "use": "2D 平台碰撞、场景切换和交互物参考", "systems": ["平台碰撞", "检查点", "交互物"]}
+      ],
+      "localFiles": ["apps/android/src/games/egg_escape_rules.gd", "apps/android/src/ui/egg_escape_field.gd", "content-src/data/egg_escape.json"],
+      "copyPolicy": "圆蛋角色、机关屋、齿轮、弹簧、关卡、界面和音效原创；不复制原作角色或关卡。"
     }
   }
 }

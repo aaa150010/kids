@@ -322,6 +322,7 @@ func _on_combo_event(event: Dictionary) -> void:
 	var combo := int(event.get("combo", 0))
 	var x := float(event.get("x", 0.5))
 	var y := float(event.get("y", 0.45))
+	_burst(x, y, Color("#ffeaa0"), mini(18, 8 + combo * 2), true, 0.82)
 	_add_ring(x, y, 0.035, 0.52, Color("#f4cb58"))
 	_add_ring(x, y, 0.015, 0.44, Color("#fff0a8"))
 	_text_popup("连击 x%s" % combo, x, y - 0.045, Color("#ffe98d"), 26)

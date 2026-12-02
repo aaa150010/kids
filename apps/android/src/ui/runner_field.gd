@@ -18,6 +18,10 @@ var _mouse_down := false
 var _last_touch_msec := -1000
 var _clock := 0.0
 var _effects: Array = []
+var _shake := Vector2.ZERO
+var _shake_time := 0.0
+var _banner := ""
+var _banner_time := 0.0
 
 
 func _ready() -> void:
@@ -31,6 +35,10 @@ func _ready() -> void:
 func bind(value) -> void:
 	engine = value
 	_effects.clear()
+	_shake = Vector2.ZERO
+	_shake_time = 0.0
+	_banner = ""
+	_banner_time = 0.0
 	queue_redraw()
 
 
@@ -53,25 +61,63 @@ func consume_events(events: Array) -> void:
 			continue
 		var event: Dictionary = raw
 		var event_type := str(event.get("type", ""))
-		if event_type in ["hit", "coin", "chunk"]:
+		if event_type in ["hit", "coin", "chunk", "stage", "magnet", "shield", "finished"]:
 			_effects.append({
 				"type": event_type,
 				"x": float(event.get("x", 0.5)),
 				"y": float(event.get("y", 0.5)),
 				"age": 0.0,
-				"life": 0.38,
+				"life": 0.62 if event_type in ["stage", "magnet", "shield"] else 0.46,
+				"data": event.duplicate(true),
 			})
-	while _effects.size() > 24:
+			if event_type in ["hit", "finished"]:
+				_shake_time = maxf(_shake_time, 0.24)
+			elif event_type in ["stage", "shield"]:
+				_banner = "进入第 %s 阶段" % int(event.get("stage", 1)) if event_type == "stage" else "星星护盾出现"
+				_banner_time = 1.0
+	while _effects.size() > 32:
 		_effects.pop_front()
 
 
+func flash_action(kind: String) -> void:
+	var player: Dictionary = engine.state.get("player", {}) if engine != null else {}
+	_effects.append({
+		"type": "jump_input" if kind == "jump" else "slide_input",
+		"x": PLAYER_X,
+		"y": float(player.get("y", 0.0)),
+		"age": 0.0,
+		"life": 0.32,
+		"data": {},
+	})
+	queue_redraw()
+
+
 func _process(delta: float) -> void:
+	if _parent_paused():
+		return
 	_clock += delta
+	_shake_time = maxf(0.0, _shake_time - delta)
+	_shake = Vector2.ZERO if _shake_time <= 0.0 else Vector2(
+		randf_range(-1.0, 1.0) * _shake_time * 18.0,
+		randf_range(-1.0, 1.0) * _shake_time * 18.0
+	)
+	_banner_time = maxf(0.0, _banner_time - delta)
 	for effect in _effects:
 		effect.age = float(effect.get("age", 0.0)) + delta
-	_effects = _effects.filter(func(effect): return float(effect.get("age", 0.0)) < float(effect.get("life", 0.38)))
-	if not _effects.is_empty():
+	for index in range(_effects.size() - 1, -1, -1):
+		if float(_effects[index].get("age", 0.0)) >= float(_effects[index].get("life", 0.38)):
+			_effects.remove_at(index)
+	if not _effects.is_empty() or _shake_time > 0.0 or _banner_time > 0.0 or (engine != null and str(engine.state.get("phase", "")) == "playing"):
 		queue_redraw()
+
+
+func _parent_paused() -> bool:
+	var owner := get_parent()
+	while owner != null:
+		if owner is NativeGameScreen:
+			return owner.paused
+		owner = owner.get_parent()
+	return false
 
 
 func _notification(what: int) -> void:
@@ -146,9 +192,12 @@ func _draw() -> void:
 	if engine == null or engine.state.is_empty() or size.x < 10.0 or size.y < 10.0:
 		return
 	_draw_background()
+	_draw_speed_lines()
 	_draw_objects()
 	_draw_player()
 	_draw_effects()
+	_draw_input_feedback()
+	_draw_banner()
 	_draw_footer()
 
 
@@ -171,12 +220,28 @@ func _draw_background() -> void:
 	draw_line(Vector2(0, size.y * 0.80), Vector2(size.x, size.y * 0.80), Color("#668f54"), 4.0, true)
 
 
+func _draw_speed_lines() -> void:
+	var distance := float(engine.state.get("distance", 0.0))
+	var speed_mix := clampf(distance / 40.0, 0.15, 0.75)
+	for index in 12:
+		var y := fmod(float(index) * 71.0 + _clock * (110.0 + distance * 0.8), maxf(1.0, size.y * 0.72))
+		var length := 18.0 + float(index % 4) * 11.0 + speed_mix * 20.0
+		var x := fmod(float(index) * 137.0 - _clock * (180.0 + distance), size.x + length * 2.0) - length
+		draw_line(
+			Vector2(x, y),
+			Vector2(x + length, y),
+			Color(1, 1, 1, 0.12 + speed_mix * 0.10),
+			1.5 + float(index % 2),
+			true
+		)
+
+
 func _draw_objects() -> void:
 	for raw in engine.state.get("objects", []):
 		if not raw is Dictionary:
 			continue
 		var object: Dictionary = raw
-		var center := _point(float(object.get("x", 0.5)), float(object.get("y", 0.5)))
+		var center := _point(float(object.get("x", 0.5)), float(object.get("y", 0.5))) + _shake
 		if str(object.get("type", "")) == "coin":
 			draw_circle(center, size.y * 0.026, Color("#f7c64e"))
 			draw_circle(center, size.y * 0.016, Color("#fff1aa"))
@@ -191,7 +256,7 @@ func _draw_objects() -> void:
 
 func _draw_player() -> void:
 	var player: Dictionary = engine.state.get("player", {})
-	var base := _point(PLAYER_X, 0.80 + float(player.get("y", 0.0)))
+	var base := _point(PLAYER_X, 0.80 + float(player.get("y", 0.0))) + _shake
 	var height := size.y * 0.075
 	var tint := accent
 	if float(player.get("invuln", 0.0)) > 0.0 and int(_clock * 16.0) % 2 == 0:
@@ -213,9 +278,43 @@ func _draw_effects() -> void:
 			continue
 		var effect: Dictionary = raw
 		var ratio := clampf(float(effect.get("age", 0.0)) / maxf(0.01, float(effect.get("life", 0.38))), 0.0, 1.0)
-		var center := _point(float(effect.get("x", 0.5)), 0.80)
+		var center := _point(float(effect.get("x", 0.5)), 0.80) + _shake
 		var color := Color("#e7aa4d") if str(effect.get("type", "")) == "coin" else Color("#d36a58")
 		draw_arc(center, size.y * (0.03 + ratio * 0.07), 0, TAU, 20, Color(color, 0.62 * (1.0 - ratio)), 2.5, true)
+		if str(effect.get("type", "")) == "coin":
+			for spark_index in 5:
+				var angle := TAU * float(spark_index) / 5.0 + _clock
+				var radius := size.y * (0.025 + ratio * 0.075)
+				draw_circle(center + Vector2(cos(angle), sin(angle)) * radius, 2.4 * (1.0 - ratio), Color(color, 1.0 - ratio))
+		elif str(effect.get("type", "")) == "hit":
+			draw_line(center + Vector2(-16, -12), center + Vector2(16, 12), Color(color, (1.0 - ratio) * 0.8), 4.0, true)
+			draw_line(center + Vector2(16, -12), center + Vector2(-16, 12), Color(color, (1.0 - ratio) * 0.8), 4.0, true)
+		elif str(effect.get("type", "")) == "jump_input":
+			for index in 6:
+				var angle := PI + TAU * float(index) / 12.0
+				var endpoint := center + Vector2(cos(angle), sin(angle)) * size.y * (0.025 + ratio * 0.07)
+				draw_line(center, endpoint, Color(accent, (1.0 - ratio) * 0.62), 2.0, true)
+		elif str(effect.get("type", "")) == "slide_input":
+			draw_line(center + Vector2(-34, 12), center + Vector2(34, 12), Color(accent, (1.0 - ratio) * 0.60), 3.0, true)
+
+
+func _draw_input_feedback() -> void:
+	if not _pressing:
+		return
+	draw_arc(_pointer_start, 24.0 + sin(_clock * 10.0) * 3.0, 0, TAU, 26, Color(accent, 0.48), 3.0, true)
+	draw_line(_pointer_start + Vector2(-10, 0), _pointer_start + Vector2(10, 0), Color(accent, 0.60), 2.0, true)
+	draw_line(_pointer_start + Vector2(0, -10), _pointer_start + Vector2(0, 10), Color(accent, 0.60), 2.0, true)
+
+
+func _draw_banner() -> void:
+	if _banner_time <= 0.0 or _banner.is_empty():
+		return
+	var alpha := clampf(_banner_time / 0.28, 0.0, 1.0)
+	var font := PlaygroundUI.font()
+	var width := font.get_string_size(_banner, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x + 44.0
+	var rect := Rect2(Vector2((size.x - width) * 0.5, 22.0), Vector2(width, 42.0))
+	draw_style_box(PlaygroundUI.style(Color(accent, 0.88 * alpha), 15, Color(1, 1, 1, 0.18 * alpha), 1), rect)
+	draw_string(font, rect.position + Vector2(22, 28), _banner, HORIZONTAL_ALIGNMENT_LEFT, width - 44.0, 20, Color(1, 1, 1, alpha))
 
 
 func _draw_footer() -> void:

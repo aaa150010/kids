@@ -14,6 +14,7 @@ var _content: Dictionary = {}
 var _save_clock := 0.0
 var _finished := false
 var _previous_best := 0
+var _result_delay := 0.0
 
 
 func _ready() -> void:
@@ -89,9 +90,19 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if paused or not is_instance_valid(field) or is_input_blocked():
 		return
+	if str(engine.state.get("phase", "")) == "result":
+		if _result_delay > 0.0:
+			_result_delay = maxf(0.0, _result_delay - delta)
+			field.queue_redraw()
+			return
+		_show_result()
+		return
 	if str(engine.state.get("phase", "")) != "playing":
 		return
 	engine.tick(delta)
+	var events: Array = engine.drain_events()
+	if not events.is_empty() and is_instance_valid(field):
+		field.consume_events(events)
 	_refresh_hud()
 	field.queue_redraw()
 	_save_clock += delta
@@ -99,7 +110,7 @@ func _process(delta: float) -> void:
 		_save_clock = 0.0
 		_save("矿场小钩手自动保存")
 	if str(engine.state.get("phase", "")) == "result":
-		_show_result()
+		_result_delay = 0.58
 
 
 func _refresh_hud() -> void:
@@ -123,6 +134,10 @@ func _on_field_action(action: Dictionary) -> void:
 			field.flash_notice(str(result.get("message", "现在还不能放下钩子")))
 		return
 	SfxMap.play(&"tap")
+	if is_instance_valid(field):
+		var events: Array = engine.drain_events()
+		if not events.is_empty():
+			field.consume_events(events)
 	_finished = false
 	_save("矿场小钩手操作保存")
 	_refresh_hud()

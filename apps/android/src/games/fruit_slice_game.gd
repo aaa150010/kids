@@ -53,7 +53,7 @@ func _build_field() -> void:
 	field.high_score = _previous_best_score
 	field.bind(engine, self)
 	field.action_committed.connect(_on_field_action)
-	field.game_finished.connect(_show_result)
+	field.game_finished.connect(func(): defer_result_dialog(_show_result))
 	pause_changed.connect(func(is_paused: bool):
 		if is_paused and is_instance_valid(field):
 			field.suspend_effects()
@@ -97,7 +97,7 @@ func _on_field_action() -> void:
 	if str(engine.state.get("phase", "")) in ["ready", "playing"]:
 		_save("水果切切乐操作保存")
 	if str(engine.state.get("phase", "")) == "result":
-		_show_result()
+		defer_result_dialog(_show_result)
 
 
 func _announce_ready() -> void:

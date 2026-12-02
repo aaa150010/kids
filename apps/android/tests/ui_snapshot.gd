@@ -48,6 +48,16 @@ const GAME_SCRIPTS := {
 	"rope_candy": "res://src/games/rope_candy_game.gd",
 	"water_bath": "res://src/games/water_bath_game.gd",
 	"garden_guard": "res://src/games/garden_guard_game.gd",
+	"elemental_grotto": "res://src/games/elemental_grotto_game.gd",
+	"bumper_bay": "res://src/games/bumper_bay_game.gd",
+	"reef_grow": "res://src/games/reef_grow_game.gd",
+	"spin_dojo": "res://src/games/spin_dojo_game.gd",
+	"orbit_race": "res://src/games/orbit_race_game.gd",
+	"one_door": "res://src/games/one_door_game.gd",
+	"brawl_box": "res://src/games/brawl_box_game.gd",
+	"cloud_slalom": "res://src/games/cloud_slalom_game.gd",
+	"turkey_sprint": "res://src/games/turkey_sprint_game.gd",
+	"egg_escape": "res://src/games/egg_escape_game.gd",
 }
 const SIZES := [
 	{"label":"3000x2120", "logical":Vector2i(1600, 1129), "physical":Vector2i(3000, 2120)},

@@ -100,6 +100,8 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if _screen_paused():
+		return
 	var frame := clampf(delta, 0.0, 0.1)
 	_clock += frame
 	_notice_time = maxf(0.0, _notice_time - frame)
@@ -113,8 +115,12 @@ func _process(delta: float) -> void:
 		ghost.position = Vector2(ghost.position) + Vector2(ghost.velocity) * frame
 		ghost.velocity = Vector2(ghost.velocity) + Vector2(0.0, 230.0) * frame
 		ghost.rotation = float(ghost.rotation) + float(ghost.spin) * frame
-	_pop_ghosts = _pop_ghosts.filter(func(ghost): return float(ghost.age) < float(ghost.life))
-	_fall_ghosts = _fall_ghosts.filter(func(ghost): return float(ghost.age) < float(ghost.life))
+	for index in range(_pop_ghosts.size() - 1, -1, -1):
+		if float(_pop_ghosts[index].get("age", 0.0)) >= float(_pop_ghosts[index].get("life", 0.3)):
+			_pop_ghosts.remove_at(index)
+	for index in range(_fall_ghosts.size() - 1, -1, -1):
+		if float(_fall_ghosts[index].get("age", 0.0)) >= float(_fall_ghosts[index].get("life", 0.5)):
+			_fall_ghosts.remove_at(index)
 	var projectile := engine.projectile_snapshot() if engine != null else {}
 	if not projectile.is_empty():
 		var position := _world_to_pixel(Vector2(float(projectile.get("x", 0.5)), float(projectile.get("y", 0.9)))) + shake
@@ -138,6 +144,15 @@ func _process(delta: float) -> void:
 		if is_instance_valid(fx):
 			fx.end_trail("bubble")
 	queue_redraw()
+
+
+func _screen_paused() -> bool:
+	var node := get_parent()
+	while node != null:
+		if node is NativeGameScreen:
+			return node.paused
+		node = node.get_parent()
+	return false
 
 
 func _layout() -> void:
@@ -294,6 +309,7 @@ func consume_events(events: Array) -> void:
 				_completed = true
 				_trail_active = false
 				if is_instance_valid(fx):
+					fx.emit_confetti(point, Color("#efc755"), 30)
 					fx.ring(point, Color("#efc755"), maxf(50.0, _world_side * 0.12), 0.8, 4.0)
 					for burst_index in 6:
 						var angle := TAU * float(burst_index) / 6.0
@@ -418,7 +434,31 @@ func _draw_board(shake: Vector2) -> void:
 		var star_y := inner.position.y + 20.0 + fmod(float(index) * 61.0, maxf(20.0, inner.size.y * 0.62))
 		_draw_star(Vector2(star_x, star_y) + shake * 0.5, 2.0 + float(index % 2), Color(0.96, 0.88, 0.62, 0.38), 0.0)
 	var ceiling := _world_to_pixel(Vector2(0.0, float(engine.state.level.get("ceiling", 0.035)))) + shake
-	draw_line(ceiling, ceiling + Vector2(inner.size.x, 0.0), Color("#d8eef0"), 4.0)
+	var pressure_rows := 0
+	var pressure_board: Variant = engine.state.get("board", [])
+	if pressure_board is Array:
+		for raw_cell in pressure_board:
+			if raw_cell is Dictionary:
+				pressure_rows = maxi(pressure_rows, int(raw_cell.get("row", 0)) + 1)
+	var max_rows := maxi(1, int(engine.state.level.get("maxRows", BubbleRules.MAX_ROWS)))
+	var pressure := clampf(float(pressure_rows) / float(max_rows), 0.0, 1.0)
+	var ceiling_color := Color("#d8eef0").lerp(Color("#f0a18f"), pressure)
+	draw_line(ceiling, ceiling + Vector2(inner.size.x, 0.0), ceiling_color, 4.0)
+	if pressure >= 0.55:
+		var pulse := 0.45 + (sin(_clock * 5.0) * 0.5 + 0.5) * 0.45
+		for index in 7:
+			var start := ceiling + Vector2(inner.size.x * (0.18 + index * 0.105), 8.0)
+			draw_line(start, start + Vector2(0.0, 9.0 + pressure * 7.0), Color("#ffd1c5", pulse * pressure), 2.2, true)
+			draw_line(start + Vector2(0.0, 9.0 + pressure * 7.0), start + Vector2(-4.0, 4.0 + pressure * 5.0), Color("#ffd1c5", pulse * pressure), 2.0, true)
+		draw_string(
+			PlaygroundUI.font(),
+			ceiling + Vector2(inner.size.x - 178.0, 24.0),
+			"顶部压力 %s/%s" % [pressure_rows, max_rows],
+			HORIZONTAL_ALIGNMENT_RIGHT,
+			160.0,
+			14,
+			Color("#ffd9ce", 0.72 + pulse * 0.25)
+		)
 	var danger_y := float(engine.state.level.get("dangerY", 0.69))
 	var danger_start := _world_to_pixel(Vector2(0.04, danger_y)) + shake
 	var danger_finish := _world_to_pixel(Vector2(0.96, danger_y)) + shake

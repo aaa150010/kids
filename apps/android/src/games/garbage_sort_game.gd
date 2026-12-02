@@ -1,6 +1,8 @@
 class_name NativeGarbageSortGame
 extends NativeGameScreen
 
+# reference-matrix.json#games.garbage_sort -> TheCoolRobot/Scraptopia (MIT):
+# conveyor, workbench and immediate sorting feedback. Rules and art remain original.
 const RULES_SCRIPT := preload("res://src/games/garbage_sort_rules.gd")
 const CONTENT_PATH := "res://content/garbage_sort.json"
 const FALLBACK_TITLE := "垃圾分类站"
@@ -357,11 +359,14 @@ func _on_field_action(action: Dictionary) -> void:
 	if str(result.get("event", "")) == "correct":
 		SfxMap.play(&"success")
 		FeedbackKit.haptic(9)
+		field.present_sort_result(engine.state.get("feedback", {}))
 	elif str(result.get("event", "")) == "mistake":
 		SfxMap.play(&"error")
 		FeedbackKit.haptic(15)
+		field.present_sort_result(engine.state.get("feedback", {}))
 	elif str(result.get("event", "")) == "pick":
 		SfxMap.play(&"tap")
+		field.clear_sort_feedback()
 		field.show_notice("拿起来了，送进一个桶。", 1.2)
 		_save("拿起垃圾分类物品")
 		field.queue_redraw()
@@ -380,6 +385,7 @@ func _retry_item() -> void:
 	if not bool(result.get("ok", false)):
 		return
 	SfxMap.play(&"turn")
+	field.clear_sort_feedback()
 	_save("重新判断这一件物品")
 	_render(false)
 	field.show_notice("把它重新送到正确的桶里。", 1.8)
@@ -392,6 +398,7 @@ func _next_item() -> void:
 	if not bool(result.get("ok", false)):
 		return
 	SfxMap.play(&"turn" if engine.state.players.size() > 1 else &"next")
+	field.clear_sort_feedback()
 	_save("分类进度已保存")
 	_render(false)
 	if str(engine.state.get("phase", "")) == "finished":

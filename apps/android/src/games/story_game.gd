@@ -37,6 +37,10 @@ var _tts_wait := 0.0
 var _illustration_state_label: Label
 var _illustration_retry: Button
 var _illustration_row: HBoxContainer
+var _bookmark_button: Button
+var _restore_bookmark_button: Button
+var _audio_pulse_clock := 0.0
+var _manual_bookmark_restoring := false
 
 
 func _ready() -> void:
@@ -117,6 +121,10 @@ func _pinyin_text(values: Variant) -> String:
 
 
 func _render_library() -> void:
+	set_stage_status("自由听读 · 收藏 %s 篇 · 读过 %s 篇" % [
+		session.state.favorites.size(),
+		session.state.completed.size(),
+	])
 	var heading := HBoxContainer.new()
 	heading.add_theme_constant_override("separation", 10)
 	var title_row := HBoxContainer.new()
@@ -301,6 +309,7 @@ func _render_cards() -> void:
 		tools.add_child(open_button)
 		column.add_child(tools)
 		grid.add_child(card)
+		card.set_meta("story_card", true)
 	if _filtered.is_empty():
 		var empty := VBoxContainer.new()
 		empty.add_theme_constant_override("separation", 8)
@@ -314,6 +323,7 @@ func _render_cards() -> void:
 	scroll.add_child(grid)
 	_cards_root.add_child(scroll)
 	scroll.set_deferred("scroll_vertical", int(float(session.state.get("shelfScroll", 0.0))))
+	call_deferred("_animate_story_cards", grid)
 	var pagination := HBoxContainer.new()
 	pagination.alignment = BoxContainer.ALIGNMENT_CENTER
 	pagination.add_theme_constant_override("separation", 14)
@@ -325,6 +335,25 @@ func _render_cards() -> void:
 	next.disabled = int(session.state.page) >= page_count - 1
 	pagination.add_child(next)
 	_cards_root.add_child(pagination)
+
+
+func _animate_story_cards(grid: GridContainer) -> void:
+	if not is_instance_valid(grid) or RuntimeQuality.effects_scale <= 0.05:
+		return
+	var index := 0
+	for child in grid.get_children():
+		if not child is Control:
+			continue
+		var card := child as Control
+		MotionKit.kill_owner(card)
+		card.pivot_offset = card.size * 0.5
+		card.modulate.a = 0.0
+		card.scale = Vector2(0.97, 0.97)
+		var animation := MotionKit.tween(card)
+		animation.set_parallel(true)
+		animation.tween_property(card, "modulate:a", 1.0, 0.18).set_delay(index * 0.018)
+		animation.tween_property(card, "scale", Vector2.ONE, 0.22).set_delay(index * 0.018).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		index += 1
 
 
 func _change_page(direction: int) -> void:
@@ -611,6 +640,7 @@ func _build_player() -> Control:
 	status_row.add_theme_constant_override("separation", 6)
 	_audio_icon = ArtLibrary.semantic_picture("speech", "ui", Vector2(20, 20))
 	_audio_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_audio_icon.resized.connect(func(): _audio_icon.pivot_offset = _audio_icon.size * 0.5)
 	status_row.add_child(_audio_icon)
 	_audio_label = PlaygroundUI.label(_audio_status(), 15, PlaygroundUI.INK_SOFT, 500, true)
 	_audio_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -627,6 +657,11 @@ func _build_reader_footer() -> Control:
 	var note := PlaygroundUI.label("读完这一篇，再决定下一次翻开哪一页。", 16, PlaygroundUI.INK_SOFT, 500, true)
 	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(note)
+	_bookmark_button = PlaygroundUI.semantic_icon_button("favorite", "存书签", accent, _save_manual_bookmark, "soft")
+	row.add_child(_bookmark_button)
+	_restore_bookmark_button = PlaygroundUI.semantic_icon_button("search", "回书签", accent, _restore_manual_bookmark, "soft")
+	_restore_bookmark_button.disabled = not session.has_manual_bookmark()
+	row.add_child(_restore_bookmark_button)
 	row.add_child(PlaygroundUI.semantic_icon_button(
 		"check",
 		"读完啦",
@@ -638,6 +673,69 @@ func _build_reader_footer() -> Control:
 	))
 	row.add_child(PlaygroundUI.semantic_icon_button("next", "下一篇", accent, _next_story, "primary"))
 	return row
+
+
+# K03/K04：用户书签是独立于自动阅读锚点的显式位置记录。
+func _save_manual_bookmark() -> void:
+	if paused or _story().is_empty():
+		return
+	_capture_reading()
+	if not session.handle_input({"type": "manual_bookmark"}):
+		return
+	_save("保存阅读书签")
+	if is_instance_valid(_bookmark_button):
+		MotionKit.press_pop(_bookmark_button)
+	if is_instance_valid(_restore_bookmark_button):
+		_restore_bookmark_button.disabled = false
+	AudioFX.play("select")
+	FeedbackKit.haptic(6)
+	show_toast("书签已保存，之后可以从这里继续。", 1.4)
+
+
+func _restore_manual_bookmark() -> void:
+	if paused or _manual_bookmark_restoring or _story().is_empty() or not session.has_manual_bookmark():
+		show_toast("这个故事还没有保存书签。")
+		return
+	_pause_audio()
+	if not session.handle_input({"type": "manual_restore"}):
+		return
+	var expected_generation := _reader_generation
+	var expected_story_id := str(session.state.get("storyId", ""))
+	var expected_scroll := _reader_scroll
+	var expected_article := _article_text
+	_sync_listening_index()
+	_follow_audio = session.follow_reading()
+	_restoring_reading = true
+	_manual_bookmark_restoring = true
+	if is_instance_valid(_shelf_button):
+		_shelf_button.disabled = true
+	if is_instance_valid(_reading_settings_button):
+		_reading_settings_button.disabled = true
+	var restored: Variant = await _restore_reading()
+	var still_current := (
+		bool(restored)
+		and is_inside_tree()
+		and not _story().is_empty()
+		and expected_generation == _reader_generation
+		and expected_story_id == str(session.state.get("storyId", ""))
+		and expected_scroll == _reader_scroll
+		and expected_article == _article_text
+		and is_instance_valid(_reader_scroll)
+		and is_instance_valid(_article_text)
+	)
+	_manual_bookmark_restoring = false
+	if is_instance_valid(_shelf_button):
+		_shelf_button.disabled = false
+	if is_instance_valid(_reading_settings_button):
+		_reading_settings_button.disabled = false
+	if not still_current:
+		return
+	_update_highlight(true)
+	_refresh_player()
+	_save("回到阅读书签")
+	AudioFX.play("back")
+	FeedbackKit.haptic(6)
+	show_toast("已回到上次保存的书签。", 1.4)
 
 
 func _show_reading_settings() -> void:
@@ -814,6 +912,16 @@ func _refresh_player() -> void:
 	if is_instance_valid(_follow_button):
 		_follow_button.visible = not _follow_audio
 	_set_audio_status(_audio_status())
+	if str(session.state.get("phase", "")) == "reading":
+		var paragraph_count := maxi(1, _story_paragraph_count())
+		var current_paragraph := mini(_tts_paragraph + 1, paragraph_count)
+		set_stage_status("第 %s / %s 段 · 拼音%s · 字号%s%s" % [
+			current_paragraph,
+			paragraph_count,
+			"开" if bool(session.state.pinyin) else "关",
+			{28: "大", 34: "更大", 40: "最大"}.get(int(session.state.fontSize), "更大"),
+			" · 系统朗读中" if _audio_active else "",
+		])
 
 
 func _update_highlight(force: bool = false) -> void:
@@ -849,20 +957,21 @@ func _capture_reading() -> void:
 	)
 
 
-func _restore_reading() -> void:
+func _restore_reading() -> bool:
 	var generation := _reader_generation
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if generation != _reader_generation or not is_inside_tree():
-		return
+		_restoring_reading = false
+		return false
 	if not is_instance_valid(_reader_scroll) or not is_instance_valid(_article_text):
 		_restoring_reading = false
-		return
+		return false
 	var anchor := session.reading_anchor()
 	if str(anchor.get("paragraphId", "")).is_empty():
 		_reader_scroll.scroll_vertical = 0
 		_restoring_reading = false
-		return
+		return true
 	_programmatic_scroll = true
 	_reader_scroll.scroll_vertical = maxi(
 		0,
@@ -870,6 +979,7 @@ func _restore_reading() -> void:
 	)
 	_restoring_reading = false
 	call_deferred("_end_programmatic_scroll")
+	return true
 
 
 func _end_programmatic_scroll() -> void:
@@ -957,7 +1067,17 @@ func _process(delta: float) -> void:
 			_save("保存阅读位置")
 	_update_clock += delta
 	if _update_clock < 0.15: return
+	var update_elapsed := _update_clock
 	_update_clock = 0.0
+	if _audio_active:
+		_audio_pulse_clock += update_elapsed
+		if is_instance_valid(_audio_icon):
+			var pulse := 0.78 + (sin(_audio_pulse_clock * 7.5) * 0.5 + 0.5) * 0.22
+			_audio_icon.modulate = Color(1.0, 1.0, 1.0, pulse)
+			_audio_icon.scale = Vector2.ONE * (0.96 + pulse * 0.06)
+	elif is_instance_valid(_audio_icon):
+		_audio_icon.modulate = Color.WHITE
+		_audio_icon.scale = Vector2.ONE
 	if _audio_active:
 		_refresh_player()
 		_update_highlight()

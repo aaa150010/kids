@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "title": "云层穿越机",
+  "stages": [
+    {"name": "棉花云门", "distance": 100, "interval": 1.30, "gapWidth": 0.34, "patterns": [0.50, 0.38, 0.62, 0.50]},
+    {"name": "风筝气流", "distance": 120, "interval": 1.15, "gapWidth": 0.31, "patterns": [0.32, 0.55, 0.75, 0.48]},
+    {"name": "雷雨边缘", "distance": 140, "interval": 1.00, "gapWidth": 0.29, "patterns": [0.26, 0.72, 0.42, 0.60, 0.32]},
+    {"name": "热气球道", "distance": 160, "interval": 0.88, "gapWidth": 0.27, "patterns": [0.60, 0.34, 0.76, 0.25, 0.50]},
+    {"name": "晚霞回廊", "distance": 180, "interval": 0.78, "gapWidth": 0.25, "patterns": [0.34, 0.68, 0.48, 0.22, 0.78, 0.56]},
+    {"name": "星月终点", "distance": 200, "interval": 0.70, "gapWidth": 0.23, "patterns": [0.24, 0.48, 0.76, 0.36, 0.62, 0.44, 0.82]}
+  ]
+}

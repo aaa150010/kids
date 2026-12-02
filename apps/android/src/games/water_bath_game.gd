@@ -1,6 +1,9 @@
 class_name NativeWaterBathGame
 extends NativeGameScreen
 
+# reference-matrix.json#games.water_bath -> LiquidFun/godot-cpp (Zlib/MIT) for
+# continuous particles and collision. research/water-bath-reference.json supplies
+# observed dig, switch, collectible and goal-flow behavior; all art is original.
 const RULES = preload("res://src/games/water_bath_rules.gd")
 const FIELD = preload("res://src/ui/water_bath_field.gd")
 const TOOL_NAMES := {"vacuum": "集水器", "dropper": "滴水器", "absorber": "吸水器"}

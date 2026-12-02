@@ -116,6 +116,8 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if _parent_paused():
+		return
 	_clock += delta
 	_notice_time = maxf(0.0, _notice_time - delta)
 	_shake_time = maxf(0.0, _shake_time - delta)
@@ -162,6 +164,15 @@ func _process(delta: float) -> void:
 			continue
 		_banners[index] = banner
 	queue_redraw()
+
+
+func _parent_paused() -> bool:
+	var owner := get_parent()
+	while owner != null:
+		if owner is NativeGameScreen:
+			return owner.paused
+		owner = owner.get_parent()
+	return false
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -510,6 +521,18 @@ func _draw_seed_card(identifier: String, rect: Rect2) -> void:
 		var ratio := clampf(cool_left / cooldown_total, 0.0, 1.0)
 		var shade := Rect2(card_rect.position, Vector2(card_rect.size.x, card_rect.size.y * ratio))
 		draw_rect(shade, Color(0.16, 0.14, 0.12, 0.38), true)
+		var cooldown_center := card_rect.get_center()
+		var cooldown_radius := minf(card_rect.size.x, card_rect.size.y) * 0.40
+		draw_arc(
+			cooldown_center,
+			cooldown_radius,
+			-PI * 0.5,
+			-PI * 0.5 + TAU * (1.0 - ratio),
+			30,
+			Color("#f3d172", 0.88),
+			maxf(3.0, card_rect.size.y * 0.028),
+			true
+		)
 		draw_string(font, card_rect.position + Vector2(0, card_rect.size.y * 0.5 + 6.0), "%ds" % ceili(cool_left), HORIZONTAL_ALIGNMENT_CENTER, card_rect.size.x, maxi(14, int(card_rect.size.y * 0.17)), Color(1, 0.96, 0.86))
 	elif not affordable:
 		draw_rect(Rect2(card_rect.position, card_rect.size), Color(0.15, 0.13, 0.11, 0.12), true)

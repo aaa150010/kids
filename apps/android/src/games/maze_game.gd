@@ -1,6 +1,8 @@
 class_name NativeMazeGame
 extends NativeGameScreen
 
+# reference-matrix.json#games.maze -> GCompris maze (AGPL, behavior-only):
+# child-scale touch movement and level organization. Maze content remains original.
 const RULES = preload("res://src/games/maze_rules.gd")
 const FIELD = preload("res://src/ui/maze_field.gd")
 const CONTENT_PATH := "res://content/maze.json"
@@ -345,6 +347,7 @@ func _move(direction: String) -> void:
 	if not bool(result.get("ok", false)):
 		if field != null and is_instance_valid(field):
 			field.cancel_gesture()
+			field.bump(direction)
 		SfxMap.play(&"error")
 		FeedbackKit.haptic(7)
 		show_toast(str(result.get("message", "这个方向走不过去")))

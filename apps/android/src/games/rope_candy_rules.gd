@@ -169,6 +169,8 @@ func result() -> Dictionary:
 func restore(value: Dictionary) -> bool:
 	if not super.restore(value):
 		return false
+	var saved_events: Variant = state.get("events", [])
+	state.events = saved_events if saved_events is Array else []
 	var saved_config: Variant = state.get("config", {})
 	config = saved_config if saved_config is Dictionary else {}
 	var saved_templates: Variant = state.get("templates", [])

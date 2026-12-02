@@ -84,6 +84,33 @@ func emit_star_trail(position: Vector2, color: Color, count: int = 5) -> void:
 	})
 
 
+func emit_confetti(position: Vector2, color: Color, count: int = 20) -> void:
+	emit_burst(position, color, count, {
+		"speed": 92.0,
+		"spread": TAU,
+		"life": 0.78,
+		"size": 3.4,
+		"kind": "star",
+	})
+	ring(position, Color(color, 0.72), 38.0, 0.52, 3.2)
+
+
+func emit_directional_streak(
+	position: Vector2,
+	direction: Vector2,
+	color: Color,
+	count: int = 6
+) -> void:
+	emit_burst(position, color, count, {
+		"speed": 72.0,
+		"spread": 0.72,
+		"direction": direction.normalized() if direction.length_squared() > 0.001 else Vector2.UP,
+		"life": 0.38,
+		"size": 2.8,
+		"kind": "spark",
+	})
+
+
 func begin_trail(trail_id: String, position: Vector2, color: Color, width: float = 10.0) -> void:
 	if trail_id.is_empty():
 		return
@@ -188,6 +215,8 @@ func suspend_effects() -> void:
 
 
 func tick(delta: float) -> void:
+	if _parent_paused():
+		return
 	var frame := clampf(delta, 0.0, 0.1)
 	if frame <= 0.0 and not _needs_redraw:
 		return
@@ -254,6 +283,15 @@ func tick(delta: float) -> void:
 	_needs_redraw = false
 
 
+func _parent_paused() -> bool:
+	var owner := get_parent()
+	while owner != null:
+		if owner is NativeGameScreen:
+			return owner.paused
+		owner = owner.get_parent()
+	return false
+
+
 func consume_events(events: Array, origin_for: Callable = Callable()) -> void:
 	for raw in events:
 		if not raw is Dictionary:
@@ -262,15 +300,40 @@ func consume_events(events: Array, origin_for: Callable = Callable()) -> void:
 		var point: Vector2 = origin_for.call(event) if origin_for.is_valid() else Vector2(event.get("x", 0.0), event.get("y", 0.0))
 		var color := _event_color(event)
 		var kind := str(event.get("type", ""))
-		if kind in ["pop", "match", "burst", "star", "collect", "goal"]:
-			emit_burst(point, color, 18 if kind == "goal" else 10, {"speed": 72.0, "life": 0.52, "kind": "star" if kind in ["star", "goal"] else "spark"})
-			ring(point, Color(color, 0.72), 22.0, 0.36)
-		elif kind in ["bounce", "hit"]:
-			emit_burst(point, color, 7, {"speed": 58.0, "life": 0.28})
-		elif kind in ["drop", "fall"]:
-			emit_star_trail(point, color, 4)
-		elif kind == "fire":
-			emit_burst(point, color, 8, {"speed": 54.0, "spread": 1.1, "direction": Vector2.UP, "life": 0.34})
+		match kind:
+			"goal", "celebrate", "complete", "wave_clear", "all_targets":
+				emit_confetti(point, color, 24)
+				shake(4.8 if kind in ["goal", "complete"] else 2.8, 0.26)
+			"pop", "match", "burst", "star", "collect", "coin", "merge", "line_clear":
+				var count := 18 if kind in ["merge", "line_clear"] else 10
+				emit_burst(point, color, count, {
+					"speed": 86.0 if kind == "line_clear" else 72.0,
+					"life": 0.56,
+					"size": 4.0 if kind == "line_clear" else 3.0,
+					"kind": "star" if kind in ["star", "coin", "goal", "merge"] else "spark",
+				})
+				ring(point, Color(color, 0.76), 26.0 if kind == "merge" else 20.0, 0.38, 2.8)
+				if kind in ["merge", "line_clear"]:
+					shake(1.8 if kind == "merge" else 3.2, 0.14)
+			"bounce", "hit", "paddle", "wall", "attach", "bumper", "flipper_hit":
+				emit_burst(point, color, 8, {"speed": 58.0, "life": 0.28, "size": 2.6})
+				ring(point, Color(color, 0.62), 15.0, 0.22, 2.0)
+			"land":
+				emit_burst(point, color, 9, {"speed": 62.0, "spread": 2.5, "direction": Vector2.DOWN, "life": 0.3, "size": 2.8})
+				ring(point, Color(color, 0.58), 20.0, 0.28, 2.0)
+			"drop", "fall":
+				emit_star_trail(point, color, 4)
+			"fire", "launch", "serve":
+				emit_directional_streak(point, Vector2.UP, color, 9)
+			"enemy_down", "hurt", "heart_lost", "miss":
+				emit_burst(point, color, 14 if kind != "hurt" else 18, {"speed": 78.0, "life": 0.48, "size": 3.2})
+				shake(3.8 if kind == "hurt" else 2.4, 0.2)
+			"heal", "power", "shield", "ball_save":
+				emit_burst(point, color, 14, {"speed": 56.0, "life": 0.58, "size": 3.0, "kind": "star"})
+				ring(point, Color(color, 0.72), 30.0, 0.46, 3.0)
+			"invalid", "invalid_swap":
+				emit_burst(point, Color("#d76b5d"), 6, {"speed": 38.0, "life": 0.24, "size": 2.4})
+				shake(2.4, 0.14)
 		if event.has("text"):
 			popup(str(event.text), point, color, int(event.get("fontSize", 22)))
 
@@ -320,7 +383,21 @@ func _draw_particle(particle: Dictionary) -> void:
 		"bubble":
 			draw_circle(position, size, Color(color, color.a * 0.28))
 			draw_arc(position, size, 0.0, TAU, 18, Color(1, 1, 1, color.a * 0.72), maxf(1.0, size * 0.22), true)
+		"heart":
+			draw_circle(position + Vector2(-size * 0.34, -size * 0.18), size * 0.52, color)
+			draw_circle(position + Vector2(size * 0.34, -size * 0.18), size * 0.52, color)
+			draw_line(position + Vector2(-size * 0.78, 0.0), position + Vector2(0.0, size * 1.10), color, size * 0.92, true)
+			draw_line(position + Vector2(size * 0.78, 0.0), position + Vector2(0.0, size * 1.10), color, size * 0.92, true)
 		_:
+			var velocity := Vector2(particle.get("velocity", Vector2.ZERO))
+			if velocity.length_squared() > 1.0:
+				draw_line(
+					position - velocity.normalized() * size * 2.2,
+					position,
+					Color(color, color.a * 0.40),
+					maxf(1.0, size * 0.55),
+					true
+				)
 			draw_circle(position, size, color)
 			draw_circle(position + Vector2(-size * 0.26, -size * 0.3), size * 0.3, Color(1, 1, 1, color.a * 0.6))
 
@@ -330,6 +407,22 @@ func _draw_ring(ring_entry: Dictionary) -> void:
 	var color: Color = ring_entry.color
 	color.a *= 1.0 - ratio
 	draw_arc(Vector2(ring_entry.position), float(ring_entry.radius) * (0.35 + ratio * 0.9), 0.0, TAU, 32, color, float(ring_entry.get("width", 2.0)), true)
+	var halo := Color(color, color.a * 0.24)
+	draw_arc(
+		Vector2(ring_entry.position),
+		float(ring_entry.radius) * (0.20 + ratio * 1.18),
+		0.0,
+		TAU,
+		32,
+		halo,
+		maxf(1.0, float(ring_entry.get("width", 2.0)) * 2.1),
+		true
+	)
+	if color.a > 0.12:
+		for index in 6:
+			var angle := TAU * float(index) / 6.0 + ratio * 1.7
+			var sparkle := Vector2(ring_entry.position) + Vector2(cos(angle), sin(angle)) * float(ring_entry.radius) * (0.48 + ratio * 0.92)
+			draw_circle(sparkle, maxf(1.0, (1.0 - ratio) * 3.0), Color(color, color.a * 0.68))
 
 
 func _draw_popup(entry: Dictionary) -> void:
@@ -341,7 +434,15 @@ func _draw_popup(entry: Dictionary) -> void:
 	var text := str(entry.text)
 	var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 	var position := Vector2(entry.position) - Vector2(text_size.x * 0.5, 0.0)
-	draw_string(font, position, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	var reveal := clampf(ratio / 0.14, 0.0, 1.0)
+	var pill := Rect2(position - Vector2(10, font_size * 0.86), Vector2(text_size.x + 20, font_size * 1.34))
+	var center := pill.get_center()
+	pill = Rect2(center - pill.size * (0.82 + reveal * 0.18) * 0.5, pill.size * (0.82 + reveal * 0.18))
+	# 自绘底色与描边，避免每个飘字每帧创建 StyleBoxFlat。
+	draw_rect(pill, Color(0.16, 0.12, 0.08, 0.76 * color.a), true)
+	draw_rect(pill, Color(color, color.a * 0.48), false, 1.0)
+	draw_line(pill.position + Vector2(6, 1), Vector2(pill.end.x - 6, pill.position.y + 1), Color(1, 1, 1, color.a * 0.20), 1.0, true)
+	draw_string(font, position, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(1, 0.96, 0.82, color.a))
 
 
 func _draw_star(center: Vector2, radius: float, color: Color, rotation: float) -> void:

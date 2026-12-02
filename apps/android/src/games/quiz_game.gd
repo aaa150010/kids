@@ -18,6 +18,7 @@ var _last_question := ""
 var _last_learning_note := ""
 var _last_immersive_player := -1
 var _session_wrong_ids: Array[String] = []
+var _feedback_visible := false
 
 func _ready() -> void:
 	build_shell()
@@ -149,6 +150,7 @@ func _build_session() -> void:
 	column.add_child(actions)
 	content_root.add_child(feedback_panel)
 	feedback_panel.hide()
+	_feedback_visible = false
 	_on_immersive_changed(immersive)
 
 func _player_panel(index: int) -> Control:
@@ -236,6 +238,8 @@ func _refresh(persist: bool = true) -> void:
 	explain_button.visible = showing_answer
 	next_button.visible = showing_answer
 	if showing_answer:
+		if not _feedback_visible and RuntimeQuality.effects_scale > 0.05:
+			call_deferred("_animate_feedback_panel")
 		var correct := int(engine.state.selected) == int(question.answer)
 		feedback_title.text = "答对啦！" if correct else "一起看一看，学会就好"
 		var feedback_copy := "正确答案：%s\n%s" % [question.options[int(question.answer)],question.get("explanation","")]
@@ -262,8 +266,22 @@ func _refresh(persist: bool = true) -> void:
 		if _last_question != str(question.id):
 			_last_question = str(question.id)
 			_last_learning_note = ""
+	_feedback_visible = showing_answer
 	if persist:
 		pass
+
+
+func _animate_feedback_panel() -> void:
+	if not is_instance_valid(feedback_panel) or not feedback_panel.visible or paused:
+		return
+	MotionKit.kill_owner(feedback_panel)
+	feedback_panel.pivot_offset = Vector2(feedback_panel.size.x * 0.5, 0)
+	feedback_panel.modulate.a = 0.0
+	feedback_panel.scale = Vector2(0.985, 0.92)
+	var reveal := MotionKit.tween(feedback_panel)
+	reveal.set_parallel(true)
+	reveal.tween_property(feedback_panel, "modulate:a", 1.0, MotionKit.PAGE_FADE)
+	reveal.tween_property(feedback_panel, "scale", Vector2.ONE, MotionKit.PAGE_FADE).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func _listen() -> void:
 	if paused:
@@ -275,10 +293,14 @@ func _listen() -> void:
 
 func _answer(index: int) -> void:
 	if paused:
+		if is_instance_valid(stage):
+			stage.reject_submission()
 		return
 	Speech.stop()
 	var result := engine.handle_input({"type":"answer","index":index})
 	if not bool(result.ok):
+		if is_instance_valid(stage):
+			stage.reject_submission()
 		return
 	if str(result.get("stage", "")) == "evidence":
 		SfxMap.play(&"select")
@@ -354,6 +376,7 @@ func _finish() -> void:
 	content_root.add_child(panel)
 	SfxMap.play(&"win")
 	FeedbackKit.haptic(14)
+	celebrate_stage("这一局完成啦")
 
 func _review_answers() -> void:
 	var list := VBoxContainer.new()

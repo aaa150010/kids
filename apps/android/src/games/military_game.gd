@@ -1,6 +1,9 @@
 class_name NativeMilitaryGame
 extends NativeGameScreen
 
+# 交互依据 reference-matrix.military 与 references.json:junqi 的回合、
+# 合法路径、选择、战斗结算和回退条目，本项目独立实现。
+
 var engine := MilitaryRules.new()
 var board: MilitaryBoard
 var status: Label
@@ -9,6 +12,7 @@ var view := "board"
 var _puzzle_picker: Control
 var _last_immersive_turn := -1
 var _result_visible := false
+var _result_scheduled := false
 var _replay_board: MilitaryBoard
 var _replay_label: Label
 var _replay_index := 0
@@ -23,6 +27,8 @@ func _ready() -> void:
 
 
 func _create(number: int = 1) -> void:
+	_result_scheduled = false
+	_result_visible = false
 	level_id = maxi(1, number)
 	if mode_id == "puzzle":
 		var puzzles := ContentDB.military_puzzles()
@@ -95,17 +101,15 @@ func _extra_pause_actions() -> Array:
 	return actions
 
 
-func _refresh() -> void:
+func _refresh(animate: bool = false) -> void:
 	if board == null or not is_instance_valid(board) or engine.state.is_empty():
 		return
-	if engine.state.phase == "finished" and not _result_visible:
-		_show_result()
 	content_root.rotation = 0.0
 	board.visible = true
 	board.interactive = not paused and engine.state.phase == "playing" and not engine.puzzle_is_blocked()
 	var selected := int(engine.state.get("selected", -1))
 	var targets := engine.legal_targets(selected) if selected >= 0 else []
-	board.update_board(engine, int(engine.state.get("turn", 0)), selected, targets, bool(engine.state.get("revealAll", true)))
+	board.update_board(engine, int(engine.state.get("turn", 0)), selected, targets, bool(engine.state.get("revealAll", true)), animate)
 	var turn := int(engine.state.get("turn", 0))
 	if immersive and engine.state.phase == "playing" and turn != _last_immersive_turn:
 		_last_immersive_turn = turn
@@ -151,6 +155,8 @@ func _refresh() -> void:
 		if not battle.is_empty() and selected < 0:
 			status.text = "%s · %s" % [turn_copy, _battle_text(battle)]
 	set_stage_status(status.text)
+	if engine.state.phase == "finished" and not _result_visible:
+		_schedule_result()
 
 
 func _formation_name(side: int) -> String:
@@ -186,6 +192,7 @@ func _cell(position: int) -> void:
 		else:
 			SfxMap.play(&"error")
 			FeedbackKit.haptic(12)
+			board.shake(position)
 			_save("正在查看军棋走法")
 			_refresh()
 			return
@@ -197,6 +204,8 @@ func _cell(position: int) -> void:
 				"side": int(engine.state.turn),
 			}
 			SfxMap.play(&"error")
+			FeedbackKit.haptic(10)
+			board.shake(position)
 			_refresh()
 			return
 		action = {"type": "select", "position": position}
@@ -204,24 +213,36 @@ func _cell(position: int) -> void:
 		var hint := "先选自己这一方的棋子" if piece.is_empty() else "这是对方的棋子，先选自己的"
 		engine.state.interactionNote = {"message": hint, "cells": [position] if position >= 0 else [], "side": int(engine.state.turn)}
 		SfxMap.play(&"error")
+		FeedbackKit.haptic(10)
+		board.shake(position if position >= 0 else selected)
 		_refresh()
 		return
 	var result := engine.handle_input(action)
 	if not bool(result.get("ok", false)):
 		SfxMap.play(&"error")
+		FeedbackKit.haptic(12)
+		board.shake(position)
 		show_toast(str(result.get("message", "试试亮起的位置")))
 		return
 	if action.type == "select":
 		SfxMap.play(&"select")
+		FeedbackKit.haptic(5)
 	else:
-		SfxMap.play(&"move")
+		var battle: Dictionary = result.get("battle", {})
+		if battle.is_empty():
+			SfxMap.play(&"move")
+			FeedbackKit.haptic(10)
+		else:
+			SfxMap.play(&"capture")
+			FeedbackKit.haptic(16)
+			show_toast(_battle_text(battle), 1.3)
 	engine.state.interactionNote = {}
 	_save("军棋进行中")
-	_refresh()
+	_refresh(action.type == "move")
 	if bool(result.get("puzzleMiss", false)):
 		show_toast("这一步还没夺旗，可以撤回再试。")
 	if engine.state.phase == "finished":
-		_show_result()
+		_schedule_result()
 
 
 func _battle_text(battle: Dictionary) -> String:
@@ -277,6 +298,7 @@ func _perform_undo() -> void:
 		show_toast("现在没有可以撤回的走法")
 		return
 	_save("撤回了一步")
+	FeedbackKit.haptic(8)
 	_refresh()
 
 
@@ -399,6 +421,23 @@ func _show_result() -> void:
 	if mode_id == "puzzle":
 		actions.insert(0, {"text": "选择残局", "kind": "soft", "callback": func(): _close_top_modal(); _show_puzzle_map()})
 	open_modal("军棋结束", body, actions, "本局完成")
+	var result_sound := &"win"
+	if int(state.get("winner", -1)) < 0:
+		result_sound = &"cancel"
+	SfxMap.play(result_sound)
+	FeedbackKit.haptic(14)
+
+
+func _schedule_result() -> void:
+	if _result_scheduled or _result_visible or str(engine.state.get("phase", "")) != "finished":
+		return
+	_result_scheduled = true
+	var timer := get_tree().create_timer(0.28)
+	timer.timeout.connect(func():
+		_result_scheduled = false
+		if not paused and str(engine.state.get("phase", "")) == "finished":
+			_show_result()
+	)
 
 
 func _show_replay() -> void:

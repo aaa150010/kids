@@ -290,6 +290,8 @@ func _collect_grabbed() -> void:
 		"kind": kind,
 		"value": gained,
 		"combo": int(state.combo),
+		"x": float(collected.get("x", 0.5)),
+		"y": float(collected.get("y", 0.5)),
 	})
 
 
@@ -434,6 +436,12 @@ func _add_event(event: Dictionary) -> void:
 	if events.size() > EVENT_LIMIT:
 		events = events.slice(events.size() - EVENT_LIMIT)
 	state.events = events
+
+
+func drain_events() -> Array:
+	var value: Array = state.get("events", []).duplicate(true)
+	state.events = []
+	return value
 
 
 func _sync_rng_state() -> void:

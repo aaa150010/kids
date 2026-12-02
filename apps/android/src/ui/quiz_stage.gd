@@ -50,6 +50,11 @@ var player_name := ""
 var score_caption := ""
 var _redraw_accum := 0.0
 var _submit_locked := false
+var _transitioning := false
+var _streak := 0
+var _streak_flash := 0.0
+var _feedback_clock := 0.0
+var _feedback_correct := false
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(420,390)
@@ -88,6 +93,9 @@ func update_question(value: Dictionary, answer_index: int, is_feedback: bool, cu
 			_pending_id = incoming
 			_play_out()
 		return
+	if not is_new and _transitioning:
+		# 入场动画尚未完成时忽略同题刷新，等待完成回调统一恢复输入，避免误杀 Tween 后永久锁住。
+		return
 	_pending = {}
 	_pending_id = ""
 	_tween_kill()
@@ -103,11 +111,30 @@ func set_progress(correct: int, position: int, total: int) -> void:
 	queue_redraw()
 
 func _choose(index: int) -> void:
-	# 弹窗接管输入或已经进入讲解时，忽略选项点击
-	if _submit_locked or feedback or not _pending.is_empty() or _blocked_by_dialog():
+	# L01/L04：提交后立即锁住选项，保留清楚的正确项与讲解反馈。
+	if _submit_locked or _transitioning or feedback or not _pending.is_empty() or _blocked_by_dialog():
 		return
 	_submit_locked = true
+	for button in buttons:
+		button.disabled = true
+	listen.disabled = true
+	if index >= 0 and index < buttons.size():
+		MotionKit.press_pop(buttons[index])
+		buttons[index].modulate = Color(1.06, 1.06, 1.06, 1.0)
+	SfxMap.play(&"select")
+	FeedbackKit.haptic(5)
 	answered.emit(index)
+
+
+## 规则层拒绝本次提交时恢复输入，不让错误路径把整道题永久锁住。
+func reject_submission() -> void:
+	if _transitioning or feedback:
+		return
+	_submit_locked = false
+	listen.disabled = false
+	for button in buttons:
+		button.disabled = false
+		button.modulate = Color.WHITE
 
 
 func _request_listen() -> void:
@@ -136,13 +163,14 @@ func _apply(data: Dictionary) -> void:
 	totals = data.totals
 	if not feedback:
 		_feedback_played = false
+		_feedback_clock = 0.0
 	_tokens = _visual_tokens(str(question.get("visual","")))
 	prompt.text = str(question.get("prompt",""))
 	prompt.modulate.a = 1.0
 	prompt.scale = Vector2.ONE
 	for index in 3:
 		var button := buttons[index]
-		button.modulate.a = 1.0
+		button.modulate = Color.WHITE
 		button.scale = Vector2.ONE
 		button.rotation = 0.0
 		var option_text := str(question.get("options",["","",""])[index])
@@ -204,6 +232,14 @@ func _apply(data: Dictionary) -> void:
 			button.add_child(mark)
 	_layout()
 	if feedback:
+		if not _feedback_played:
+			_feedback_clock = 0.0
+			_feedback_correct = selected == int(question.get("answer", -1))
+			if _feedback_correct:
+				_streak += 1
+				_streak_flash = 1.0
+			else:
+				_streak = 0
 		_play_feedback()
 	queue_redraw()
 
@@ -215,6 +251,9 @@ func _play_feedback() -> void:
 	if answer < 0 or answer >= buttons.size():
 		return
 	_feedback_played = true
+	for button in buttons:
+		button.modulate.a = 0.68
+	buttons[answer].modulate.a = 1.0
 	# 正确选项始终绿色脉冲，答对时再撒一把星星
 	_pulse(buttons[answer])
 	if selected == answer:
@@ -266,6 +305,7 @@ func _burst(center: Vector2) -> void:
 
 func _play_out() -> void:
 	_tween_kill()
+	_transitioning = true
 	for button in buttons:
 		button.disabled = true
 	listen.disabled = true
@@ -296,6 +336,11 @@ func _finish_transition() -> void:
 
 func _play_in() -> void:
 	_tween_kill()
+	_transitioning = true
+	_submit_locked = true
+	for button in buttons:
+		button.disabled = true
+	listen.disabled = true
 	var items := _content_items()
 	for entry in items:
 		var control: Control = entry
@@ -308,7 +353,16 @@ func _play_in() -> void:
 		var control: Control = entry
 		animation.tween_property(control,"modulate:a",1.0,IN_TIME)
 		animation.tween_property(control,"scale",Vector2.ONE,IN_TIME).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	animation.chain().tween_callback(_finish_in_transition)
 	_tween = animation
+
+
+func _finish_in_transition() -> void:
+	_transitioning = false
+	_submit_locked = feedback
+	listen.disabled = false
+	for button in buttons:
+		button.disabled = feedback
 
 func _content_items() -> Array:
 	var items: Array = [prompt]
@@ -410,6 +464,9 @@ func _process(delta: float) -> void:
 	if parent != null and parent.paused:
 		return
 	clock += delta
+	if feedback:
+		_feedback_clock += delta
+	_streak_flash = maxf(0.0, _streak_flash - delta * 1.6)
 	_update_sparks(delta)
 	_redraw_accum += delta
 	var interval := 1.0 / 120.0 if not _sparks.is_empty() else 1.0 / 30.0
@@ -474,6 +531,15 @@ func _draw_progress() -> void:
 			_draw_star(center,10.0,tint,0.0)
 		else:
 			draw_arc(center,9.0,0,TAU,20,tint,2.0,true)
+	if _streak > 1:
+		var combo_text := "连对 ×%s" % _streak
+		var combo_font_size := 15
+		var combo_width := font.get_string_size(combo_text,HORIZONTAL_ALIGNMENT_LEFT,-1,combo_font_size).x + 22.0
+		var combo_left := 16.0 + width + 18.0
+		var combo_rect := Rect2(combo_left,48.0,combo_width,28.0)
+		var glow := 0.76 + _streak_flash * 0.2
+		draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(accent,Color.WHITE,glow),14,PlaygroundUI.mix(accent,Color.WHITE,0.34),2),combo_rect)
+		draw_string(font,combo_rect.position+Vector2(11,19),combo_text,HORIZONTAL_ALIGNMENT_LEFT,-1,combo_font_size,accent)
 	if not score_caption.is_empty():
 		var caption_size := font.get_string_size(score_caption, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 		var caption_width := caption_size.x + 26.0
@@ -505,7 +571,16 @@ func _draw_water() -> void:
 	var top := size.y*0.62
 	draw_style_box(PlaygroundUI.style(Color("#94d6e5"),18),Rect2(32,top,size.x-64,26*unit))
 	var progress := float(_position)/maxf(1,float(_total))
-	_icon("⛵",Vector2(70+(size.x-160)*progress,top+8),Vector2(46,44)*unit)
+	var feedback_ratio := clampf(_feedback_clock / 0.48, 0.0, 1.0)
+	var boat_x := 70.0 + (size.x - 160.0) * progress
+	if feedback:
+		boat_x += sin(feedback_ratio * PI) * (42.0 if _feedback_correct else -10.0)
+	_icon("⛵",Vector2(boat_x,top+8),Vector2(46,44)*unit)
+	if feedback:
+		var wake_color := Color("#4f9fd3", (1.0 - feedback_ratio) * 0.58) if _feedback_correct else Color("#d67b5f", (1.0 - feedback_ratio) * 0.46)
+		for index in 3:
+			var wake_x := boat_x - 22.0 - float(index) * (8.0 + feedback_ratio * 18.0)
+			draw_arc(Vector2(wake_x, top + 22.0), 8.0 + float(index) * 4.0, PI * 0.15, PI * 0.85, 14, wake_color, 2.0, true)
 	_draw_visual(Vector2(size.x*0.5,size.y*0.47),68*unit)
 
 func _draw_letters() -> void:
@@ -515,7 +590,14 @@ func _draw_letters() -> void:
 	draw_line(Vector2(size.x*0.21,top+height*0.5),Vector2(size.x*0.79,top+height*0.5),Color("#efd8ce"),1.5,true)
 	_draw_visual(Vector2(size.x*0.5,top+height*0.5),clampf(height*0.62,40.0,80.0))
 	if feedback and not question.is_empty():
-		draw_line(Vector2(size.x*0.5,top+height),buttons[int(question.answer)].position+Vector2(buttons[0].size.x*0.5,-5),Color("#77a476"),4,true)
+		var answer_index := int(question.answer)
+		var target := buttons[answer_index].position + Vector2(buttons[answer_index].size.x * 0.5, -5.0)
+		var start := Vector2(size.x*0.5,top+height)
+		draw_line(start,target,Color("#77a476"),4,true)
+		var flow := clampf(_feedback_clock / 0.5, 0.0, 1.0)
+		for index in 5:
+			var point := start.lerp(target, clampf(flow - float(index) * 0.10, 0.0, 1.0))
+			draw_circle(point, 3.5 + float(index % 2), Color("#fff6c9", (1.0 - flow) * 0.82))
 
 func _draw_patterns() -> void:
 	for index in 7:
@@ -541,6 +623,19 @@ func _draw_patterns() -> void:
 	if feedback and not question.is_empty():
 		var index := int(question.answer)
 		draw_arc(buttons[index].position+buttons[index].size*0.5,40,0,TAU,40,Color("#d3a122"),4,true)
+		var selected_index := selected
+		if selected_index >= 0 and selected_index < buttons.size():
+			var start := buttons[selected_index].position + buttons[selected_index].size * 0.5
+			var target := Vector2(size.x * 0.52, size.y * 0.45)
+			var ratio := clampf(_feedback_clock / 0.52, 0.0, 1.0)
+			var arc_control := (start + target) * 0.5 + Vector2(0.0, -48.0)
+			var points := PackedVector2Array()
+			for point_index in int(ratio * 12.0) + 1:
+				var t := float(point_index) / 12.0
+				points.append(start.lerp(arc_control, t).lerp(arc_control.lerp(target, t), t))
+			if points.size() >= 2:
+				draw_polyline(points, Color("#f0c443", 0.72 * (1.0 - ratio * 0.45)), 3.0, true)
+			draw_circle(points[points.size() - 1], 5.0 + (1.0 - ratio) * 4.0, Color("#fff1a5", 0.9 * (1.0 - ratio * 0.3)))
 
 
 func _pattern_period() -> int:
@@ -566,6 +661,22 @@ func _draw_animals() -> void:
 	_icon("🌳",Vector2(80,ground-size.y*0.10),Vector2(86,120))
 	_icon("🌲",Vector2(size.x-70,ground-size.y*0.10),Vector2(82,112))
 	_draw_visual(Vector2(size.x*0.5,size.y*0.45),clampf(size.y*0.16,60.0,110.0))
+	if feedback:
+		var reveal := clampf(_feedback_clock / 0.5, 0.0, 1.0)
+		var habitat_color := Color("#4a9661", 0.72 * (1.0 - reveal * 0.42)) if _feedback_correct else Color("#ce7654", 0.64 * (1.0 - reveal * 0.42))
+		var habitat_center := Vector2(size.x * 0.5, ground - size.y * 0.08)
+		for ring_index in 2:
+			draw_arc(habitat_center, (48.0 + reveal * 72.0 + float(ring_index) * 18.0), PI, TAU, 34, habitat_color, 3.0, true)
+		if str(question.get("category", "")) != "":
+			draw_string(
+				PlaygroundUI.font(),
+				Vector2(size.x * 0.5 - 90.0, ground + 26.0),
+				str(question.get("category", "")),
+				HORIZONTAL_ALIGNMENT_CENTER,
+				180.0,
+				16,
+				habitat_color
+			)
 
 func _draw_workbook() -> void:
 	var unit := clampf(size.y/500.0,0.7,1.4)
@@ -578,6 +689,16 @@ func _draw_workbook() -> void:
 	for index in 7:
 		draw_arc(Vector2(27,50+index*52*unit),9*unit,PI*0.2,PI*1.8,20,Color("#7e858d"),3,true)
 	_draw_visual(Vector2(size.x*0.54,size.y*0.45),clampf(size.y*0.13,44.0,68.0))
+	if feedback:
+		var reveal := clampf(_feedback_clock / 0.42, 0.0, 1.0)
+		var mark_center := Vector2(size.x * 0.77, size.y * 0.48)
+		var mark_color := Color("#4a9661", reveal) if _feedback_correct else Color("#ce7654", reveal)
+		if _feedback_correct:
+			draw_line(mark_center + Vector2(-15, 2), mark_center + Vector2(-4, 13), mark_color, 5.0, true)
+			draw_line(mark_center + Vector2(-4, 13), mark_center + Vector2(19, -13), mark_color, 5.0, true)
+		else:
+			draw_line(mark_center + Vector2(-14, -14), mark_center + Vector2(14, 14), mark_color, 5.0, true)
+			draw_line(mark_center + Vector2(14, -14), mark_center + Vector2(-14, 14), mark_color, 5.0, true)
 	_icon("✏️",Vector2(size.x-52,size.y*0.45),Vector2(52,74)*unit)
 
 
@@ -607,6 +728,14 @@ func _draw_trivia() -> void:
 	draw_circle(center + Vector2(0.0, -86.0) * unit, 26.0 * unit, Color("#fff1ae"))
 	_draw_star(center + Vector2(0.0, -86.0) * unit, 17.0 * unit, accent, 0.0)
 	_draw_trivia_skill_badge(center + Vector2(0.0, -86.0) * unit, unit, str(question.get("skill", "生活常识")))
+	if feedback:
+		var reveal := clampf(_feedback_clock / 0.46, 0.0, 1.0)
+		var ray_color := Color("#f2c23e", 1.0 - reveal * 0.55) if _feedback_correct else Color("#cf765d", 1.0 - reveal * 0.55)
+		for ray_index in 10:
+			var angle := TAU * float(ray_index) / 10.0
+			var inner := center + Vector2(0.0, -86.0) * unit + Vector2(cos(angle), sin(angle)) * (43.0 + reveal * 16.0) * unit
+			var outer := inner + Vector2(cos(angle), sin(angle)) * (10.0 + reveal * 10.0) * unit
+			draw_line(inner, outer, ray_color, 2.2 * unit, true)
 	_draw_star(center + Vector2(-178.0, -32.0) * unit, 9.0 * unit, Color("#f4cb58"), 0.2)
 	_draw_star(center + Vector2(178.0, -32.0) * unit, 9.0 * unit, Color("#f4cb58"), -0.2)
 	draw_style_box(PlaygroundUI.style(Color("#ead8b9"), 18, Color("#b99363"), 2), Rect2(48, book_y + 66.0 * unit, size.x - 96, 14.0 * unit))

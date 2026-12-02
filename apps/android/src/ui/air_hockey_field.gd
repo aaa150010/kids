@@ -91,12 +91,23 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if _screen_paused():
+		return
 	var frame := clampf(delta, 0.0, 0.1)
 	_clock += frame
 	_notice_time = maxf(0.0, _notice_time - frame)
 	if is_instance_valid(fx):
 		fx.tick(frame)
 	queue_redraw()
+
+
+func _screen_paused() -> bool:
+	var node := get_parent()
+	while node != null:
+		if node is NativeGameScreen:
+			return node.paused
+		node = node.get_parent()
+	return false
 
 
 func _layout() -> void:
@@ -283,6 +294,7 @@ func consume_events(events: Array) -> void:
 				AudioFX.play("wrong")
 			"complete":
 				if is_instance_valid(fx):
+					fx.emit_confetti(point, Color("#f4d36d"), 30)
 					fx.ring(point, Color("#f4d36d"), 54.0, 0.8, 5.0)
 					for index in 6:
 						var angle := TAU * float(index) / 6.0
@@ -305,6 +317,7 @@ func _draw() -> void:
 		return
 	_draw_table(shake)
 	_draw_targets(shake)
+	_draw_paddle_guides(shake)
 	_draw_paddles(shake)
 	_draw_puck(shake)
 	_draw_hud()
@@ -469,6 +482,34 @@ func _draw_paddles(shake: Vector2) -> void:
 		draw_circle(center, radius * 0.52, PlaygroundUI.mix(color, Color.WHITE, 0.2))
 		draw_circle(center, radius * 0.22, Color("#fff9e7"))
 		draw_circle(center - Vector2(radius * 0.26, radius * 0.3), radius * 0.11, Color(1, 1, 1, 0.48))
+
+
+func _draw_paddle_guides(shake: Vector2) -> void:
+	var puck_value: Variant = engine.state.get("puck", {})
+	if not puck_value is Dictionary or puck_value.is_empty():
+		return
+	var puck: Dictionary = puck_value
+	var puck_center := _world_to_pixel(Vector2(float(puck.get("x", 0.5)), float(puck.get("y", 0.5)))) + shake
+	var paddles_value: Variant = engine.state.get("paddles", [])
+	if not paddles_value is Array:
+		return
+	for raw in paddles_value:
+		if not raw is Dictionary:
+			continue
+		var paddle: Dictionary = raw
+		var seat := int(paddle.get("seat", 0))
+		var color := _seat_color(seat)
+		var center := _world_to_pixel(Vector2(float(paddle.get("x", 0.5)), float(paddle.get("y", 0.5)))) + shake
+		var distance := center.distance_to(puck_center)
+		if distance < 12.0:
+			continue
+		var direction := (puck_center - center) / distance
+		var dot_count := mini(18, maxi(3, int(distance / 20.0)))
+		for index in dot_count:
+			var point := center.lerp(puck_center, float(index + 1) / float(dot_count + 1))
+			var pulse := 0.5 + sin(_clock * 3.4 + float(index) * 0.4) * 0.5
+			draw_circle(point, 2.0 + pulse * 1.5, Color(color, 0.10 + pulse * 0.12))
+		draw_line(puck_center - direction * 14.0, puck_center + direction * 16.0, Color(color, 0.34), 2.0, true)
 
 
 func _draw_puck(shake: Vector2) -> void:

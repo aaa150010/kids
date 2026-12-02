@@ -104,6 +104,7 @@ var theme_id := "animals"
 var _pattern: BackPattern
 var _shake_tween: Tween
 var _celebrate_tween: Tween
+var _hint_tween: Tween
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(90,116)
@@ -243,6 +244,19 @@ func shake(on_done: Callable = Callable()) -> void:
 func _apply_shake(progress: float) -> void:
 	# 三个来回、幅度线性衰减
 	rotation = sin(progress * TAU * 3.0) * deg_to_rad(3.0) * (1.0 - progress)
+
+
+## 提示预览：两张目标卡用同色外扩光环和轻微上浮标出，不改变翻牌状态。
+func hint_pulse() -> void:
+	if _hint_tween != null:
+		_hint_tween.kill()
+	pivot_offset = size * 0.5
+	_hint_tween = MotionKit.tween(self)
+	_hint_tween.tween_property(self, "scale", Vector2.ONE * 1.045, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_hint_tween.parallel().tween_property(self, "modulate", Color("#fff1a8"), 0.1)
+	_hint_tween.tween_property(self, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_hint_tween.parallel().tween_property(self, "modulate", Color.WHITE, 0.24)
+
 
 ## 配对成功：向上跳起（1.0→1.12→1.0 回弹）+ 金色星光 + 淡金闪光
 func celebrate() -> void:

@@ -76,6 +76,7 @@ var known_ids: Array = []
 var review_ids: Array = []
 var used_ids: Array = []
 var hide_text := false
+var hint_level := 0
 var reported_current := false
 var main_box: VBoxContainer
 var library_box: VBoxContainer
@@ -88,6 +89,7 @@ var poem_scroll: ScrollContainer = null
 var route_scroll: ScrollContainer = null
 var route_buttons: Array[Button] = []
 var poem_line_labels: Array[Control] = []
+var _hint_label: Label = null
 # 当前诗卡与待播放的入场动画（"flip" 抽诗翻面 / "pop" 换一首弹入 / "" 直接显示）
 var _card: Control = null
 var _pending_transition := ""
@@ -164,6 +166,7 @@ func _restore_snapshot(value: Dictionary, seat_id: String) -> bool:
 	if current_poem.is_empty() or mode != "draw":
 		evaluation = ""
 	hide_text = bool(value.get("hideText", false))
+	hint_level = clampi(_integer(value.get("hintLevel", 0)), 0, 3)
 	reported_current = bool(value.get("reportedCurrent", false)) and not evaluation.is_empty()
 	query = str(value.get("query", "")).left(80)
 	library_scroll_y = maxi(0, _integer(value.get("libraryScrollY", 0)))
@@ -221,6 +224,13 @@ func _render() -> void:
 	# 整页重建会丢弃旧卡与其动画，这里同步解除翻面中的操作锁
 	_busy = false
 	_card = null
+	var known_count := _count_pool(known_ids)
+	var review_count := _count_pool(review_ids)
+	set_stage_status("家长抽背 · 已会 %s 首 · 待复习 %s 首%s" % [
+		known_count,
+		review_count,
+		" · 正在讲解" if not evaluation.is_empty() else " · 提示 %s/3" % hint_level,
+	])
 	# 只有抽诗页会播放卡片入场动画，其他页面的待播标记直接丢弃
 	if mode != "draw":
 		_pending_transition = ""
@@ -367,6 +377,19 @@ func _draw_view() -> Control:
 	var author := PlaygroundUI.label("唐 · %s" % str(current_poem.get("author", "")), 16, PlaygroundUI.INK_SOFT, 500)
 	author.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(author)
+	if hint_level > 0 and not current_poem.is_empty():
+		var hint_panel := PlaygroundUI.panel(
+			PlaygroundUI.mix(accent, Color.WHITE, 0.86),
+			16,
+			PlaygroundUI.mix(accent, Color.WHITE, 0.45),
+			1
+		)
+		_hint_label = PlaygroundUI.label(_poem_hint_text(), 17, accent, 700, true)
+		_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		hint_panel.add_child(_hint_label)
+		column.add_child(hint_panel)
+	else:
+		_hint_label = null
 	var text := VBoxContainer.new()
 	text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	text.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -441,8 +464,41 @@ func _poem_tools() -> Control:
 	tools.add_child(_btn("显示正文" if hide_text else "遮住正文", accent, _toggle_text, "soft","search"))
 	if evaluation.is_empty():
 		tools.add_child(_btn("换一首", accent, draw_poem, "ghost","shuffle"))
+		if hint_level < 3:
+			tools.add_child(_btn("多给一字", accent, _reveal_more_hint, "soft","hint"))
 	tools.add_child(_btn("字号",accent,_show_poem_font,"ghost","search"))
 	return tools
+
+
+func _reveal_more_hint() -> void:
+	if paused or _busy or not evaluation.is_empty():
+		return
+	hint_level = mini(3, hint_level + 1)
+	_save("增加背诵提示")
+	AudioFX.play("select")
+	if is_instance_valid(_hint_label):
+		_hint_label.text = _poem_hint_text()
+		MotionKit.press_pop(_hint_label)
+	else:
+		_render()
+	set_stage_status("家长抽背 · 已会 %s 首 · 待复习 %s 首 · 提示 %s/3" % [
+		_count_pool(known_ids),
+		_count_pool(review_ids),
+		hint_level,
+	])
+
+
+func _poem_hint_text() -> String:
+	if current_poem.is_empty() or hint_level <= 0:
+		return ""
+	var reveal_count := [0, 1, 2, 4][clampi(hint_level, 0, 3)]
+	var parts := PackedStringArray()
+	for raw_line in current_poem.get("lines", []):
+		var line := str(raw_line).strip_edges()
+		if line.is_empty():
+			continue
+		parts.append(line.left(mini(reveal_count, line.length())) + "…")
+	return " ".join(parts)
 
 
 func _show_poem_font() -> void:
@@ -671,6 +727,7 @@ func draw_poem(transition: String = "flip") -> void:
 	_attempt_id = _new_attempt_id()
 	used_ids.append(str(poem.id))
 	evaluation = ""
+	hint_level = 0
 	reported_current = false
 	mode = "draw"
 	_pending_transition = transition
@@ -726,6 +783,7 @@ func choose_library_poem(poem: Dictionary) -> void:
 	_draw_sequence += 1
 	_attempt_id = _new_attempt_id()
 	evaluation = ""
+	hint_level = 0
 	reported_current = false
 	mode = "draw"
 	_pending_transition = "flip"
@@ -797,6 +855,7 @@ func _save(note: String) -> void:
 		"reviewIds": review_ids,
 		"usedIds": used_ids,
 		"hideText": hide_text,
+		"hintLevel": hint_level,
 		"reportedCurrent": reported_current,
 		"query":query,
 		"libraryScrollY": library_scroll.scroll_vertical if is_instance_valid(library_scroll) else library_scroll_y,

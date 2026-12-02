@@ -271,7 +271,7 @@ func _process(delta: float) -> void:
 		_save_clock = 0.0
 		_save("桃园自动保存")
 	if str(engine.state.get("phase", "")) == "finished":
-		_show_result()
+		defer_result_dialog(_show_result)
 
 
 func _on_field_action(action: Dictionary) -> void:

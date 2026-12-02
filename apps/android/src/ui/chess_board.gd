@@ -27,8 +27,21 @@ var _preview_message := ""
 var _preview_selected := -2
 var _preview_cell_cached := -2
 var _preview_rules_id := 0
+var _motion := 1.0
+var _move_from := -1
+var _move_to := -1
+var _capture_ghost := ""
+var _last_animation_key := ""
+var _invalid_cell := -1
+var _invalid_elapsed := 0.0
 
 const PULSE_INTERVAL := 1.0 / 30.0
+const MOVE_ANIMATION_TIME := 0.24
+const INVALID_ANIMATION_TIME := 0.25
+
+# 交互依据：reference-matrix.chess / lila (AGPL, behavior only)
+# 与 chessground (GPL, behavior only)。本文件只实现选中、合法点、
+# 拖动预览、错招和将军反馈，独立绘制，不复制上游代码或素材。
 
 
 func _ready() -> void:
@@ -39,7 +52,7 @@ func _ready() -> void:
 	resized.connect(queue_redraw)
 
 
-func update_board(value: ChessRules, side: int, selected_position: int, legal: Array) -> void:
+func update_board(value: ChessRules, side: int, selected_position: int, legal: Array, animate: bool = false) -> void:
 	rules = value
 	face_to_face = TabletopLayout.enabled("chess", value.state.get("players", []), str(value.state.get("modeId", "classic")))
 	current_side = side
@@ -51,6 +64,24 @@ func update_board(value: ChessRules, side: int, selected_position: int, legal: A
 	_preview_message = ""
 	_preview_selected = -2
 	_preview_cell_cached = -2
+	var last: Dictionary = value.state.get("lastMove", {})
+	var animation_key := "%s:%s:%s:%s" % [
+		int(value.state.get("moveCount", 0)),
+		int(last.get("from", -1)),
+		int(last.get("to", -1)),
+		str(last.get("captured", "")),
+	]
+	if animate and last.has("from") and last.has("to") and animation_key != _last_animation_key:
+		_last_animation_key = animation_key
+		_move_from = int(last.get("from", -1))
+		_move_to = int(last.get("to", -1))
+		_capture_ghost = str(last.get("captured", ""))
+		_motion = 0.0
+	elif last.is_empty():
+		_motion = 1.0
+		_move_from = -1
+		_move_to = -1
+		_capture_ghost = ""
 	set_process(_needs_frames())
 	queue_redraw()
 
@@ -58,26 +89,31 @@ func update_board(value: ChessRules, side: int, selected_position: int, legal: A
 func _process(delta: float) -> void:
 	if not interactive:
 		_cancel_press()
-		set_process(false)
-		return
+		if _motion >= 1.0 and _invalid_cell < 0:
+			set_process(false)
+			return
 	if TabletopLayout.input_blocked(self):
 		_cancel_press()
-		if selected < 0:
-			set_process(false)
-		return
-	if selected < 0:
-		if _pressed_cell < 0:
-			set_process(false)
 		return
 	_clock += delta
+	if _motion < 1.0:
+		_motion = minf(1.0, _motion + delta / MOVE_ANIMATION_TIME)
+		queue_redraw()
+	if _invalid_cell >= 0:
+		_invalid_elapsed += delta
+		if _invalid_elapsed >= INVALID_ANIMATION_TIME:
+			_invalid_cell = -1
+			_invalid_elapsed = 0.0
+		queue_redraw()
 	_pulse_redraw_elapsed += delta
-	if _pulse_redraw_elapsed >= PULSE_INTERVAL:
+	if interactive and selected >= 0 and _pulse_redraw_elapsed >= PULSE_INTERVAL:
 		_pulse_redraw_elapsed -= PULSE_INTERVAL
 		queue_redraw()
+	set_process(_needs_frames())
 
 
 func _needs_frames() -> bool:
-	return interactive and (selected >= 0 or _pressed_cell >= 0)
+	return _motion < 1.0 or _invalid_cell >= 0 or (interactive and (selected >= 0 or _pressed_cell >= 0))
 
 
 func _notification(what: int) -> void:
@@ -162,11 +198,22 @@ func _draw() -> void:
 	if rules != null and not rules.state.get("lastMove", {}).is_empty():
 		var last: Dictionary = rules.state.lastMove
 		if last.has("from") and last.has("to"):
-			draw_line(position_for(int(last.from)), position_for(int(last.to)), Color(0.95, 0.66, 0.18, 0.45), maxf(3.0, gap * 0.045), true)
+			var from := position_for(int(last.from))
+			var to := position_for(int(last.to))
+			draw_line(from, to, Color(0.95, 0.66, 0.18, 0.28), maxf(3.0, gap * 0.045), true)
+			if _motion < 1.0:
+				var head := from.lerp(to, _ease_out(_motion))
+				draw_line(from, head, Color(0.95, 0.66, 0.18, 0.72), maxf(2.0, gap * 0.055), true)
+				draw_circle(head, maxf(3.0, gap * 0.075), Color(1.0, 0.88, 0.40, 0.75))
 	var pieces: Array = rules.state.get("pieces", []) if rules != null else []
 	for piece in pieces:
 		if piece is Dictionary and int(piece.get("position", -1)) >= 0:
 			_draw_piece(piece, gap)
+	if _motion < 1.0 and not _capture_ghost.is_empty() and _move_to >= 0:
+		var capture_center := position_for(_move_to)
+		var fade := 1.0 - _ease_out(_motion)
+		draw_arc(capture_center, gap * (0.38 + 0.28 * _motion), 0, TAU, 42, Color(0.90, 0.30, 0.22, fade * 0.65), maxf(2.0, gap * 0.045), true)
+		_text(_piece_kind_name(_capture_ghost), capture_center + Vector2(0, -gap * 0.16 * _motion), maxf(18.0, gap * 0.42), Color(0.72, 0.29, 0.22, fade))
 	_draw_move_hints(gap)
 	_draw_board_feedback(gap)
 	if rules != null:
@@ -213,26 +260,43 @@ func _draw_river(origin: Vector2, gap_x: float, gap: float) -> void:
 
 
 func _draw_piece(piece: Dictionary, gap: float) -> void:
-	var center := position_for(int(piece.position))
+	var center := _piece_center(piece, gap)
 	var side := int(piece.get("side", 0))
 	var tint := Color("#b23b32") if side == 0 else Color("#29313a")
 	var radius := gap * 0.44
 	var text_angle := TabletopLayout.facing_angle(side, face_to_face)
+	var is_general_in_check := str(piece.kind) == "general" and rules.in_check(side) and str(rules.state.get("phase", "")) == "playing"
 	if str(piece.kind) == "general" and rules.in_check(side) and str(rules.state.get("phase", "")) == "playing":
-		draw_circle(center, radius * 1.25, Color(0.88, 0.22, 0.18, 0.15))
-		draw_arc(center, radius * 1.25, 0.0, TAU, 44, Color("#c83c32"), 4.0, true)
+		var warning := _pulse()
+		draw_circle(center, radius * (1.18 + warning * 0.09), Color(0.88, 0.22, 0.18, 0.12 + warning * 0.06))
+		draw_arc(center, radius * (1.18 + warning * 0.09), 0.0, TAU, 44, Color("#c83c32"), 4.0, true)
 	if int(piece.position) == selected:
-		draw_circle(center, radius * 1.20, Color(0.95, 0.74, 0.25, 0.30))
-		draw_arc(center, radius * 1.18, 0, TAU, 40, Color("#e4ac28"), maxf(3.0, gap * 0.04), true)
+		var pulse := _pulse()
+		draw_circle(center + Vector2(0, gap * 0.06), radius * 1.12, Color(0, 0, 0, 0.10))
+		draw_circle(center, radius * (1.15 + pulse * 0.08), Color(0.95, 0.74, 0.25, 0.20 + pulse * 0.10))
+		draw_arc(center, radius * (1.14 + pulse * 0.05), 0, TAU, 40, Color("#e4ac28"), maxf(3.0, gap * 0.04), true)
 	draw_circle(center + Vector2(0, gap * 0.045), radius, Color(0, 0, 0, 0.16))
 	draw_circle(center, radius, Color("#fffaf0"))
 	draw_arc(center, radius, 0, TAU, 48, tint, maxf(2.5, gap * 0.035), true)
 	draw_arc(center, radius * 0.86, 0, TAU, 48, tint, maxf(1.0, gap * 0.012), true)
 	draw_set_transform(center, text_angle, Vector2.ONE)
 	_text(engine_name(piece), Vector2.ZERO, maxf(18.0, gap * 0.48), tint)
-	if str(piece.kind) == "general" and rules.in_check(side) and str(rules.state.get("phase", "")) == "playing":
+	if is_general_in_check:
 		_text("将军", Vector2(0.0, -radius * 1.42), maxf(14.0, gap * 0.19), Color("#b23b32"))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _piece_center(piece: Dictionary, gap: float) -> Vector2:
+	var position := int(piece.get("position", -1))
+	var center := position_for(position)
+	if position == _move_to and _motion < 1.0 and _move_from >= 0:
+		center = position_for(_move_from).lerp(center, _ease_out(_motion))
+	if position == selected:
+		center.y -= gap * (0.035 + 0.018 * _pulse())
+	if _invalid_cell >= 0 and position == _invalid_cell:
+		var progress := clampf(_invalid_elapsed / INVALID_ANIMATION_TIME, 0.0, 1.0)
+		center.x += sin(progress * TAU * 3.2) * gap * 0.12 * (1.0 - progress)
+	return center
 
 
 func _draw_board_feedback(gap: float) -> void:
@@ -244,7 +308,17 @@ func _draw_board_feedback(gap: float) -> void:
 			draw_arc(position_for(index), gap * 0.52, 0, TAU, 40, Color("#c67c20"), 3.0, true)
 	var last: Dictionary = rules.state.get("lastMove", {})
 	if last.has("to"):
-		draw_arc(position_for(int(last.to)), gap * 0.29, 0, TAU, 32, Color("#d5a02e"), 3.0, true)
+		var last_center := position_for(int(last.to))
+		var pulse := _pulse()
+		draw_circle(last_center, gap * (0.32 + pulse * 0.025), Color(0.95, 0.71, 0.24, 0.08 + pulse * 0.05))
+		draw_arc(last_center, gap * (0.29 + pulse * 0.02), 0, TAU, 32, Color("#d5a02e"), 3.0, true)
+	if _invalid_cell >= 0:
+		var progress := clampf(_invalid_elapsed / INVALID_ANIMATION_TIME, 0.0, 1.0)
+		var center := position_for(_invalid_cell)
+		var alpha := 1.0 - progress
+		var arm := gap * 0.18
+		draw_line(center - Vector2(arm, arm), center + Vector2(arm, arm), Color(0.88, 0.26, 0.20, alpha), maxf(2.0, gap * 0.04), true)
+		draw_line(center - Vector2(arm, -arm), center + Vector2(arm, -arm), Color(0.88, 0.26, 0.20, alpha), maxf(2.0, gap * 0.04), true)
 	if _preview_cell >= 0:
 		var center := position_for(_preview_cell)
 		draw_arc(center, gap * 0.57, 0, TAU, 40, accent, 4.0, true)
@@ -360,9 +434,30 @@ func _text(value: String, center: Vector2, font_size: float, tint: Color) -> voi
 	draw_string(font, center + Vector2(-width * 0.5, pixels * 0.35), value, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels, tint)
 
 
+func _piece_kind_name(kind: String) -> String:
+	return str(ChessRules.NAMES.get(kind, "棋子"))
+
+
+func _ease_out(value: float) -> float:
+	var t := clampf(value, 0.0, 1.0)
+	return 1.0 - pow(1.0 - t, 3.0)
+
+
+func shake(index: int) -> void:
+	if index < 0 or index >= ChessRules.CELLS:
+		return
+	_invalid_cell = index
+	_invalid_elapsed = 0.0
+	set_process(true)
+	queue_redraw()
+
+
 func _gui_input(event: InputEvent) -> void:
 	if not interactive or TabletopLayout.input_blocked(self):
 		_cancel_press()
+		return
+	if _motion < 1.0:
+		accept_event()
 		return
 	if event is InputEventScreenTouch:
 		_touch_guard_msec = Time.get_ticks_msec()
@@ -406,13 +501,20 @@ func _begin_press(point: Vector2) -> void:
 
 
 func _move_press(point: Vector2) -> void:
-	_preview_cell = _pressed_cell if cell_at(point) == _pressed_cell else -1
+	_preview_cell = cell_at(point)
+	if _preview_cell >= 0:
+		TabletopLayout.remember_seat(self, _press_seat)
 	queue_redraw()
 
 
 func _finish_press(point: Vector2) -> void:
 	var target := cell_at(point)
-	var commit := _pressed_cell >= 0 and target == _pressed_cell and not TabletopLayout.input_blocked(self)
+	var drag_commit := (
+		selected >= 0
+		and _pressed_cell == selected
+		and target in targets
+	)
+	var commit := _pressed_cell >= 0 and (target == _pressed_cell or drag_commit) and not TabletopLayout.input_blocked(self)
 	_cancel_press()
 	if commit:
 		cell_pressed.emit(target)

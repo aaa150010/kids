@@ -139,6 +139,8 @@ func _request_layout() -> void:
 
 
 func _process(delta: float) -> void:
+	if _parent_paused():
+		return
 	_clock += delta
 	_notice_time = maxf(0.0, _notice_time - delta)
 	for key in _motion_offsets.keys():
@@ -153,6 +155,15 @@ func _process(delta: float) -> void:
 	if _blocked() and _active_particles == 0 and _popups.is_empty() and _ripples.is_empty() and _bubbles.is_empty():
 		return
 	queue_redraw()
+
+
+func _parent_paused() -> bool:
+	var owner := get_parent()
+	while owner != null:
+		if owner is NativeGameScreen:
+			return owner.paused
+		owner = owner.get_parent()
+	return false
 
 
 func _tick_held_buttons() -> void:
@@ -1218,8 +1229,11 @@ func consume_events(events: Array) -> void:
 				flash_notice(str(event.get("reason", "这里过不去")), 1.8)
 				_emit_bubbles(point, Color("#c6d2dd"), 6, 0.55)
 			"fire":
+				var fire_seat := int(event.get("seat", 0))
+				var fire_direction := _direction_vector(str(event.get("dir", "right")))
+				_motion_offsets["tank:%s" % fire_seat] = -fire_direction * _cell_size * 0.12
 				_emit_bubbles(point, Color("#d7f2fb"), 10, 0.70)
-				_emit_trail_bubbles(point, _direction_vector(str(event.get("dir", "right"))), Color("#d7f2fb"), 9)
+				_emit_trail_bubbles(point, fire_direction, Color("#d7f2fb"), 9)
 				_add_ripple(point, Color("#bfe7f3"), _cell_size * 0.20, 0.30)
 			"foam":
 				_emit_bubbles(point, Color("#dbeaf2"), 8, 0.54)

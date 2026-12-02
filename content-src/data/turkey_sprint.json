@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "title": "火鸡快跑",
+  "stages": [
+    {
+      "name": "玉米田热身",
+      "distance": 42,
+      "baseSpeed": 2.25,
+      "interval": 1.05,
+      "patterns": [
+        {"kind": "fence", "lane": 1},
+        {"kind": "branch", "lane": 0},
+        {"kind": "fence", "lane": 2},
+        {"kind": "branch", "lane": 1}
+      ]
+    },
+    {
+      "name": "南瓜坡",
+      "distance": 52,
+      "baseSpeed": 2.40,
+      "interval": 0.92,
+      "patterns": [
+        {"kind": "fence", "lane": 0},
+        {"kind": "branch", "lane": 2},
+        {"kind": "fence", "lane": 1},
+        {"kind": "branch", "lane": 0}
+      ]
+    },
+    {
+      "name": "风车小路",
+      "distance": 60,
+      "baseSpeed": 2.58,
+      "interval": 0.82,
+      "patterns": [
+        {"kind": "branch", "lane": 1},
+        {"kind": "fence", "lane": 2},
+        {"kind": "branch", "lane": 0},
+        {"kind": "fence", "lane": 1},
+        {"kind": "branch", "lane": 2}
+      ]
+    },
+    {
+      "name": "稻草人广场",
+      "distance": 68,
+      "baseSpeed": 2.72,
+      "interval": 0.74,
+      "patterns": [
+        {"kind": "fence", "lane": 1},
+        {"kind": "branch", "lane": 1},
+        {"kind": "fence", "lane": 0},
+        {"kind": "branch", "lane": 2},
+        {"kind": "fence", "lane": 2}
+      ]
+    },
+    {
+      "name": "红莓谷",
+      "distance": 78,
+      "baseSpeed": 2.88,
+      "interval": 0.67,
+      "patterns": [
+        {"kind": "branch", "lane": 0},
+        {"kind": "fence", "lane": 2},
+        {"kind": "branch", "lane": 1},
+        {"kind": "fence", "lane": 0},
+        {"kind": "branch", "lane": 2},
+        {"kind": "fence", "lane": 1}
+      ]
+    },
+    {
+      "name": "丰收集市",
+      "distance": 88,
+      "baseSpeed": 3.00,
+      "interval": 0.60,
+      "patterns": [
+        {"kind": "fence", "lane": 0},
+        {"kind": "branch", "lane": 2},
+        {"kind": "fence", "lane": 1},
+        {"kind": "branch", "lane": 0},
+        {"kind": "fence", "lane": 2},
+        {"kind": "branch", "lane": 1},
+        {"kind": "fence", "lane": 1}
+      ]
+    }
+  ]
+}

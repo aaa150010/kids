@@ -1,6 +1,11 @@
 class_name BoardSurface
 extends Control
 
+# 交互依据：references.json:jungle（MIT）与 reference-matrix.jungle/
+# lila（AGPL，仅研究行为）；reference-matrix.gomoku / pixi-gomoku
+#（GPL-3.0，仅研究行为，未复制代码）。保留预选、合法落点、
+# 长按预览、最后一手、胜线与错招反馈。
+
 signal cell_pressed(position: int)
 signal previewed
 
@@ -39,6 +44,7 @@ var _metrics_cache: Dictionary = {}
 var _metrics_size := Vector2(-1.0, -1.0)
 var _metrics_game := ""
 var _pulse_redraw_elapsed := 0.0
+var _last_animation_key := ""
 const SHAKE_TIME := 0.25
 const LONG_PRESS_TIME := 0.45
 const PULSE_INTERVAL := 1.0 / 30.0
@@ -83,6 +89,18 @@ func update_state(value: Dictionary, targets: Array = [], animate: bool = false)
 	state = value.duplicate(true)
 	legal = targets.duplicate()
 	notice = state.get("interactionNote", {}).duplicate(true) if state.get("interactionNote", {}) is Dictionary else {}
+	var last: Dictionary = state.get("lastMove", {})
+	var animation_key := "%s:%s:%s:%s" % [
+		int(state.get("moveCount", 0)),
+		int(last.get("from", -1)),
+		int(last.get("to", -1)),
+		str(last.get("captured", "")),
+	]
+	var should_animate := animate and last.has("from") and last.has("to") and animation_key != _last_animation_key
+	if should_animate:
+		_last_animation_key = animation_key
+	elif last.is_empty():
+		_last_animation_key = ""
 	_move_numbers.clear()
 	if game_id == "gomoku":
 		# 相邻快照的差异才是这一手落点；旧实现取到的是最早的空盘。
@@ -98,13 +116,12 @@ func update_state(value: Dictionary, targets: Array = [], animate: bool = false)
 					break
 	if _animation != null:
 		_animation.kill()
-	motion = 0.0 if animate else 1.0
-	var last: Dictionary = state.get("lastMove",{})
+	motion = 0.0 if should_animate else 1.0
 	# 只看“本帧新增的翻牌”做翻转动画；普通走子不触发
-	_flip_index = int(last.get("to",-1)) if animate and bool(last.get("flip",false)) else -1
+	_flip_index = int(last.get("to",-1)) if should_animate and bool(last.get("flip",false)) else -1
 	_shake_index = -1
 	_shake_elapsed = 0.0
-	if animate:
+	if should_animate:
 		_animation = create_tween()
 		var screen := _screen()
 		if screen != null:
@@ -209,6 +226,20 @@ func _draw_gomoku(gap: float) -> void:
 		draw_circle(position_for(index),maxf(3,gap*0.08),Color("#79563c"))
 	var board: Array = state.get("board",[])
 	var last_to := int(state.get("lastMove",{}).get("to",-1))
+	var line: Array = state.get("winningLine",[])
+	if line.size() > 1:
+		var sweep := clampf(motion, 0.0, 1.0)
+		for order in line.size() - 1:
+			var segment_start := position_for(int(line[order]))
+			var segment_end := position_for(int(line[order + 1]))
+			var segment_progress := clampf(sweep * float(line.size() - 1) - float(order), 0.0, 1.0)
+			if segment_progress <= 0.0:
+				continue
+			var visible_end := segment_start.lerp(segment_end, segment_progress)
+			draw_line(segment_start, visible_end, Color(0.95, 0.69, 0.17, 0.88), maxf(4.0, gap * 0.10), true)
+			draw_line(segment_start, visible_end, Color(1.0, 0.91, 0.53, 0.62), maxf(1.4, gap * 0.028), true)
+			if sweep < 0.999 and segment_progress < 0.999:
+				draw_circle(visible_end, gap * 0.115, Color(1.0, 0.88, 0.38, 0.88))
 	for index in board.size():
 		var center := position_for(index)
 		center.x += _shake_offset(index,gap)
@@ -221,16 +252,17 @@ func _draw_gomoku(gap: float) -> void:
 		if index == last_to and motion < 1.0:
 			# 落子回弹：0.6 起步 -> 冲过 1.0 一点 -> 落在 1.0
 			radius *= 0.6+0.4*_back_out(motion)
+			center.y -= gap * 0.42 * (1.0 - _smooth_step(motion))
 		draw_circle(center+Vector2(2,4),radius,Color(0,0,0,0.18))
 		draw_circle(center,radius,Color("#292826") if int(board[index]) == 0 else Color("#fffef8"))
 		draw_circle(center-Vector2(radius*0.25,radius*0.3),radius*0.22,Color(1,1,1,0.22 if int(board[index]) == 0 else 0.85))
 		if index == last_to:
-			draw_arc(center,radius*0.6,0,TAU,30,Color("#e2ab34"),2.5,true)
+			draw_circle(center, radius * 0.78, Color(0.95, 0.73, 0.25, 0.10))
+			draw_arc(center,radius*0.63,0,TAU,30,Color("#e2ab34"),2.5,true)
 		if show_numbers:
 			var number := int(_move_numbers.get(index,0))
 			if number > 0:
 				_facing_text(str(number), center, gap * 0.28, Color.WHITE if int(board[index]) == 0 else Color("#37322a"), int(board[index]))
-	var line: Array = state.get("winningLine",[])
 	for order in line.size():
 		var index := int(line[order])
 		var reveal := clampf(motion*float(line.size())-float(order),0.0,1.0)
@@ -374,12 +406,20 @@ func _draw_grid(gap: float) -> void:
 				Vector2(gap * 0.30, gap * 0.36),
 			]), Color("#b43b2b"))
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if game_id == "jungle":
+		var last_to := int(state.get("lastMove",{}).get("to",-1))
+		if last_to >= 0:
+			var last_center := position_for(last_to)
+			var pulse := _breath()
+			draw_circle(last_center, gap * (0.30 + 0.02 * pulse), Color(0.94, 0.73, 0.24, 0.08 + pulse * 0.04))
+			draw_arc(last_center, gap * (0.29 + 0.018 * pulse), 0, TAU, 36, Color(0.92, 0.67, 0.18, 0.72), maxf(2.0, gap * 0.035), true)
 	var last_capture: Dictionary = state.get("lastMove",{}).get("captured",{})
 	if game_id != "gomoku" and not last_capture.is_empty() and motion < 1.0:
 		var last_to := int(state.get("lastMove",{}).get("to",-1))
 		if last_to >= 0:
 			var center := position_for(last_to)
 			var alpha := 1.0-motion
+			draw_arc(center, gap * (0.36 + 0.32 * motion), 0, TAU, 44, Color(0.88, 0.28, 0.22, alpha * 0.62), maxf(2.0, gap * 0.045), true)
 			if game_id == "jungle":
 				var texture := ArtLibrary.jungle_piece(str(last_capture.get("kind","")))
 				if texture != null:
@@ -608,6 +648,10 @@ func _breath() -> float:
 func _back_out(t: float) -> float:
 	var u := clampf(t,0.0,1.0)-1.0
 	return 1.0+2.70158*u*u*u+1.70158*u*u
+
+func _smooth_step(t: float) -> float:
+	var value := clampf(t, 0.0, 1.0)
+	return value * value * (3.0 - 2.0 * value)
 
 func _shake_offset(index: int, gap: float) -> float:
 	if index != _shake_index or _shake_elapsed >= SHAKE_TIME:

@@ -1787,5 +1787,285 @@
         "description": "12 个五路防守关，拖卡种植、仙露资源、卡牌冷却和小妖波次"
       }
     ]
+  },
+  {
+    "id": "elemental_grotto",
+    "title": "冰火晶洞",
+    "subtitle": "冰火搭档，配合穿过水晶机关",
+    "icon": "❄️",
+    "category": "合作机关",
+    "accent": "#7c3f98",
+    "soft": "#eddef6",
+    "cover": "res://assets/covers/elemental_grotto.svg",
+    "group": "games",
+    "players": "1–2 人",
+    "player_range": [1, 2],
+    "features": ["冰火属性", "宝石开关", "双人互助"],
+    "searchTerms": ["冰火", "水晶", "合作", "机关", "双人闯关", "元素"],
+    "guide": [
+      "冰角色能安全经过蓝水，火角色能安全经过红岩浆。",
+      "收集宝石、踩下机关，再一起走到出口。",
+      "双人时互相等待和配合，单人时会获得一个会跟随的元素伙伴。"
+    ],
+    "modes": [
+      {
+        "id": "classic",
+        "name": "晶洞合作",
+        "player_range": [1, 2],
+        "description": "固定机关房间，单人伙伴模式或双人协作"
+      }
+    ]
+  },
+  {
+    "id": "bumper_bay",
+    "title": "碰碰海湾",
+    "subtitle": "加速、撞击，把对手推出安全圈",
+    "icon": "🚙",
+    "category": "物理对战",
+    "accent": "#2f6f73",
+    "soft": "#dcebed",
+    "cover": "res://assets/covers/bumper_bay.svg",
+    "group": "games",
+    "players": "1–2 人",
+    "player_range": [1, 2],
+    "features": ["同屏碰撞", "冲刺护盾", "淘汰计分"],
+    "searchTerms": ["碰碰车", "撞车", "物理", "双人对战", "淘汰赛"],
+    "guide": [
+      "拖动自己的碰碰车，借着碰撞把对手推出彩色安全圈。",
+      "蓄力冲刺速度更快，护盾可以挡住一次强力撞击。",
+      "双人先拿到目标分数获胜，单人完成固定撞击目标。"
+    ],
+    "modes": [
+      {
+        "id": "classic",
+        "name": "海湾碰撞",
+        "player_range": [1, 2],
+        "description": "单人的固定目标赛，或双人同屏淘汰计分"
+      }
+    ]
+  },
+  {
+    "id": "reef_grow",
+    "title": "珊瑚湾长大记",
+    "subtitle": "吃小鱼、躲大鱼，慢慢长成珊瑚湾明星",
+    "icon": "🐠",
+    "category": "深海成长",
+    "accent": "#006d77",
+    "soft": "#d7f0ef",
+    "cover": "res://assets/covers/reef_grow.svg",
+    "group": "games",
+    "players": "1–2 人",
+    "player_range": [1, 2],
+    "features": ["吞食成长", "鱼群节拍", "双人竞速"],
+    "searchTerms": ["吃小鱼", "大鱼", "海洋", "成长", "双人"],
+    "guide": [
+      "拖动小鱼游动，吃掉比自己小的鱼来长大。",
+      "碰到更大的鱼会失去一条命，泡泡海草丛可以短暂保护。",
+      "双人同屏比分数，单人则在固定鱼群节拍里持续成长。"
+    ],
+    "modes": [
+      {
+        "id": "classic",
+        "name": "珊瑚湾",
+        "player_range": [1, 2],
+        "description": "固定鱼群节拍，单人成长或双人同屏竞速"
+      }
+    ]
+  },
+  {
+    "id": "spin_dojo",
+    "title": "旋转小武场",
+    "subtitle": "转起武器，看准方向出击",
+    "icon": "🌀",
+    "category": "动作竞技",
+    "accent": "#6d482c",
+    "soft": "#efe0d2",
+    "cover": "res://assets/covers/spin_dojo.svg",
+    "group": "games",
+    "players": "1–2 人",
+    "player_range": [1, 2],
+    "features": ["旋击蓄力", "方向闪避", "同屏对战"],
+    "searchTerms": ["旋转", "忍者", "武场", "对战", "近战"],
+    "guide": [
+      "拖动移动，按住蓄力，松手挥出旋转攻击。",
+      "攻击有冷却，绿色护环亮起时闪避最划算。",
+      "双人比拼击倒次数，单人挑战固定出现顺序的木桩武者。"
+    ],
+    "modes": [
+      {
+        "id": "classic",
+        "name": "小武场",
+        "player_range": [1, 2],
+        "description": "固定节奏训练或双人同屏近战"
+      }
+    ]
+  },
+  {
+    "id": "orbit_race",
+    "title": "星轨转转赛",
+    "subtitle": "换方向、抢加速，在圆形星轨上超车",
+    "icon": "🏎️",
+    "category": "双人竞速",
+    "accent": "#344f9b",
+    "soft": "#e0e6f8",
+    "cover": "res://assets/covers/orbit_race.svg",
+    "group": "games",
+    "players": "1–2 人",
+    "player_range": [1, 2],
+    "features": ["圆环赛道", "正反切换", "加速带"],
+    "searchTerms": ["赛车", "旋转赛道", "竞速", "双人", "星轨"],
+    "guide": [
+      "左右滑动改变赛车速度，轻点换向按钮切换绕行方向。",
+      "踩中蓝色加速带会更快，撞到路肩会短暂减速。",
+      "双人先完成圈数者获胜，单人挑战自己的最佳时间。"
+    ],
+    "modes": [
+      {
+        "id": "classic",
+        "name": "星轨竞速",
+        "player_range": [1, 2],
+        "description": "单人计时赛或双人同屏圈速赛"
+      }
+    ]
+  },
+  {
+    "id": "one_door",
+    "title": "门里门外",
+    "subtitle": "机关再多，也只找那一扇门",
+    "icon": "🚪",
+    "category": "机关闯关",
+    "accent": "#5f625f",
+    "soft": "#e8e9e4",
+    "cover": "res://assets/covers/one_door.svg",
+    "group": "games",
+    "players": "1–2 人",
+    "player_range": [1, 2],
+    "features": ["唯一出口", "可见机关", "双人接力"],
+    "searchTerms": ["一道门", "机关", "陷阱", "双人", "闯关"],
+    "guide": [
+      "每关都只有一扇出口，观察地板、弹簧和移动墙再行动。",
+      "所有机关都有预警，不会出现没有提示的突然陷阱。",
+      "双人必须在安全点互相等待，抵达门边即可过关。"
+    ],
+    "modes": [
+      {
+        "id": "classic",
+        "name": "找门挑战",
+        "player_range": [1, 2],
+        "description": "固定机关房，单人或双人共享出口"
+      }
+    ]
+  },
+  {
+    "id": "brawl_box",
+    "title": "纸箱小人擂台",
+    "subtitle": "跳上平台，把纸箱怪打下擂台",
+    "icon": "📦",
+    "category": "平台合战",
+    "accent": "#8a6430",
+    "soft": "#f0e4ce",
+    "cover": "res://assets/covers/brawl_box.svg",
+    "group": "games",
+    "players": "1–2 人",
+    "player_range": [1, 2],
+    "features": ["平台乱斗", "击退值", "固定波次"],
+    "searchTerms": ["小人战斗", "平台", "乱斗", "双人", "纸箱"],
+    "guide": [
+      "拖动移动、点跳跃，靠近对手后点攻击。",
+      "连续命中会提高击退值，把纸箱小人打出平台。",
+      "双人可以选择合作清掉固定波次，也可以按模式规则互相比分。"
+    ],
+    "modes": [
+      {
+        "id": "classic",
+        "name": "纸箱擂台",
+        "player_range": [1, 2],
+        "description": "固定波次生存或双人同屏平台对战"
+      }
+    ]
+  },
+  {
+    "id": "cloud_slalom",
+    "title": "云层穿越机",
+    "subtitle": "穿云门、躲风墙，一路飞到彩虹终点",
+    "icon": "🛩️",
+    "category": "纵向躲避",
+    "accent": "#356f9b",
+    "soft": "#deebf5",
+    "cover": "res://assets/covers/cloud_slalom.svg",
+    "group": "games",
+    "players": "1 人",
+    "player_range": [1, 1],
+    "features": ["连续云门", "风墙预警", "星星护盾"],
+    "searchTerms": ["飞机", "障碍", "飞行", "躲避", "云层"],
+    "guide": [
+      "上下拖动小飞机，穿过一组组云门。",
+      "风墙和闪电会提前变色，收集星星可以补充护盾。",
+      "保持连穿就能加分，撞到云门会损失护盾。"
+    ],
+    "modes": [
+      {
+        "id": "arcade",
+        "name": "穿越挑战",
+        "player_range": [1, 1],
+        "description": "单人连续云门、风墙和护盾收集"
+      }
+    ]
+  },
+  {
+    "id": "turkey_sprint",
+    "title": "火鸡快跑",
+    "subtitle": "跳过南瓜、滑过栅栏，带着玉米冲到终点",
+    "icon": "🦃",
+    "category": "街头跑酷",
+    "accent": "#9a5b2d",
+    "soft": "#f1e0ce",
+    "cover": "res://assets/covers/turkey_sprint.svg",
+    "group": "games",
+    "players": "1 人",
+    "player_range": [1, 1],
+    "features": ["跳跃滑铲", "玉米收集", "连续加速"],
+    "searchTerms": ["火鸡", "跑酷", "跳跃", "滑铲", "玉米"],
+    "guide": [
+      "点跳越过南瓜，按住下滑穿过高栅栏。",
+      "收集玉米会增加分数，连续躲开障碍会逐渐加速。",
+      "前方障碍都有颜色和形状提示，撞到后护盾减一。"
+    ],
+    "modes": [
+      {
+        "id": "arcade",
+        "name": "火鸡冲刺",
+        "player_range": [1, 1],
+        "description": "单人跑酷，跳跃、滑铲、玉米与连续加速"
+      }
+    ]
+  },
+  {
+    "id": "egg_escape",
+    "title": "圆蛋机关屋",
+    "subtitle": "滚一滚、跳一跳，找到机关屋出口",
+    "icon": "🥚",
+    "category": "机关平台",
+    "accent": "#5d7c2f",
+    "soft": "#e7f0d4",
+    "cover": "res://assets/covers/egg_escape.svg",
+    "group": "games",
+    "players": "1 人",
+    "player_range": [1, 1],
+    "features": ["滚动弹跳", "齿轮机关", "固定谜题"],
+    "searchTerms": ["圆蛋", "平台", "机关", "解谜", "闯关"],
+    "guide": [
+      "左右移动让圆蛋滚动，点跳跃越过失控齿轮。",
+      "弹簧、开关和移动平台都有固定规律，观察后再行动。",
+      "收集钥匙打开出口，所有关卡都可以直接挑战。"
+    ],
+    "modes": [
+      {
+        "id": "arcade",
+        "name": "机关屋闯关",
+        "player_range": [1, 1],
+        "description": "单人固定机关平台关，跳跃、弹簧、钥匙与出口"
+      }
+    ]
   }
 ]

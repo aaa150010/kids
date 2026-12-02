@@ -1,6 +1,9 @@
 class_name NativePipeGame
 extends NativeGameScreen
 
+# reference-matrix.json#games.pipes -> Simon Tatham's Puzzles Net (MIT) for
+# rotation and connectivity, with PAIPO (Unlicense) interaction notes in
+# licenses/pipes.txt. Pipe art, gardens and levels are original.
 const CONTENT_PATH := "res://content/pipes.json"
 const FALLBACK_TITLE := "水管工坊"
 const FALLBACK_ACCENT := "#2b7d76"

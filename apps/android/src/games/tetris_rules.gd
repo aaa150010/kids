@@ -386,6 +386,15 @@ func _lock_piece() -> void:
 			_finish("积木堆到顶端，本局结束")
 			return
 		board[cell.y * WIDTH + cell.x] = color_index
+	var clearing_rows: Array = []
+	for row in HEIGHT:
+		var full := true
+		for column in WIDTH:
+			if int(board[row * WIDTH + column]) == 0:
+				full = false
+				break
+		if full:
+			clearing_rows.append(row)
 	var cleared := _clear_lines(board)
 	state.board = board
 	if cleared > 0:
@@ -401,6 +410,12 @@ func _lock_piece() -> void:
 	if cleared > 0 and _is_board_empty():
 		state.perfectClears = int(state.get("perfectClears", 0)) + 1
 		state.score = int(state.score) + int(config.get("perfectClearBonus", 1200))
+	state.events = (state.get("events", []) as Array) + [{
+		"type": "line_clear" if cleared > 0 else "lock",
+		"rows": clearing_rows,
+		"count": cleared,
+		"combo": int(state.get("combo", 0)),
+	}]
 	state.active = {}
 	_drop_accum = 0.0
 	state.lockTimer = 0.0
@@ -520,6 +535,13 @@ func _finish(reason: String) -> void:
 	state.reason = reason
 	state.winner = -1
 	state.active = {}
+	state.events = (state.get("events", []) as Array) + [{"type": "finished", "reason": reason}]
+
+
+func drain_events() -> Array:
+	var value: Array = state.get("events", []).duplicate(true)
+	state.events = []
+	return value
 
 
 func _playing() -> bool:

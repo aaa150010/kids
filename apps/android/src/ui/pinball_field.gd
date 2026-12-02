@@ -106,6 +106,8 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if _screen_paused():
+		return
 	var frame := clampf(delta, 0.0, 0.1)
 	_clock += frame
 	_notice_time = maxf(0.0, _notice_time - frame)
@@ -113,6 +115,15 @@ func _process(delta: float) -> void:
 		fx.tick(frame)
 	_update_ball_trail(frame)
 	queue_redraw()
+
+
+func _screen_paused() -> bool:
+	var node := get_parent()
+	while node != null:
+		if node is NativeGameScreen:
+			return node.paused
+		node = node.get_parent()
+	return false
 
 
 func _update_ball_trail(delta: float) -> void:
@@ -315,6 +326,7 @@ func consume_events(events: Array) -> void:
 				FeedbackKit.haptic(6)
 			"all_targets":
 				if is_instance_valid(fx):
+					fx.emit_confetti(point, Color("#ffe692"), 28)
 					fx.ring(_world_to_pixel(Vector2(0.5, 0.35)), Color("#ffe58c"), 64.0, 0.8, 5.0)
 					fx.emit_burst(point, Color("#ffe692"), 24, {"speed": 104.0, "spread": TAU, "life": 0.72, "size": 3.8, "kind": "star"})
 					fx.popup("全部点亮！", point + Vector2(0, -28), Color("#fff4bd"), 25, 0.9)
@@ -406,6 +418,7 @@ func consume_events(events: Array) -> void:
 				_celebrate = true
 				_trail_active = false
 				if is_instance_valid(fx):
+					fx.emit_confetti(point, Color("#ffe390"), 36)
 					fx.end_trail("pinball")
 					fx.ring(_world_to_pixel(Vector2(0.5, 0.45)), Color("#ffe58a"), 80.0, 1.0, 5.0)
 					for index in 8:
@@ -538,11 +551,13 @@ func _draw_targets(shake: Vector2) -> void:
 	var table: Dictionary = engine.state.get("level", {})
 	var target_defs_value: Variant = table.get("targets", [])
 	var target_defs: Array = target_defs_value if target_defs_value is Array else []
+	var centers: Array[Vector2] = []
 	for raw in progress:
 		if not raw is Dictionary:
 			continue
 		var target: Dictionary = raw
 		var center := _world_to_pixel(Vector2(float(target.get("x", 0.5)), float(target.get("y", 0.2)))) + shake
+		centers.append(center)
 		var lit := bool(target.get("lit", false))
 		var target_radius := 0.018
 		var target_index := int(target.get("index", -1))
@@ -570,6 +585,20 @@ func _draw_targets(shake: Vector2) -> void:
 			12,
 			Color("#fff1c6") if lit else Color("#d9c7ef")
 		)
+	for index in range(1, centers.size()):
+		var from := centers[index - 1]
+		var to := centers[index]
+		var segment := to - from
+		var segment_length := segment.length()
+		if segment_length < 4.0:
+			continue
+		var direction := segment / segment_length
+		var dash_count := maxi(2, int(segment_length / 14.0))
+		for dash in dash_count:
+			if dash % 2 != 0:
+				continue
+			var start := from + direction * (float(dash) / float(dash_count) * segment_length)
+			draw_line(start, start + direction * minf(7.0, segment_length * 0.08), Color(accent, 0.16), 1.5, true)
 
 
 func _draw_mechanisms(shake: Vector2) -> void:

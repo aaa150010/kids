@@ -1,6 +1,8 @@
 class_name NativeSentenceTrainGame
 extends NativeGameScreen
 
+# reference-matrix.json#games.sentence_train -> GCompris reading feedback
+# (AGPL, behavior-only) plus Simon Tatham's Puzzles interaction state (MIT).
 const FALLBACK_ID := "sentence_train"
 const FALLBACK_TITLE := "句子小火车"
 const FALLBACK_ACCENT := "#a35a2d"
@@ -344,6 +346,7 @@ func _on_chunk_pressed(chunk_id: String) -> void:
 		return
 	var result := engine.handle_input({"type": "place_chunk", "chunkId": chunk_id})
 	if not bool(result.get("ok", false)):
+		board.reject_drop(chunk_id)
 		show_toast(str(result.get("message", "这张词卡现在放不上去。")))
 		return
 	Speech.stop_owner(SPEECH_CARDS)
@@ -380,6 +383,7 @@ func _on_chunk_dropped(chunk_id: String, slot_index: int, source: String) -> voi
 		"index": slot_index,
 	})
 	if not bool(result.get("ok", false)):
+		board.reject_drop(chunk_id)
 		show_toast(str(result.get("message", "这张词卡不能放到这里。")))
 		return
 	if source == "car" and not bool(result.get("changed", true)):

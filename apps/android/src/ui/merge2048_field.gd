@@ -19,6 +19,13 @@ var _last_touch_msec := -1000
 var _mouse_down := false
 var _resolution_time := 0.0
 var _resolution: Dictionary = {}
+var _clock := 0.0
+var _effects: Array = []
+var _effect_cursor := 0
+var _shake := Vector2.ZERO
+var _shake_time := 0.0
+
+const MAX_EFFECTS := 48
 
 const TILE_COLORS := {
 	2: Color("#f8f1db"),
@@ -41,10 +48,16 @@ func _ready() -> void:
 	clip_contents = true
 	resized.connect(_layout)
 	_layout()
+	_ensure_effects()
 
 
 func bind(value) -> void:
 	engine = value
+	_effects.clear()
+	_effect_cursor = 0
+	_ensure_effects()
+	_shake = Vector2.ZERO
+	_shake_time = 0.0
 	_layout()
 	queue_redraw()
 
@@ -89,6 +102,21 @@ func consume_events(events: Array) -> void:
 		if event is Dictionary and str(event.get("type", "")) == "resolution":
 			_resolution = event.duplicate(true)
 			_resolution_time = 0.001
+			var merges: Array = event.get("merges", [])
+			for merge_value in merges:
+				if not merge_value is Dictionary:
+					continue
+				var merge: Dictionary = merge_value
+				var index := int(merge.get("index", -1))
+				if index < 0:
+					continue
+				var value := int(merge.get("value", 0))
+				_add_effect("merge", _cell_center(index), 0.62, {
+					"color": TILE_COLORS.get(value, accent),
+					"value": value,
+				})
+			if not merges.is_empty():
+				_shake_time = maxf(_shake_time, 0.12)
 			break
 	queue_redraw()
 
@@ -98,19 +126,49 @@ func is_resolving() -> bool:
 
 
 func _process(delta: float) -> void:
+	if _parent_paused():
+		return
+	_clock += delta
+	_shake_time = maxf(0.0, _shake_time - delta)
+	_shake = Vector2.ZERO if _shake_time <= 0.0 else Vector2(
+		randf_range(-1.0, 1.0) * _shake_time * 15.0,
+		randf_range(-1.0, 1.0) * _shake_time * 15.0
+	)
+	var active := _shake_time > 0.0
+	for effect in _effects:
+		if not bool(effect.get("active", false)):
+			continue
+		effect.age = float(effect.get("age", 0.0)) + delta
+		if float(effect.age) >= float(effect.get("life", 0.5)):
+			effect.active = false
+		else:
+			active = true
 	if _resolution.is_empty():
+		if active:
+			queue_redraw()
 		return
 	_resolution_time = minf(0.52, _resolution_time + clampf(delta, 0.0, 0.1))
 	if _resolution_time >= 0.52:
 		_resolution = {}
-	queue_redraw()
+	if active or not _resolution.is_empty():
+		queue_redraw()
+
+
+func _parent_paused() -> bool:
+	var owner := get_parent()
+	while owner != null:
+		if owner is NativeGameScreen:
+			return owner.paused
+		owner = owner.get_parent()
+	return false
 
 
 func _draw() -> void:
 	if engine == null or engine.state.is_empty() or _cell <= 1.0:
 		return
-	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(accent, Color("#1d3d38"), 0.28), 26, PlaygroundUI.mix(accent, Color.WHITE, 0.30), 3), _board_rect.grow(14.0))
-	draw_style_box(PlaygroundUI.style(Color("#f7f4e8"), 20, PlaygroundUI.mix(accent, Color.WHITE, 0.34), 1), _board_rect)
+	var shake := _shake
+	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(accent, Color("#1d3d38"), 0.28), 26, PlaygroundUI.mix(accent, Color.WHITE, 0.30), 3), Rect2(_board_rect.position + shake, _board_rect.size).grow(14.0))
+	draw_style_box(PlaygroundUI.style(Color("#f7f4e8"), 20, PlaygroundUI.mix(accent, Color.WHITE, 0.34), 1), Rect2(_board_rect.position + shake, _board_rect.size))
 	var draw_board: Array = engine.state.get("board", [])
 	if is_resolving():
 		if _resolution_time < 0.11:
@@ -125,7 +183,7 @@ func _draw() -> void:
 		for x in 4:
 			var cell_index := y * 4 + x
 			var value := int(draw_board[cell_index]) if cell_index < draw_board.size() else 0
-			var rect := Rect2(_origin + Vector2(float(x), float(y)) * (_cell + _gap), Vector2.ONE * _cell)
+			var rect := Rect2(_origin + Vector2(float(x), float(y)) * (_cell + _gap) + shake, Vector2.ONE * _cell)
 			_draw_tile(rect, value)
 			if is_resolving() and _resolution_time >= 0.25 and _resolution_time < 0.42:
 				for merge_event in _resolution.get("merges", []):
@@ -143,6 +201,7 @@ func _draw() -> void:
 					draw_arc(spawn_rect.get_center(), spawn_rect.size.x * (0.54 - scale * 0.18), 0.0, TAU, 28, Color(accent, 0.75 * (1.0 - scale * 0.35)), 3.0, true)
 	if str(engine.state.get("phase", "")) == "result":
 		draw_string(PlaygroundUI.font(), Vector2(_board_rect.position.x, _board_rect.end.y + 30.0), "没有可以合并的数字啦", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, accent)
+	_draw_effects(shake)
 
 
 func _draw_tile(rect: Rect2, value: int) -> void:
@@ -158,6 +217,59 @@ func _draw_tile(rect: Rect2, value: int) -> void:
 	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	draw_string(font, rect.get_center() + Vector2(-width * 0.5, font_size * 0.34), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, text_color)
 	draw_line(rect.position + Vector2(9, 9), rect.position + Vector2(rect.size.x - 9, 9), Color(1, 1, 1, 0.24), 1.5, true)
+
+
+func _draw_effects(shake: Vector2) -> void:
+	for effect in _effects:
+		if not bool(effect.get("active", false)):
+			continue
+		var ratio := clampf(float(effect.get("age", 0.0)) / maxf(0.04, float(effect.get("life", 0.5))), 0.0, 1.0)
+		var center := Vector2(effect.get("position", Vector2.ZERO)) + shake
+		var tint: Color = effect.get("color", accent)
+		match str(effect.get("kind", "")):
+			"merge":
+				draw_arc(center, _cell * (0.28 + ratio * 0.45), 0, TAU, 28, Color(tint, (1.0 - ratio) * 0.82), 3.2, true)
+				var text := "+%s" % int(effect.get("value", 0))
+				draw_string(
+					PlaygroundUI.font(),
+					center + Vector2(-42, -_cell * (0.40 + ratio * 0.48)),
+					text,
+					HORIZONTAL_ALIGNMENT_CENTER,
+					84,
+					18,
+					Color(tint.darkened(0.30), 1.0 - ratio)
+				)
+
+
+func _add_effect(kind: String, position: Vector2, life: float, data: Dictionary = {}) -> void:
+	var effect: Dictionary = _effects[_effect_cursor]
+	effect.active = true
+	effect.kind = kind
+	effect.position = position
+	effect.age = 0.0
+	effect.life = life
+	for key in data:
+		effect[key] = data[key]
+	_effect_cursor = (_effect_cursor + 1) % _effects.size()
+
+
+func _ensure_effects() -> void:
+	while _effects.size() < MAX_EFFECTS:
+		_effects.append({
+			"active": false,
+			"kind": "",
+			"position": Vector2.ZERO,
+			"age": 0.0,
+			"life": 0.5,
+			"color": accent,
+			"value": 0,
+		})
+
+
+func _cell_center(index: int) -> Vector2:
+	var column := index % 4
+	var row := int(index / 4)
+	return Vector2(_origin + Vector2(float(column), float(row)) * (_cell + _gap) + Vector2.ONE * _cell * 0.5)
 
 
 func _gui_input(event: InputEvent) -> void:

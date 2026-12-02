@@ -111,6 +111,13 @@ func release() -> Dictionary:
 	player.charge = 0.0
 	state.player = player
 	state.jumps = int(state.get("jumps", 0)) + 1
+	state.events = (state.get("events", []) as Array) + [{
+		"type": "jump",
+		"charge": charge,
+		"power": power,
+		"x": float(player.get("x", 0.0)),
+		"y": float(player.get("y", PLATFORM_Y)),
+	}]
 	return {"ok": true, "changed": true, "charge": charge, "power": power}
 
 
@@ -123,6 +130,7 @@ func cancel_charge() -> Dictionary:
 	player.charging = false
 	player.charge = 0.0
 	state.player = player
+	state.events = (state.get("events", []) as Array) + [{"type": "cancel"}]
 	return {"ok": true, "changed": true, "cancelled": true}
 
 
@@ -315,6 +323,11 @@ func _finish(reason: String) -> void:
 	state.phase = "result"
 	state.reason = reason
 	state.winner = -1
+	state.events = (state.get("events", []) as Array) + [{
+		"type": "failed",
+		"x": float((state.get("player", {}) as Dictionary).get("x", 0.0)),
+		"y": float((state.get("player", {}) as Dictionary).get("y", 1.1)),
+	}]
 
 
 func _make_config(content: Dictionary, difficulty: String) -> Dictionary:

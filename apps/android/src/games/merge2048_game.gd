@@ -139,9 +139,19 @@ func _do_action(action: Dictionary) -> void:
 		show_toast(str(result.get("message", "现在不能这样操作")))
 		return
 	if bool(result.get("changed", false)):
+		var merged := false
+		for event in result.get("events", []):
+			if event is Dictionary and not (event.get("merges", []) as Array).is_empty():
+				merged = true
+				break
 		if field != null and is_instance_valid(field):
 			field.consume_events(result.get("events", []))
-		SfxMap.play(&"move" if str(action.get("type", "")) == "move" else &"tap")
+		var sound := &"pair"
+		if not merged:
+			sound = &"move" if str(action.get("type", "")) == "move" else &"tap"
+		SfxMap.play(sound)
+		if merged:
+			FeedbackKit.haptic(5)
 		_save("数字合并岛操作保存")
 		_refresh()
 	if str(engine.state.get("phase", "")) == "result":

@@ -11,6 +11,7 @@ var hud: ArcadeHud
 var _save_clock := 0.0
 var _finished := false
 var _best_score := 0
+var _result_delay := 0.0
 
 
 func _ready() -> void:
@@ -81,7 +82,15 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if paused or not is_instance_valid(field) or is_input_blocked():
 		return
-	if str(engine.state.get("phase", "")) == "playing":
+	var phase := str(engine.state.get("phase", ""))
+	if phase == "result":
+		if _result_delay > 0.0:
+			_result_delay = maxf(0.0, _result_delay - delta)
+			field.queue_redraw()
+			return
+		_show_result()
+		return
+	if phase == "playing":
 		engine.tick(delta)
 		var events: Array = engine.drain_events()
 		if not events.is_empty():
@@ -94,7 +103,7 @@ func _process(delta: float) -> void:
 		_refresh()
 		if str(engine.state.get("phase", "")) == "result":
 			_save("云朵飞行队本局结束", false)
-			_show_result()
+			_result_delay = 0.64
 	else:
 		_save_clock = 0.0
 

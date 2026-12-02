@@ -30,6 +30,11 @@ var _hold_delay := 0.0
 var _hold_timer := 0.0
 var _patrol_offsets: Array[Vector2] = []
 var _clock := 0.0
+var _trail: Array = []
+var _effect_pulses: Array = []
+var _blocked_cell := Vector2i(-1, -1)
+var _blocked_started := -100.0
+var _goal_ready_started := -100.0
 
 
 func _ready() -> void:
@@ -50,6 +55,10 @@ func configure(value: Dictionary, tint: Color, soft_tint: Color) -> void:
 	_held_direction = ""
 	_player_offset = Vector2.ZERO
 	_patrol_offsets.clear()
+	_trail.clear()
+	_effect_pulses.clear()
+	_blocked_cell = Vector2i(-1, -1)
+	_goal_ready_started = -100.0
 	_layout()
 	queue_redraw()
 
@@ -57,12 +66,33 @@ func configure(value: Dictionary, tint: Color, soft_tint: Color) -> void:
 func set_state(value: Dictionary) -> void:
 	var previous_player: Vector2i = _point(state.get("player", {})) if not state.is_empty() else Vector2i(-1, -1)
 	var previous_patrols: Array = state.get("patrols", []) if not state.is_empty() else []
+	var previous_keys: Array = state.get("keysCollected", []) if not state.is_empty() else []
+	var previous_doors: Array = state.get("doorsOpen", []) if not state.is_empty() else []
+	var previous_goal_ready := bool(state.get("_goalReady", false)) if not state.is_empty() else false
 	state = value.duplicate(true)
 	var next_player: Vector2i = _point(state.get("player", {}))
 	if previous_player.x >= 0 and next_player != previous_player:
 		_player_offset = Vector2(previous_player - next_player) * _cell_size
+		_trail.append({"cell": previous_player, "started": _clock})
+		while _trail.size() > 12:
+			_trail.pop_front()
 	if state.get("level") is Dictionary:
 		level = state.level.duplicate(true)
+	for identifier in state.get("keysCollected", []):
+		if identifier in previous_keys:
+			continue
+		var key_position := _definition_position(level.get("keys", []), str(identifier))
+		if key_position.x >= 0:
+			_effect_pulses.append({"kind": "key", "cell": key_position, "started": _clock})
+	for identifier in state.get("doorsOpen", []):
+		if identifier in previous_doors:
+			continue
+		var door_position := _definition_position(level.get("doors", []), str(identifier))
+		if door_position.x >= 0:
+			_effect_pulses.append({"kind": "door", "cell": door_position, "started": _clock})
+	var goal_ready := bool(state.get("_goalReady", false))
+	if goal_ready and not previous_goal_ready:
+		_goal_ready_started = _clock
 	var sources: Array = level.get("patrols", [])
 	if _patrol_offsets.size() != sources.size():
 		_patrol_offsets.resize(sources.size())
@@ -98,7 +128,15 @@ func cancel_gesture() -> void:
 
 
 func _process(delta: float) -> void:
+	if TabletopLayout.input_blocked(self):
+		return
 	_clock += delta
+	for index in range(_trail.size() - 1, -1, -1):
+		if _clock - float(_trail[index].get("started", 0.0)) > 1.1:
+			_trail.remove_at(index)
+	for index in range(_effect_pulses.size() - 1, -1, -1):
+		if _clock - float(_effect_pulses[index].get("started", 0.0)) > 1.15:
+			_effect_pulses.remove_at(index)
 	if _player_offset.length_squared() > 0.01:
 		_player_offset = _player_offset.move_toward(Vector2.ZERO, delta * _cell_size * 10.0)
 		queue_redraw()
@@ -106,6 +144,8 @@ func _process(delta: float) -> void:
 		if _patrol_offsets[index].length_squared() <= 0.01:
 			continue
 		_patrol_offsets[index] = _patrol_offsets[index].move_toward(Vector2.ZERO, delta * _cell_size * 10.0)
+		queue_redraw()
+	if not _trail.is_empty() or not _effect_pulses.is_empty() or _clock - _blocked_started < 0.42 or _clock - _goal_ready_started < 1.1:
 		queue_redraw()
 	if _held_direction.is_empty() or not interactive or _blocked():
 		return
@@ -116,6 +156,20 @@ func _process(delta: float) -> void:
 	if _hold_timer <= 0.0:
 		_hold_timer = 0.13
 		direction_selected.emit(_held_direction)
+
+
+func bump(direction: String) -> void:
+	var movement: Vector2i = {
+		"up": Vector2i.UP,
+		"down": Vector2i.DOWN,
+		"left": Vector2i.LEFT,
+		"right": Vector2i.RIGHT,
+	}.get(direction, Vector2i.ZERO)
+	if movement == Vector2i.ZERO:
+		return
+	_blocked_cell = _point(state.get("player", {})) + movement
+	_blocked_started = _clock
+	queue_redraw()
 
 
 func _notification(what: int) -> void:
@@ -192,8 +246,11 @@ func _draw() -> void:
 	_draw_keys()
 	_draw_doors()
 	_draw_stars()
+	_draw_movement_trail()
 	_draw_patrols()
 	_draw_player()
+	_draw_effect_pulses()
+	_draw_blocked_feedback()
 	_draw_partner_goal()
 	_draw_dpad()
 	_draw_hint()
@@ -252,6 +309,10 @@ func _draw_goal() -> void:
 	draw_arc(rect.get_center() + Vector2(0, rect.size.y * 0.03), rect.size.x * 0.11, 0.1, PI - 0.1, 18, Color("#7a5b22"), maxf(1.5, _cell_size * 0.035), true)
 	if ready:
 		draw_arc(rect.get_center(), rect.size.x * 0.43, 0, TAU, 28, Color("#fff6b0"), maxf(2.0, _cell_size * 0.045), true)
+		var ready_age := _clock - _goal_ready_started
+		if ready_age >= 0.0 and ready_age < 1.1:
+			var ratio := clampf(ready_age / 1.1, 0.0, 1.0)
+			draw_arc(rect.get_center(), rect.size.x * (0.44 + ratio * 0.42), 0, TAU, 34, Color("#fff2a6", 0.64 * (1.0 - ratio)), maxf(2.0, _cell_size * 0.05), true)
 
 
 func _draw_keys() -> void:
@@ -260,7 +321,7 @@ func _draw_keys() -> void:
 		if not raw is Dictionary or str(raw.get("id", "")) in collected:
 			continue
 		var rect := _cell_rect(_point(raw))
-		var center := rect.get_center()
+		var center := rect.get_center() + Vector2(0, sin(_clock * 4.0 + float(_point(raw).x)) * 1.5)
 		var ring := rect.size.x * 0.16
 		draw_arc(center + Vector2(-rect.size.x * 0.10, -rect.size.y * 0.06), ring, 0, TAU, 20, Color("#8c6724"), maxf(2.0, _cell_size * 0.055), true)
 		draw_line(center + Vector2(-rect.size.x * 0.01, -rect.size.y * 0.01), center + Vector2(rect.size.x * 0.22, rect.size.y * 0.17), Color("#8c6724"), maxf(2.0, _cell_size * 0.055), true)
@@ -317,6 +378,51 @@ func _draw_patrols() -> void:
 		draw_circle(center + Vector2(-rect.size.x * 0.07, -rect.size.y * 0.04), maxf(1.5, rect.size.x * 0.035), Color("#5f3f25"))
 		draw_circle(center + Vector2(rect.size.x * 0.07, -rect.size.y * 0.04), maxf(1.5, rect.size.x * 0.035), Color("#5f3f25"))
 		draw_line(center + Vector2(-rect.size.x * 0.08, rect.size.y * 0.08), center + Vector2(rect.size.x * 0.08, rect.size.y * 0.08), Color("#7c4e28"), maxf(1.5, rect.size.x * 0.035), true)
+
+
+func _draw_movement_trail() -> void:
+	for entry in _trail:
+		var cell: Vector2i = entry.get("cell", Vector2i(-1, -1))
+		if cell.x < 0:
+			continue
+		var age := _clock - float(entry.get("started", 0.0))
+		var life := clampf(1.0 - age / 1.1, 0.0, 1.0)
+		var center := _cell_rect(cell).get_center()
+		var side := Vector2(-_cell_size * 0.12, _cell_size * 0.12)
+		draw_circle(center - side, maxf(1.5, _cell_size * 0.035), Color(accent.darkened(0.25), 0.22 * life))
+		draw_circle(center + side, maxf(1.5, _cell_size * 0.035), Color(accent.darkened(0.25), 0.22 * life))
+
+
+func _draw_effect_pulses() -> void:
+	for entry in _effect_pulses:
+		var cell: Vector2i = entry.get("cell", Vector2i(-1, -1))
+		if cell.x < 0:
+			continue
+		var age := _clock - float(entry.get("started", 0.0))
+		if age < 0.0 or age > 1.15:
+			continue
+		var ratio := clampf(age / 1.15, 0.0, 1.0)
+		var center := _cell_rect(cell).get_center()
+		var tint := Color("#e3b638") if str(entry.get("kind", "")) == "key" else Color("#cf9654")
+		draw_arc(center, _cell_size * (0.20 + ratio * 0.40), 0, TAU, 28, Color(tint, 0.72 * (1.0 - ratio)), maxf(2.0, _cell_size * 0.045), true)
+		var count := maxi(4, int(round(10.0 * clampf(RuntimeQuality.effects_scale, 0.35, 1.0))))
+		for index in count:
+			var angle := TAU * float(index) / float(count)
+			var distance := _cell_size * (0.12 + ratio * 0.36)
+			draw_circle(center + Vector2(cos(angle), sin(angle)) * distance, maxf(1.2, _cell_size * 0.020 * (1.0 - ratio)), Color(tint, 0.54 * (1.0 - ratio)))
+
+
+func _draw_blocked_feedback() -> void:
+	var age := _clock - _blocked_started
+	if _blocked_cell.x < 0 or age < 0.0 or age > 0.42:
+		return
+	var rect := _cell_rect(_blocked_cell).grow(-_cell_size * 0.12)
+	var strength := 1.0 - age / 0.42
+	rect.position.x += sin(age * 95.0) * 3.5 * strength
+	draw_style_box(PlaygroundUI.style(Color("#c75f4710"), 8, Color("#b64f3c", 0.78 * strength), 3), rect)
+	var inset := _cell_size * 0.28
+	draw_line(rect.position + Vector2(inset, inset), rect.end - Vector2(inset, inset), Color("#b64f3c", strength), 3.0, true)
+	draw_line(Vector2(rect.end.x - inset, rect.position.y + inset), Vector2(rect.position.x + inset, rect.end.y - inset), Color("#b64f3c", strength), 3.0, true)
 
 
 func _draw_player() -> void:
@@ -504,6 +610,13 @@ func _star(center: Vector2, radius: float, fill: Color, outline: Color) -> void:
 	draw_colored_polygon(points, fill)
 	points.append(points[0])
 	draw_polyline(points, outline, maxf(1.0, radius * 0.12), true)
+
+
+func _definition_position(entries: Array, identifier: String) -> Vector2i:
+	for raw in entries:
+		if raw is Dictionary and str(raw.get("id", "")) == identifier:
+			return _point(raw)
+	return Vector2i(-1, -1)
 
 
 func _draw_soft_ellipse(center: Vector2, radii: Vector2, color: Color) -> void:

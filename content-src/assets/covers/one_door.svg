@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="576" viewBox="0 0 1024 576">
+  <defs>
+    <linearGradient id="room" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#7a4c3a"/>
+      <stop offset="1" stop-color="#302934"/>
+    </linearGradient>
+    <linearGradient id="door" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#f1c96a"/>
+      <stop offset="1" stop-color="#b47731"/>
+    </linearGradient>
+    <pattern id="tiles" width="64" height="64" patternUnits="userSpaceOnUse">
+      <rect width="64" height="64" fill="#f0e8da"/>
+      <path d="M0 63h64M63 0v64" stroke="#d9cdbb" stroke-width="2"/>
+    </pattern>
+  </defs>
+  <rect width="1024" height="576" rx="44" fill="url(#room)"/>
+  <path d="M82 72h860v430H82z" rx="26" fill="url(#tiles)" stroke="#d9c3a9" stroke-width="8"/>
+  <path d="M82 72h60v430H82zM882 72h60v430h-60z" fill="#5c453a"/>
+  <path d="M770 178h120v280H770z" rx="16" fill="url(#door)" stroke="#6d4928" stroke-width="10"/>
+  <circle cx="858" cy="324" r="9" fill="#5d3a20"/>
+  <path d="M100 426h150v20H100zM282 374h122v20H282zM458 320h132v20H458z" fill="#6b5648"/>
+  <g fill="#cf6657">
+    <path d="M170 426l15-30 15 30zM205 426l15-30 15 30zM318 374l15-30 15 30zM492 320l15-30 15 30z"/>
+  </g>
+  <g>
+    <circle cx="164" cy="378" r="31" fill="#ef8e47" stroke="#843f2d" stroke-width="7"/>
+    <circle cx="154" cy="372" r="5" fill="#fff9ed"/><circle cx="174" cy="372" r="5" fill="#fff9ed"/>
+    <path d="M154 390c8 7 14 7 22 0" fill="none" stroke="#fff9ed" stroke-width="4"/>
+  </g>
+  <g>
+    <circle cx="341" cy="330" r="31" fill="#5bb4dc" stroke="#285278" stroke-width="7"/>
+    <circle cx="331" cy="324" r="5" fill="#fff9ed"/><circle cx="351" cy="324" r="5" fill="#fff9ed"/>
+    <path d="M331 342c8 7 14 7 22 0" fill="none" stroke="#fff9ed" stroke-width="4"/>
+  </g>
+  <circle cx="590" cy="216" r="52" fill="#d25f52" opacity=".18"/>
+  <circle cx="590" cy="216" r="28" fill="#d25f52"/>
+  <path d="M590 180v-30M590 282v-30M554 216h-30M656 216h-30" stroke="#d25f52" stroke-width="8" stroke-linecap="round"/>
+  <text x="512" y="532" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="34" font-weight="700" fill="#fff9ed">门里门外 · 看清机关再出发</text>
+</svg>

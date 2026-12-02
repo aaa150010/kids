@@ -37,6 +37,7 @@ var _last_powered_goals := {}
 var _goal_celebrate_at := {}
 var _rotation_anim: Dictionary = {}
 var _last_piece_signature: Array = []
+var _fault_started := -100.0
 
 
 func _ready() -> void:
@@ -57,6 +58,7 @@ func bind(value: CircuitRules) -> void:
 	_goal_celebrate_at.clear()
 	_rotation_anim.clear()
 	_last_piece_signature = _piece_signature()
+	_fault_started = _clock
 	if engine != null:
 		for index in engine.goal_count():
 			_last_powered_goals[index] = engine.goal_is_powered(index)
@@ -75,6 +77,8 @@ func set_interactive(value: bool) -> void:
 
 
 func set_feedback(value_fault: int, value_hint: int) -> void:
+	if value_fault != fault_index:
+		_fault_started = _clock
 	fault_index = value_fault
 	hint_index = value_hint
 	queue_redraw()
@@ -99,7 +103,7 @@ func _on_resized() -> void:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
-	if not interactive:
+	if not interactive or TabletopLayout.input_blocked(self):
 		return
 	_clock += delta
 	_detect_piece_changes()
@@ -771,6 +775,14 @@ func _draw_feedback(layout: Dictionary) -> void:
 		var center := cell_center(int(piece.x), int(piece.y))
 		var pulse := 0.5 + 0.5 * sin(_clock * 4.0)
 		draw_arc(center, cell * (0.45 + pulse * 0.035), 0, TAU, 30, Color("#d08a24", 0.82), maxf(2.0, cell * 0.035), true)
+		var fault_age := _clock - _fault_started
+		if fault_age >= 0.0 and fault_age < 0.48:
+			var strength := 1.0 - fault_age / 0.48
+			for spark in 7:
+				var angle := TAU * float(spark) / 7.0 + 0.19
+				var inner := center + Vector2(cos(angle), sin(angle)) * cell * 0.34
+				var outer := center + Vector2(cos(angle), sin(angle)) * cell * (0.48 + fault_age * 0.35)
+				draw_line(inner, outer, Color("#f2b83f", 0.86 * strength), maxf(1.2, cell * 0.018), true)
 		var marker := center + Vector2(cell * 0.32, -cell * 0.32)
 		draw_circle(marker, cell * 0.11, Color("#d08a24"))
 		draw_line(marker + Vector2(0, -cell * 0.045), marker + Vector2(0, cell * 0.015), Color.WHITE, maxf(2.0, cell * 0.022), true)

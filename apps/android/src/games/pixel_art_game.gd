@@ -1,6 +1,8 @@
 class_name NativePixelArtGame
 extends NativeGameScreen
 
+# reference-matrix.json#games.pixel_art -> Pixelorama (MIT): continuous brush,
+# pan/zoom, palette and undo-stack organization. Artwork and UI are original.
 const RULES = preload("res://src/games/pixel_art_rules.gd")
 const BOARD = preload("res://src/ui/pixel_art_board.gd")
 const CONTENT_PATH := "res://content/pixel_art.json"

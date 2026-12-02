@@ -1,6 +1,8 @@
 class_name NativeSlidePuzzleGame
 extends NativeGameScreen
 
+# reference-matrix.json#games.slide_puzzle -> Simon Tatham's Puzzles / Fifteen
+# (MIT): deterministic sliding and solvable-board input. This implementation is independent.
 const RULES = preload("res://src/games/slide_puzzle_rules.gd")
 const BOARD = preload("res://src/ui/slide_puzzle_board.gd")
 const CONTENT_PATH := "res://content/slide_puzzle.json"
@@ -309,6 +311,7 @@ func _move(index: int) -> void:
 	if not bool(result.get("ok", false)):
 		SfxMap.play(&"error")
 		FeedbackKit.haptic(7)
+		board.bump(index)
 		show_toast(str(result.get("message", "这一格现在不能滑")))
 		return
 	if str(result.get("event", "")) == "finished":

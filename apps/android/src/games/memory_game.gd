@@ -14,6 +14,8 @@ class ConfettiFx:
 		z_index = 95
 
 	func _process(delta: float) -> void:
+		if _screen_paused():
+			return
 		if _pieces.is_empty():
 			# 等拿到有效尺寸后再生成纸屑
 			if size.x < 8.0 or size.y < 8.0:
@@ -38,6 +40,14 @@ class ConfettiFx:
 		if _elapsed >= DURATION:
 			queue_free()
 
+	func _screen_paused() -> bool:
+		var node := get_parent()
+		while node != null:
+			if node is NativeGameScreen:
+				return node.paused
+			node = node.get_parent()
+		return false
+
 	func _draw() -> void:
 		# 最后 0.5 秒整体淡出
 		var fade := clampf((DURATION - _elapsed) / 0.5, 0.0, 1.0)
@@ -48,6 +58,56 @@ class ConfettiFx:
 			draw_set_transform(Vector2(piece.x, piece.y), float(piece.rot), Vector2.ONE)
 			draw_rect(Rect2(-half, -half * 0.6, half * 2.0, half * 1.2), tint)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## 配对轨迹：两张牌之间短暂连线并在中点弹出结算字，对应成熟翻牌游戏的配对确认反馈。
+class PairLinkFx:
+	extends Control
+	var start_point := Vector2.ZERO
+	var end_point := Vector2.ZERO
+	var tint := Color("#8ead28")
+	var progress := 0.0
+	var label_text := "配对成功"
+	var _animation: Tween
+
+	func launch(from: Vector2, to: Vector2, color: Color, text: String, owner: Node) -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		z_index = 72
+		start_point = from
+		end_point = to
+		tint = color
+		label_text = text
+		_animation = create_tween()
+		MotionKit.adopt(owner, _animation)
+		_animation.tween_method(_advance, 0.0, 1.0, 0.52).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_animation.tween_callback(queue_free)
+
+	func _advance(value: float) -> void:
+		progress = value
+		queue_redraw()
+
+	func _draw() -> void:
+		var alpha := clampf(1.0 - maxf(0.0, progress - 0.58) / 0.42, 0.0, 1.0)
+		var reveal := clampf(progress / 0.34, 0.0, 1.0)
+		var line_end := start_point.lerp(end_point, reveal)
+		var control := (start_point + end_point) * 0.5 + Vector2(0, -24)
+		var points := PackedVector2Array()
+		for index in 15:
+			var t := float(index) / 14.0
+			var point := start_point.lerp(control, t).lerp(control.lerp(end_point, t), t)
+			if t <= reveal:
+				points.append(point)
+		if points.size() >= 2:
+			draw_polyline(points, Color(tint, 0.82 * alpha), 4.0, true)
+			draw_circle(points[points.size() - 1], 8.0 + sin(progress * PI) * 5.0, Color(Color.WHITE, 0.72 * alpha))
+		if progress > 0.3:
+			var center := (start_point + end_point) * 0.5 + Vector2(0, -18.0 - progress * 16.0)
+			var font := PlaygroundUI.font()
+			var font_size := 18
+			var text_width := font.get_string_size(label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+			var rect := Rect2(center - Vector2(text_width * 0.5 + 12.0, 17.0), Vector2(text_width + 24.0, 30.0))
+			draw_style_box(PlaygroundUI.style(Color(1, 1, 1, 0.92 * alpha), 15, Color(tint, 0.5 * alpha), 2), rect)
+			draw_string(font, rect.position + Vector2(12, 20), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(tint, alpha))
 
 
 var engine := MemoryRules.new()
@@ -151,6 +211,22 @@ func _build_table() -> void:
 	content_root.add_child(table)
 	status = PlaygroundUI.label("",22,accent,700,true)
 	_on_immersive_changed(immersive)
+	call_deferred("_animate_deal")
+
+
+func _animate_deal() -> void:
+	if not is_inside_tree() or paused or RuntimeQuality.effects_scale <= 0.05:
+		return
+	for index in cards.size():
+		var card := cards[index]
+		MotionKit.kill_owner(card)
+		card.pivot_offset = card.size * 0.5
+		card.modulate.a = 0.0
+		card.scale = Vector2(0.90, 0.90)
+		var animation := MotionKit.tween(card)
+		animation.set_parallel(true)
+		animation.tween_property(card, "modulate:a", 1.0, 0.18).set_delay(index * 0.018)
+		animation.tween_property(card, "scale", Vector2.ONE, 0.24).set_delay(index * 0.018).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _on_immersive_changed(value: bool) -> void:
@@ -254,7 +330,16 @@ func _refresh(animate: bool = true, hold: Array = []) -> void:
 	var who := str(players[current_index].get("name", "玩家")) if not players.is_empty() else "玩家"
 	var current_score := int(engine.state.scores[current_index]) if current_index < engine.state.scores.size() else 0
 	var action := "全部配对完成啦！" if engine.state.phase == "result" else "记住这两个位置" if bool(engine.state.pending) else "翻开一张，找朋友" if engine.state.flipped.is_empty() else "再翻一张，找相同的图案"
-	status.text = "%s · 本局已找 %s 对 · %s" % [who,current_score,action]
+	# M02/M03/M04：回合状态持续显示配对、尝试与提示，错配判定前锁住输入。
+	status.text = "%s · 已找 %s 对 · 步数 %s · 失误 %s · 提示 %s/%s · %s" % [
+		who,
+		current_score,
+		int(engine.state.get("moves", 0)),
+		int(engine.state.get("mistakes", 0)),
+		int(engine.state.get("hints", 0)),
+		int(engine.state.get("hintsMax", 0)),
+		action,
+	]
 	set_stage_status(status.text)
 
 func _flip(index: int) -> void:
@@ -275,7 +360,11 @@ func _hint() -> void:
 		return
 	var result := engine.handle_input({"type":"hint"})
 	if bool(result.ok):
-		_refresh()
+		# 提示先即时揭示目标牌，再单独播放光环；避免翻牌与提示争抢 scale/modulate。
+		_refresh(false)
+		for index in engine.state.peekIndices:
+			if int(index) >= 0 and int(index) < cards.size():
+				cards[int(index)].hint_pulse()
 		Speech.speak("看看这两个位置，记住后自己找一找。")
 	else:
 		show_toast("提示次数已用完，或还有一对没看完。")
@@ -301,6 +390,7 @@ func _process(delta: float) -> void:
 				for index in resolving:
 					if int(index) >= 0 and int(index) < cards.size():
 						cards[int(index)].celebrate()
+				_spawn_pair_link(resolving)
 				_refresh()
 			else:
 				_refresh()
@@ -334,6 +424,24 @@ func _finish() -> void:
 	var layer := open_modal("全部找到啦！",content,actions)
 	_spawn_confetti(layer)
 	FeedbackKit.success()
+
+
+func _spawn_pair_link(indices: Array) -> void:
+	if indices.size() < 2 or not is_instance_valid(overlay_root):
+		return
+	var first := int(indices[0])
+	var second := int(indices[1])
+	if first < 0 or second < 0 or first >= cards.size() or second >= cards.size():
+		return
+	if not cards[first].is_visible_in_tree() or not cards[second].is_visible_in_tree():
+		return
+	var inverse := overlay_root.get_global_transform_with_canvas().affine_inverse()
+	var first_center: Vector2 = inverse * cards[first].get_global_rect().get_center()
+	var second_center: Vector2 = inverse * cards[second].get_global_rect().get_center()
+	var fx := PairLinkFx.new()
+	fx.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay_root.add_child(fx)
+	fx.launch(first_center, second_center, accent, "+1 配对", self)
 
 ## 在结算面板所在层撒花：全屏自绘纸屑，不拦截点击
 func _spawn_confetti(parent: Control) -> void:

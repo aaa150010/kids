@@ -29,6 +29,8 @@ var _notice := ""
 var _notice_until := 0.0
 var _notice_color := Color.WHITE
 var _music_enabled := true
+var _judgement_effects: Array = []
+var _last_judgement := ""
 
 
 func _ready() -> void:
@@ -63,6 +65,8 @@ func bind(rules: RhythmRules, tint: Color, soft_color: Color) -> void:
 	_beat_song_key = ""
 	_song_offset = 0.0
 	_notice = ""
+	_judgement_effects.clear()
+	_last_judgement = ""
 	queue_redraw()
 
 
@@ -121,6 +125,30 @@ func resume_beat() -> void:
 func show_judgement(lane: int, judgement: String, message: String = "") -> void:
 	if lane >= 0:
 		_lane_glow[lane] = _clock + 0.18
+		var tint: Color = {
+			"perfect": Color("#61b77b"),
+			"good": Color("#e0b84b"),
+			"miss": Color("#db7867"),
+			"stray": Color("#8f8172"),
+		}.get(judgement, accent)
+		_judgement_effects.append({
+			"lane": lane,
+			"judgement": judgement,
+			"age": 0.0,
+			"life": 0.48 if judgement == "perfect" else 0.36,
+			"color": tint,
+		})
+		if judgement == "perfect":
+			_judgement_effects.append({
+				"lane": lane,
+				"judgement": "spark",
+				"age": 0.0,
+				"life": 0.62,
+				"color": Color("#ffd968"),
+			})
+		while _judgement_effects.size() > 24:
+			_judgement_effects.pop_front()
+		_last_judgement = judgement
 	if not message.strip_edges().is_empty():
 		_notice = message
 		_notice_until = _clock + 1.15
@@ -134,12 +162,15 @@ func show_judgement(lane: int, judgement: String, message: String = "") -> void:
 
 
 func _process(delta: float) -> void:
+	if paused:
+		return
 	_clock += delta
 	if engine != null and _notice_until > 0.0 and _clock > _notice_until:
 		_notice = ""
 		_notice_until = 0.0
-	if paused:
-		return
+	for effect in _judgement_effects:
+		effect.age = float(effect.get("age", 0.0)) + delta
+	_judgement_effects = _judgement_effects.filter(func(effect): return float(effect.get("age", 0.0)) < float(effect.get("life", 0.4)))
 	if not paused and engine != null and _music_enabled and str(engine.state.get("phase", "")) == "playing" and float(engine.state.get("countdown", 0.0)) <= 0.0 and not _beat_player.playing:
 		start_beat()
 	queue_redraw()
@@ -254,6 +285,7 @@ func _draw() -> void:
 	_draw_track()
 	_draw_notes()
 	_draw_hit_pads()
+	_draw_judgement_effects()
 	_draw_feedback(width, height)
 	_draw_countdown(width, height)
 
@@ -401,6 +433,23 @@ func _draw_hit_pads() -> void:
 			pad
 		)
 		draw_string(PlaygroundUI.font(), Vector2(pad.position.x + 12.0, pad.position.y + 45.0), str(index + 1), HORIZONTAL_ALIGNMENT_CENTER, pad.size.x - 24.0, 21, PlaygroundUI.INK)
+
+
+func _draw_judgement_effects() -> void:
+	for effect in _judgement_effects:
+		var lane := clampi(int(effect.get("lane", 0)), 0, LANE_COUNT - 1)
+		if _lane_rects.size() <= lane:
+			continue
+		var lane_rect := _lane_rects[lane]
+		var center := Vector2(lane_rect.get_center().x, _hit_y)
+		var ratio := clampf(float(effect.get("age", 0.0)) / maxf(0.04, float(effect.get("life", 0.4))), 0.0, 1.0)
+		var tint: Color = effect.get("color", accent)
+		draw_arc(center, 18.0 + ratio * 34.0, 0, TAU, 30, Color(tint, (1.0 - ratio) * 0.88), 3.0, true)
+		if str(effect.get("judgement", "")) == "spark":
+			for index in 8:
+				var angle := TAU * float(index) / 8.0 + _clock
+				var position := center + Vector2(cos(angle), sin(angle)) * (18.0 + ratio * 36.0)
+				draw_circle(position, maxf(1.2, 3.4 * (1.0 - ratio)), Color(tint, 1.0 - ratio))
 
 
 func _draw_feedback(width: float, height: float) -> void:

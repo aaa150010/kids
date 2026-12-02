@@ -100,7 +100,7 @@ func _process(delta: float) -> void:
 		_save_clock = 0.0
 		_save("草帽地鼠自动保存")
 	if str(engine.state.get("phase", "")) == "result":
-		_show_result()
+		defer_result_dialog(_show_result)
 
 
 func _refresh_hud() -> void:

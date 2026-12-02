@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="576" viewBox="0 0 1024 576">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#31577d"/>
+      <stop offset=".52" stop-color="#513f6f"/>
+      <stop offset="1" stop-color="#a45f50"/>
+    </linearGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#796858"/>
+      <stop offset="1" stop-color="#4a403a"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#fff6c7" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#fff6c7" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1024" height="576" rx="44" fill="url(#sky)"/>
+  <path d="M0 454C116 412 182 438 278 416c97-23 150-86 238-70 99 17 142 76 242 45 91-28 171-15 266 18v167H0z" fill="#20333e" opacity=".62"/>
+  <circle cx="510" cy="96" r="120" fill="url(#glow)"/>
+  <path d="M82 445h860l-34 74H114z" fill="url(#floor)"/>
+  <path d="M176 438V326h170v112M678 438V276h174v162" fill="#62584f" stroke="#342e2b" stroke-width="10"/>
+  <path d="M221 432V356h82v76M730 432V319h78v113" fill="#1c2934" opacity=".75"/>
+  <path d="M82 396h240v24H82zM432 343h170v24H432zM704 306h238v24H704z" fill="#8c765d" stroke="#3e342d" stroke-width="7"/>
+  <path d="M330 456c0-70 148-84 210-14 52 59 130 40 164-18 25-41-7-88-55-84-37 3-58 43-39 74" fill="none" stroke="#67b7df" stroke-width="16" stroke-linecap="round" opacity=".82"/>
+  <path d="M512 456c41-55 99-50 116-9 19 48-38 91-91 74" fill="none" stroke="#f0a14f" stroke-width="16" stroke-linecap="round" opacity=".88"/>
+  <g transform="translate(312 205)">
+    <circle cx="0" cy="54" r="49" fill="#f0a14f" stroke="#8c4b31" stroke-width="8"/>
+    <circle cx="-15" cy="42" r="6" fill="#fff9ed"/><circle cx="15" cy="42" r="6" fill="#fff9ed"/>
+    <path d="M-14 66c10 10 21 10 31 0" fill="none" stroke="#fff9ed" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(712 180)">
+    <circle cx="0" cy="54" r="49" fill="#58add6" stroke="#285a80" stroke-width="8"/>
+    <circle cx="-15" cy="42" r="6" fill="#fff9ed"/><circle cx="15" cy="42" r="6" fill="#fff9ed"/>
+    <path d="M-14 66c10 10 21 10 31 0" fill="none" stroke="#fff9ed" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <g fill="#f2cf58" stroke="#fff0a4" stroke-width="5">
+    <path d="M514 250l18 22-18 30-18-30z"/>
+    <path d="M650 380l14 18-14 24-14-24z"/>
+    <path d="M390 356l14 18-14 24-14-24z"/>
+  </g>
+  <text x="512" y="532" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="34" font-weight="700" fill="#fff9ed">冰火晶洞 · 两种元素，一起探险</text>
+</svg>

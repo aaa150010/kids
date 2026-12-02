@@ -445,6 +445,12 @@ func restore(value: Dictionary) -> bool:
 	return true
 
 
+func drain_events() -> Array:
+	var result: Array = state.get("events", []).duplicate(true)
+	state.events = []
+	return result
+
+
 func _reject() -> bool:
 	state = {}
 	return false

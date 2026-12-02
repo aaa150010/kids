@@ -1,6 +1,9 @@
 class_name NativeSudokuGame
 extends NativeGameScreen
 
+# 交互依据 reference-matrix.sudoku / Simon Tatham's Solo（MIT）：
+# 候选数、数字输入、冲突、提示、撤销和固定题。
+
 var engine := SudokuRules.new()
 var board: SudokuBoard
 var number_buttons: Array[Button] = []
@@ -13,6 +16,7 @@ var title_row: Control
 var side_nav: Control
 var _puzzle_index := 0
 var _result_visible := false
+var _result_scheduled := false
 var _puzzle_cache: Array = []
 
 
@@ -34,6 +38,8 @@ func _puzzles() -> Array:
 
 
 func _create(index: int = -1) -> void:
+	_result_scheduled = false
+	_result_visible = false
 	var puzzles := _puzzles()
 	_puzzle_index = clampi(index if index >= 0 else _puzzle_index, 0, maxi(0, puzzles.size() - 1))
 	level_id = _puzzle_index + 1
@@ -231,8 +237,6 @@ func _filled_count() -> int:
 func _refresh() -> void:
 	if board == null or not is_instance_valid(board) or engine.state.is_empty():
 		return
-	if engine.state.phase == "finished" and not _result_visible:
-		_show_result()
 	board.interactive = not paused and str(engine.state.phase) == "playing"
 	board.update_board(engine)
 	if candidate_button != null and is_instance_valid(candidate_button):
@@ -260,6 +264,8 @@ func _refresh() -> void:
 		int(engine.state.get("hints", 0)), int(engine.state.get("hintsMax", 3)),
 		int(engine.state.get("undos", 0)), int(engine.state.get("undosMax", 3)),
 	]
+	if engine.state.phase == "finished" and not _result_visible:
+		_schedule_result()
 
 
 func _cell(position: int) -> void:
@@ -268,10 +274,12 @@ func _cell(position: int) -> void:
 	if engine.is_given(position):
 		engine.state.selected = position
 		_save("查看数独题目数字")
+		FeedbackKit.haptic(4)
 		_refresh()
 		return
 	engine.state.selected = position
 	SfxMap.play(&"select")
+	FeedbackKit.haptic(5)
 	_save("选择数独格子")
 	_refresh()
 
@@ -281,28 +289,36 @@ func _input_digit(digit: int) -> void:
 		return
 	var result: Dictionary = engine.toggle_candidate(digit) if candidate_mode else engine.set_number(digit)
 	if not bool(result.ok):
+		SfxMap.play(&"error")
+		FeedbackKit.haptic(10)
+		board.shake(int(engine.state.get("selected", -1)))
 		show_toast(str(result.message))
 		return
 	if candidate_mode:
 		SfxMap.play(&"select")
+		FeedbackKit.haptic(4)
 		_refresh()
 		return
 	if bool(result.get("invalid", false)):
 		SfxMap.play(&"error")
+		FeedbackKit.haptic(12)
+		board.shake(int(engine.state.get("selected", -1)))
 		show_toast("这里有重复数字")
 	else:
 		SfxMap.play(&"tap")
+		FeedbackKit.haptic(7)
 	if bool(result.get("complete", false)):
 		engine.finish()
 	_save("填写数独")
 	_refresh()
 	if engine.state.phase == "finished":
-		_show_result()
+		_schedule_result()
 
 
 func _toggle_candidate_mode() -> void:
 	candidate_mode = not candidate_mode
 	SfxMap.play(&"select")
+	FeedbackKit.haptic(4)
 	_refresh()
 
 
@@ -312,6 +328,8 @@ func _clear_cell() -> void:
 	var result: Dictionary = engine.clear_cell()
 	if bool(result.ok):
 		_save("擦掉一个数字")
+		SfxMap.play(&"deselect")
+		FeedbackKit.haptic(5)
 		_refresh()
 
 
@@ -330,6 +348,7 @@ func _explain_hint() -> void:
 		show_toast(str(result.message))
 		return
 	SfxMap.play(&"select")
+	FeedbackKit.haptic(4)
 	_save("正在查看数独提示")
 	_refresh()
 	var body := VBoxContainer.new()
@@ -357,12 +376,13 @@ func _fill_hint() -> void:
 		show_toast(str(result.get("message", "先看一次提示")))
 		return
 	SfxMap.play(&"select")
+	FeedbackKit.haptic(6)
 	if bool(result.get("complete", false)):
 		engine.finish()
 	_save("使用数独提示")
 	_refresh()
 	if engine.state.phase == "finished":
-		_show_result()
+		_schedule_result()
 
 
 func _undo() -> void:
@@ -373,6 +393,8 @@ func _undo() -> void:
 		show_toast("现在没有可以撤回的填写")
 		return
 	_save("撤回了一个数字")
+	SfxMap.play(&"cancel")
+	FeedbackKit.haptic(5)
 	_refresh()
 
 
@@ -449,6 +471,20 @@ func _show_result() -> void:
 	if mode_id == "adventure":
 		actions.insert(1, {"text":"关卡地图", "icon":"back", "kind":"soft", "callback":func(): _result_visible = false; _close_top_modal(); _show_map()})
 	open_modal("数独完成", body, actions, "本局完成")
+	SfxMap.play(&"win")
+	FeedbackKit.haptic(14)
+
+
+func _schedule_result() -> void:
+	if _result_scheduled or _result_visible or str(engine.state.get("phase", "")) != "finished":
+		return
+	_result_scheduled = true
+	var timer := get_tree().create_timer(0.42)
+	timer.timeout.connect(func():
+		_result_scheduled = false
+		if not paused and str(engine.state.get("phase", "")) == "finished":
+			_show_result()
+	)
 
 
 func _show_next_puzzle() -> void:

@@ -15,6 +15,7 @@ var soft_accent := Color(FALLBACK_SOFT)
 var _content: Dictionary = {}
 var _save_clock := 0.0
 var _result_visible := false
+var _result_delay := 0.0
 
 
 func _ready() -> void:
@@ -91,16 +92,27 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if paused or not is_instance_valid(field) or is_input_blocked():
 		return
-	if str(engine.state.get("phase", "")) != "playing":
+	var phase := str(engine.state.get("phase", ""))
+	if phase == "result":
+		if _result_delay > 0.0:
+			_result_delay = maxf(0.0, _result_delay - delta)
+			field.queue_redraw()
+			return
+		_show_result()
+		return
+	if phase != "playing":
 		return
 	engine.tick(delta)
+	var events: Array = engine.drain_events()
+	if not events.is_empty() and is_instance_valid(field):
+		field.consume_events(events)
 	_save_clock += delta
 	if _save_clock >= 2.0:
 		_save_clock = 0.0
 		_save("跳跳小方块自动保存")
 	if str(engine.state.get("phase", "")) == "result":
 		_save("跳跳小方块结束", false)
-		_show_result()
+		_result_delay = 0.52
 	_refresh()
 
 
@@ -131,6 +143,10 @@ func _on_release() -> void:
 	if not bool(result.get("ok", false)):
 		return
 	SfxMap.play(&"tap")
+	if is_instance_valid(field):
+		var events: Array = engine.drain_events()
+		if not events.is_empty():
+			field.consume_events(events)
 	_save("跳跳小方块起跳保存")
 	_refresh()
 

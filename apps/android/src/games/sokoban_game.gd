@@ -1,6 +1,8 @@
 class_name NativeSokobanGame
 extends NativeGameScreen
 
+# reference-matrix.json#games.sokoban -> SokoSolve (GPL, behavior-only) and
+# Simon Tatham's Puzzles (MIT): deadlock detection, undo and pushing mechanics.
 const RULES = preload("res://src/games/sokoban_rules.gd")
 const BOARD = preload("res://src/ui/sokoban_board.gd")
 const CONTENT_PATH := "res://content/sokoban.json"
@@ -339,6 +341,7 @@ func _move(direction: String) -> void:
 			_blocked_repeat_guard = 0.28
 			SfxMap.play(&"error")
 			FeedbackKit.haptic(8)
+			board.reject_move(direction)
 			show_toast(str(result.get("message", "这个方向走不过去")))
 		return
 	_blocked_repeat_guard = 0.0

@@ -33,6 +33,13 @@ var _preview_message := ""
 var _preview_selected := -2
 var _preview_cell_cached := -2
 var _preview_rules_id := 0
+var _motion := 1.0
+var _move_from := -1
+var _move_to := -1
+var _battle_result := ""
+var _last_animation_key := ""
+var _invalid_cell := -1
+var _invalid_elapsed := 0.0
 
 const BOARD_BG := Color("#5b63b2")
 const BOARD_SURFACE := Color("#fbf3df")
@@ -45,6 +52,12 @@ const TOKEN_INK := Color("#24271f")
 const TOKEN_RED := Color("#b43a33")
 const TOKEN_BLUE := Color("#326d9d")
 const PULSE_INTERVAL := 1.0 / 30.0
+const MOVE_ANIMATION_TIME := 0.24
+const INVALID_ANIMATION_TIME := 0.25
+
+# 交互依据：reference-matrix.military / lila (AGPL, behavior only)
+# 与 references.json:junqi / samuelyuan/online-junqi (MIT)。本文件独立
+# 实现选中、合法路径、落点、战斗和撤销反馈，不复制上游代码或素材。
 
 
 func _ready() -> void:
@@ -55,7 +68,7 @@ func _ready() -> void:
 	resized.connect(queue_redraw)
 
 
-func update_board(value: MilitaryRules, side: int, selected_position: int, legal: Array, reveal: bool) -> void:
+func update_board(value: MilitaryRules, side: int, selected_position: int, legal: Array, reveal: bool, animate: bool = false) -> void:
 	rules = value
 	face_to_face = TabletopLayout.enabled("military", value.state.get("players", []), str(value.state.get("modeId", "classic")))
 	current_side = side
@@ -69,6 +82,25 @@ func update_board(value: MilitaryRules, side: int, selected_position: int, legal
 	_preview_message = ""
 	_preview_selected = -2
 	_preview_cell_cached = -2
+	var last: Dictionary = value.state.get("lastMove", {})
+	var battle: Dictionary = value.state.get("lastBattle", {})
+	var animation_key := "%s:%s:%s:%s" % [
+		int(value.state.get("moveCount", 0)),
+		int(last.get("from", -1)),
+		int(last.get("to", -1)),
+		str(battle.get("result", "")),
+	]
+	if animate and last.has("from") and last.has("to") and animation_key != _last_animation_key:
+		_last_animation_key = animation_key
+		_move_from = int(last.get("from", -1))
+		_move_to = int(last.get("to", -1))
+		_battle_result = str(battle.get("result", ""))
+		_motion = 0.0
+	elif last.is_empty():
+		_motion = 1.0
+		_move_from = -1
+		_move_to = -1
+		_battle_result = ""
 	set_process(_needs_frames())
 	queue_redraw()
 
@@ -76,26 +108,31 @@ func update_board(value: MilitaryRules, side: int, selected_position: int, legal
 func _process(delta: float) -> void:
 	if not interactive:
 		_cancel_press()
-		set_process(false)
-		return
+		if _motion >= 1.0 and _invalid_cell < 0:
+			set_process(false)
+			return
 	if TabletopLayout.input_blocked(self):
 		_cancel_press()
-		if selected < 0:
-			set_process(false)
-		return
-	if selected < 0:
-		if not _touch_pressed:
-			set_process(false)
 		return
 	_clock += delta
+	if _motion < 1.0:
+		_motion = minf(1.0, _motion + delta / MOVE_ANIMATION_TIME)
+		queue_redraw()
+	if _invalid_cell >= 0:
+		_invalid_elapsed += delta
+		if _invalid_elapsed >= INVALID_ANIMATION_TIME:
+			_invalid_cell = -1
+			_invalid_elapsed = 0.0
+		queue_redraw()
 	_pulse_redraw_elapsed += delta
-	if _pulse_redraw_elapsed >= PULSE_INTERVAL:
+	if (_motion < 1.0 or (interactive and selected >= 0)) and _pulse_redraw_elapsed >= PULSE_INTERVAL:
 		_pulse_redraw_elapsed -= PULSE_INTERVAL
 		queue_redraw()
+	set_process(_needs_frames())
 
 
 func _needs_frames() -> bool:
-	return interactive and (selected >= 0 or _touch_pressed)
+	return _motion < 1.0 or _invalid_cell >= 0 or (interactive and (selected >= 0 or _touch_pressed))
 
 
 func _pulse() -> float:
@@ -191,10 +228,18 @@ func _draw() -> void:
 	if rules != null and not rules.state.get("lastMove", {}).is_empty():
 		var last: Dictionary = rules.state.lastMove
 		if last.has("from") and last.has("to"):
-			draw_line(position_for(int(last.from)), position_for(int(last.to)), Color(0.95, 0.76, 0.35, 0.45), maxf(3.0, unit * 0.055), true)
+			var from := position_for(int(last.from))
+			var to := position_for(int(last.to))
+			draw_line(from, to, Color(0.95, 0.76, 0.35, 0.28), maxf(3.0, unit * 0.055), true)
+			if _motion < 1.0:
+				var head := from.lerp(to, _ease_out(_motion))
+				draw_line(from, head, Color(1.0, 0.82, 0.36, 0.72), maxf(2.0, unit * 0.055), true)
+				draw_circle(head, maxf(2.5, unit * 0.07), Color(1.0, 0.91, 0.50, 0.78))
 	var pieces: Array = rules.state.get("pieces", []) if rules != null else []
 	for piece in pieces:
 		_draw_piece(piece, gap_x, gap_y)
+	if _motion < 1.0 and _move_to >= 0 and not _battle_result.is_empty():
+		_draw_battle_burst(position_for(_move_to), unit)
 	_draw_move_hints(gap_x, gap_y)
 	_draw_board_feedback(unit)
 	if rules != null and rules.state.get("phase", "") == "finished":
@@ -258,7 +303,7 @@ func _draw_piece(piece: Dictionary, gap_x: float, gap_y: float) -> void:
 	var index := int(piece.get("position", -1))
 	if index < 0 or index >= MilitaryRules.CELLS:
 		return
-	var center := position_for(index)
+	var center := _piece_center(piece, gap_x, gap_y)
 	var side := int(piece.get("side", 0))
 	var card_size := Vector2.ZERO
 	if face_to_face:
@@ -270,10 +315,26 @@ func _draw_piece(piece: Dictionary, gap_x: float, gap_y: float) -> void:
 	var tint := TOKEN_RED if side == 0 else TOKEN_BLUE
 	draw_set_transform(center, TabletopLayout.facing_angle(side, face_to_face), Vector2.ONE)
 	var rect := Rect2(-card_size * 0.5, card_size)
+	if index == selected:
+		var pulse := _pulse()
+		draw_style_box(_cached_style("selected_token_glow", Color(1.0, 0.84, 0.35, 0.10 + pulse * 0.08), 18, Color(0, 0, 0, 0.0), 0, 4, Color(0, 0, 0, 0.14)), rect.grow(9.0 + pulse * 2.0))
 	_draw_token(piece, rect, side, tint)
 	if index == selected:
-		draw_style_box(_cached_style("selected_token", Color(0, 0, 0, 0.0), 15, Color("#e5bf5c"), 4, 3, Color(0, 0, 0, 0.24)), rect.grow(5.0))
+		draw_style_box(_cached_style("selected_token", Color(0, 0, 0, 0.0), 15, Color("#e5bf5c"), 4, 3, Color(0, 0, 0, 0.24)), rect.grow(5.0 + _pulse() * 1.5))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _piece_center(piece: Dictionary, gap_x: float, gap_y: float) -> Vector2:
+	var index := int(piece.get("position", -1))
+	var center := position_for(index)
+	if index == _move_to and _motion < 1.0 and _move_from >= 0:
+		center = position_for(_move_from).lerp(center, _ease_out(_motion))
+	if index == selected:
+		center.y -= minf(gap_y * 0.045, gap_x * 0.035) * (0.7 + 0.3 * _pulse())
+	if _invalid_cell >= 0 and index == _invalid_cell:
+		var progress := clampf(_invalid_elapsed / INVALID_ANIMATION_TIME, 0.0, 1.0)
+		center.x += sin(progress * TAU * 3.2) * minf(gap_x, gap_y) * 0.10 * (1.0 - progress)
+	return center
 
 
 func _draw_token(piece: Dictionary, rect: Rect2, side: int, tint: Color) -> void:
@@ -520,6 +581,24 @@ func _draw_engagement_badge(center: Vector2, radius: float, result: String) -> v
 			draw_line(center + Vector2(-radius * 0.18, radius * 0.48), center + Vector2(radius * 0.62, -radius * 0.48), tint, maxf(2.0, radius * 0.22), true)
 
 
+func _draw_battle_burst(center: Vector2, unit: float) -> void:
+	var fade := 1.0 - _ease_out(_motion)
+	var tint := Color("#d9a52b")
+	if _battle_result == "defender":
+		tint = Color("#bf6d29")
+	elif _battle_result == "both":
+		tint = Color("#d94a3d")
+	draw_circle(center, unit * (0.34 + _motion * 0.42), Color(tint.r, tint.g, tint.b, fade * 0.10))
+	draw_arc(center, unit * (0.34 + _motion * 0.42), 0, TAU, 42, Color(tint.r, tint.g, tint.b, fade * 0.70), maxf(2.0, unit * 0.045), true)
+	var quality := clampf(RuntimeQuality.effects_scale, 0.35, 1.0)
+	for index in maxi(4, int(10.0 * quality)):
+		var angle := float(index) * TAU / 10.0
+		var direction := Vector2(cos(angle), sin(angle))
+		var start := center + direction * unit * (0.18 + _motion * 0.18)
+		var finish := center + direction * unit * (0.28 + _motion * 0.52)
+		draw_line(start, finish, Color(tint.r, tint.g, tint.b, fade * 0.72), maxf(1.5, unit * 0.026), true)
+
+
 func _draw_diamond(center: Vector2, radius: float, color: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([
 		center + Vector2(0, -radius),
@@ -586,6 +665,20 @@ func _text_left(value: String, anchor: Vector2, font_size: float, tint: Color) -
 	draw_string(font, anchor + Vector2(0, pixels * 0.35), value, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels, tint)
 
 
+func _ease_out(value: float) -> float:
+	var t := clampf(value, 0.0, 1.0)
+	return 1.0 - pow(1.0 - t, 3.0)
+
+
+func shake(index: int) -> void:
+	if index < 0 or index >= MilitaryRules.CELLS:
+		return
+	_invalid_cell = index
+	_invalid_elapsed = 0.0
+	set_process(true)
+	queue_redraw()
+
+
 func _cached_style(
 	cache_key: String,
 	background: Color,
@@ -605,6 +698,9 @@ func _cached_style(
 func _gui_input(event: InputEvent) -> void:
 	if not interactive or TabletopLayout.input_blocked(self):
 		_cancel_press()
+		return
+	if _motion < 1.0:
+		accept_event()
 		return
 	if event is InputEventScreenTouch:
 		_touch_guard_msec = Time.get_ticks_msec()
@@ -679,6 +775,19 @@ func _draw_board_feedback(unit: float) -> void:
 		var index := int(value)
 		if index >= 0 and index < MilitaryRules.CELLS:
 			draw_arc(position_for(index), unit * 0.52, 0, TAU, 36, Color("#c67c20"), 3.0, true)
+	var last: Dictionary = rules.state.get("lastMove", {})
+	if last.has("to"):
+		var last_center := position_for(int(last.to))
+		var pulse := _pulse()
+		draw_circle(last_center, unit * (0.30 + pulse * 0.025), Color(0.95, 0.76, 0.35, 0.08 + pulse * 0.05))
+		draw_arc(last_center, unit * (0.28 + pulse * 0.02), 0, TAU, 32, Color("#d7ad45"), maxf(2.0, unit * 0.035), true)
+	if _invalid_cell >= 0:
+		var progress := clampf(_invalid_elapsed / INVALID_ANIMATION_TIME, 0.0, 1.0)
+		var center := position_for(_invalid_cell)
+		var alpha := 1.0 - progress
+		var arm := unit * 0.18
+		draw_line(center - Vector2(arm, arm), center + Vector2(arm, arm), Color(0.88, 0.26, 0.20, alpha), maxf(2.0, unit * 0.04), true)
+		draw_line(center - Vector2(arm, -arm), center + Vector2(arm, -arm), Color(0.88, 0.26, 0.20, alpha), maxf(2.0, unit * 0.04), true)
 	if _preview_cell >= 0:
 		var center := position_for(_preview_cell)
 		var layout := metrics()

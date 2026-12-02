@@ -17,6 +17,10 @@ var _press_index := -1
 var _pressed := false
 var _last_touch_msec := -1000
 var _tile_offsets: Dictionary = {}
+var _slide_trails: Array = []
+var _blocked_index := -1
+var _blocked_started := -100.0
+var _celebrate_started := -100.0
 
 
 func _ready() -> void:
@@ -33,6 +37,9 @@ func configure(value: Dictionary, tint: Color, soft_tint: Color) -> void:
 	soft = soft_tint
 	state = {}
 	_tile_offsets.clear()
+	_slide_trails.clear()
+	_blocked_index = -1
+	_celebrate_started = -100.0
 	interactive = true
 	_press_index = -1
 	_layout()
@@ -41,6 +48,7 @@ func configure(value: Dictionary, tint: Color, soft_tint: Color) -> void:
 
 func set_state(value: Dictionary) -> void:
 	var previous_tiles: Array = state.get("tiles", []) if not state.is_empty() else []
+	var previous_phase := str(state.get("phase", "")) if not state.is_empty() else ""
 	state = value.duplicate(true)
 	var next_tiles: Array = state.get("tiles", [])
 	if not previous_tiles.is_empty() and previous_tiles.size() == next_tiles.size():
@@ -54,6 +62,14 @@ func set_state(value: Dictionary) -> void:
 			var old_center := cell_rect(old_index).get_center()
 			var new_center := cell_rect(index).get_center()
 			_tile_offsets[tile_value] = old_center - new_center
+			_slide_trails.append({
+				"from": old_center,
+				"to": new_center,
+				"value": tile_value,
+				"started": _clock,
+			})
+	if previous_phase != "finished" and str(state.get("phase", "")) == "finished":
+		_celebrate_started = _clock
 	if state.get("level") is Dictionary:
 		level = state.level.duplicate(true)
 	_layout()
@@ -61,7 +77,15 @@ func set_state(value: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
+	if TabletopLayout.input_blocked(self):
+		return
+	_clock += delta
+	for index in range(_slide_trails.size() - 1, -1, -1):
+		if _clock - float(_slide_trails[index].get("started", 0.0)) > 0.46:
+			_slide_trails.remove_at(index)
 	if _tile_offsets.is_empty():
+		if not _slide_trails.is_empty() or _clock - _blocked_started < 0.42 or _clock - _celebrate_started < 1.1:
+			queue_redraw()
 		return
 	for tile_value in _tile_offsets.keys():
 		var offset: Vector2 = _tile_offsets[tile_value]
@@ -70,6 +94,12 @@ func _process(delta: float) -> void:
 			_tile_offsets.erase(tile_value)
 		else:
 			_tile_offsets[tile_value] = next
+	queue_redraw()
+
+
+func bump(index: int) -> void:
+	_blocked_index = index
+	_blocked_started = _clock
 	queue_redraw()
 
 
@@ -142,6 +172,7 @@ func _draw() -> void:
 	var dimension := maxi(3, int(level.get("size", 3)))
 	var tiles: Array = state.get("tiles", [])
 	var hint_index := int(state.get("hintTile", -1))
+	_draw_slide_trails()
 	for index in dimension * dimension:
 		var rect := cell_rect(index)
 		if index >= tiles.size():
@@ -156,6 +187,25 @@ func _draw() -> void:
 		var banner := Rect2(size.x * 0.16, size.y - margin - 74.0, size.x * 0.68, 64.0)
 		draw_style_box(PlaygroundUI.style(Color("#fff9ed"), 22, accent, 3, 8, Color(0, 0, 0, 0.16)), banner)
 		_text("拼好啦！", banner.get_center(), 26, accent, true)
+		var age := _clock - _celebrate_started
+		if age >= 0.0 and age < 1.1:
+			var ratio := clampf(age / 1.1, 0.0, 1.0)
+			draw_arc(banner.get_center(), 48.0 + ratio * 240.0, 0, TAU, 56, Color(accent, 0.32 * (1.0 - ratio)), 4.0, true)
+
+
+func _draw_slide_trails() -> void:
+	if _slide_trails.is_empty():
+		return
+	for trail in _slide_trails:
+		var age := _clock - float(trail.get("started", 0.0))
+		if age < 0.0 or age > 0.46:
+			continue
+		var life := clampf(1.0 - age / 0.46, 0.0, 1.0)
+		var start: Vector2 = trail.get("from", Vector2.ZERO)
+		var finish: Vector2 = trail.get("to", Vector2.ZERO)
+		var color := _tile_tint(int(trail.get("value", 1)))
+		draw_line(start, finish, Color(color, 0.42 * life), maxf(4.0, _cell_size * 0.18), true)
+		draw_circle(finish, _cell_size * (0.14 + age * 0.32), Color(color, 0.16 * life))
 
 
 func _draw_blank(rect: Rect2) -> void:
@@ -171,11 +221,20 @@ func _draw_blank(rect: Rect2) -> void:
 
 
 func _draw_tile(rect: Rect2, value: int, hinted: bool, pressed: bool) -> void:
-	var shown := rect.grow(-1.0) if not pressed else rect.grow(-5.0)
+	var moving := _tile_offsets.has(value)
+	var blocked := _blocked_index >= 0 and int(state.get("tiles", []).find(value)) == _blocked_index and _clock - _blocked_started < 0.42
+	var shown := rect.grow(-1.0) if not pressed and not blocked else rect.grow(-5.0)
+	if blocked:
+		var age := _clock - _blocked_started
+		shown.position.x += sin(age * 88.0) * 4.0 * (1.0 - age / 0.42)
 	var tint := _tile_tint(value)
 	var border := accent.darkened(0.32)
 	draw_style_box(PlaygroundUI.style(Color(0, 0, 0, 0.20), 18, Color.TRANSPARENT, 0), Rect2(shown.position + Vector2(0, 5), shown.size).grow(-1.0))
 	draw_style_box(PlaygroundUI.style(tint, 18, border, 3, 4), shown)
+	if moving:
+		draw_style_box(PlaygroundUI.style(Color(1, 1, 1, 0.16), 18, Color(1, 1, 1, 0.44), 2), shown.grow(2.0))
+	if blocked:
+		draw_style_box(PlaygroundUI.style(Color("#c75f4710"), 18, Color("#b64f3c", 0.82), 4), shown.grow(3.0))
 	if hinted:
 		draw_style_box(PlaygroundUI.style(Color(1, 0.93, 0.50, 0.30), 18, Color("#f6cf49"), 5), shown.grow(3.0))
 	var inner := shown.grow(-shown.size.x * 0.12)

@@ -1,6 +1,8 @@
 class_name NativeSpotGame
 extends NativeGameScreen
 
+# reference-matrix.json#games.spot -> GCompris photoHunter (AGPL, behavior-only):
+# two-image comparison, difference outlining and hints. Scenes remain original.
 var engine := SpotRules.new()
 var board: SpotBoard
 var status: Label

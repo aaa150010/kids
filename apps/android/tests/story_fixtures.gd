@@ -60,6 +60,7 @@ func run(content: Node, check: Callable) -> void:
 			"followReading":false,
 		},
 	})
+	first.handle_input({"type":"manual_bookmark"})
 	first.handle_input({"type":"complete"})
 	first.handle_input({"type":"font"})
 	var saved: Dictionary = first.snapshot()
@@ -77,6 +78,10 @@ func run(content: Node, check: Callable) -> void:
 		"reading and listening anchors survive reopen"
 	)
 	check.call(int(restored.state.fontSize) == 40 and restored.state.completed == ["one"], "font and completion survive without duplicate scoring")
+	check.call(restored.has_manual_bookmark(), "reader-created bookmark survives reopen")
+	restored.update_reading_anchor("opening", 0, 0.0)
+	check.call(restored.handle_input({"type":"manual_restore"}), "reader-created bookmark can be restored")
+	check.call(str(restored.reading_anchor().paragraphId) == "ending", "manual bookmark restores its semantic paragraph")
 	var second_player: Dictionary = player.duplicate(true)
 	second_player.id = "story-fixture-b"
 	var second = Session.new()

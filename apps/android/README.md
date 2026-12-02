@@ -6,7 +6,7 @@ Godot 4.7.2 Compatibility 渲染器的原生 APK。界面只使用 Godot Control
 
 - `content/` 与 `assets/` 由 `content-src/` 生成，不手工维护。
 - `src/core/`：存档、内容读取、音频、朗读、更新服务。
-- `src/games/`：47 个大厅游戏/学习入口（含中外故事馆与蟠桃园小卫士）的会话、书架、阅读器与音频互动状态。
+- `src/games/`：57 个大厅游戏/学习入口（含中外故事馆、蟠桃园小卫士及 10 款 4399 热门玩法方向的原创重制）的会话、书架、阅读器与音频互动状态。
 - `src/ui/`：共享组件、大厅卡片、棋盘、答题场景、翻牌和成长雷达。
 - `tests/test_runner.gd`：原生内容、规则和存档夹具；`water_bath_fixture.gd` 与 `water_bath_native_fixture.gd` 覆盖新增流体游戏。
 - `tools/pack_content.gd`：只把数据和素材写入热更新包，拒绝脚本和场景。

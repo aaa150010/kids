@@ -21,6 +21,10 @@ var _notice := ""
 var _notice_until := 0.0
 var _clock := 0.0
 var _hover_bin := -1
+var _sort_feedback: Dictionary = {}
+var _sort_feedback_started := -100.0
+var _sort_feedback_bin := -1
+var _sort_bin_kicks: Dictionary = {}
 
 
 func _ready() -> void:
@@ -38,6 +42,10 @@ func bind(rules: GarbageSortRules, tint: Color, soft_color: Color) -> void:
 	_drag_pointer = -1
 	_hover_bin = -1
 	_notice = ""
+	_sort_feedback = {}
+	_sort_feedback_started = -100.0
+	_sort_feedback_bin = -1
+	_sort_bin_kicks.clear()
 	queue_redraw()
 
 
@@ -63,6 +71,27 @@ func show_notice(message: String, seconds: float = 1.7) -> void:
 	queue_redraw()
 
 
+func present_sort_result(feedback: Dictionary) -> void:
+	_sort_feedback = feedback.duplicate(true)
+	_sort_feedback_started = _clock
+	_sort_feedback_bin = _bin_index_by_id(str(feedback.get("chosenBin", "")))
+	var correct_bin := _bin_index_by_id(str(feedback.get("correctBin", "")))
+	if _sort_feedback_bin < 0:
+		_sort_feedback_bin = correct_bin
+	if not bool(feedback.get("correct", false)) and correct_bin >= 0:
+		_sort_bin_kicks[correct_bin] = _clock
+	if _sort_feedback_bin >= 0:
+		_sort_bin_kicks[_sort_feedback_bin] = _clock
+	queue_redraw()
+
+
+func clear_sort_feedback() -> void:
+	_sort_feedback = {}
+	_sort_feedback_started = -100.0
+	_sort_feedback_bin = -1
+	queue_redraw()
+
+
 func bin_rect(index: int) -> Rect2:
 	return _bin_rects[index] if index >= 0 and index < _bin_rects.size() else Rect2()
 
@@ -72,6 +101,8 @@ func item_rect() -> Rect2:
 
 
 func _process(delta: float) -> void:
+	if paused:
+		return
 	_clock += delta
 	if _notice_until > 0.0 and _clock > _notice_until:
 		_notice = ""
@@ -161,6 +192,16 @@ func _bin_id(index: int) -> String:
 	return str(categories[index].get("id", ""))
 
 
+func _bin_index_by_id(identifier: String) -> int:
+	if engine == null or identifier.is_empty():
+		return -1
+	var categories: Array = engine.state.get("categories", [])
+	for index in categories.size():
+		if categories[index] is Dictionary and str(categories[index].get("id", "")) == identifier:
+			return index
+	return -1
+
+
 func _blocked() -> bool:
 	var owner := get_parent()
 	while owner != null:
@@ -181,6 +222,7 @@ func _draw() -> void:
 	_draw_conveyor()
 	_draw_item_card()
 	_draw_bins()
+	_draw_sort_feedback()
 	_draw_drag_ghost()
 	_draw_notice()
 
@@ -260,6 +302,8 @@ func _draw_conveyor() -> void:
 	for index in mini(preview.size(), _conveyor_item_rects.size()):
 		var item: Dictionary = preview[index]
 		var rect: Rect2 = _conveyor_item_rects[index]
+		if index == 0:
+			rect.position.y += sin(_clock * 4.0) * 1.5
 		draw_style_box(
 			PlaygroundUI.style(PlaygroundUI.mix(soft, Color.WHITE, 0.24), 13, Color(accent, 0.25), 1),
 			rect
@@ -313,18 +357,65 @@ func _draw_bins() -> void:
 		var rect := _bin_rects[index]
 		var tint := PlaygroundUI.color(str(category.get("color", "#7b8a72")), accent)
 		var hover := _hover_bin == index or (_drag_active and _bin_at(_drag_position) == index)
+		var kick_age := _clock - float(_sort_bin_kicks.get(index, -100.0))
+		var kick := 0.0
+		if kick_age >= 0.0 and kick_age < 0.42:
+			kick = sin((kick_age / 0.42) * PI) * 8.0
+		var draw_rect_value := Rect2(rect.position - Vector2(0, kick), rect.size)
 		draw_style_box(
 			PlaygroundUI.style(PlaygroundUI.mix(tint, Color.WHITE, 0.80 if not hover else 0.58), 22, tint if hover else PlaygroundUI.mix(tint, Color.WHITE, 0.36), 3 if hover else 2, 5, Color(0, 0, 0, 0.10)),
-			rect
+			draw_rect_value
 		)
 		draw_style_box(
 			PlaygroundUI.style(Color(tint, 0.16), 16, Color(tint, 0.26), 1),
-			Rect2(Vector2(rect.position.x + 15.0, rect.position.y + 13.0), Vector2(rect.size.x - 30.0, 44.0))
+			Rect2(Vector2(draw_rect_value.position.x + 15.0, draw_rect_value.position.y + 13.0), Vector2(draw_rect_value.size.x - 30.0, 44.0))
 		)
-		_draw_category_glyph(str(category.get("id", "")), Vector2(rect.position.x + 48.0, rect.position.y + 35.0), 24.0, tint)
-		draw_string(PlaygroundUI.font(), Vector2(rect.position.x + 76.0, rect.position.y + 43.0), str(category.get("name", "垃圾桶")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 90.0, 19, PlaygroundUI.INK)
+		_draw_category_glyph(str(category.get("id", "")), Vector2(draw_rect_value.position.x + 48.0, draw_rect_value.position.y + 35.0), 24.0, tint)
+		draw_string(PlaygroundUI.font(), Vector2(draw_rect_value.position.x + 76.0, draw_rect_value.position.y + 43.0), str(category.get("name", "垃圾桶")), HORIZONTAL_ALIGNMENT_LEFT, draw_rect_value.size.x - 90.0, 19, PlaygroundUI.INK)
 		var short_text := str(category.get("short", ""))
-		draw_multiline_string(PlaygroundUI.font(), Vector2(rect.position.x + 18.0, rect.position.y + 91.0), short_text, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 36.0, 14, 3, PlaygroundUI.INK_SOFT)
+		draw_multiline_string(PlaygroundUI.font(), Vector2(draw_rect_value.position.x + 18.0, draw_rect_value.position.y + 91.0), short_text, HORIZONTAL_ALIGNMENT_LEFT, draw_rect_value.size.x - 36.0, 14, 3, PlaygroundUI.INK_SOFT)
+
+
+func _draw_sort_feedback() -> void:
+	if _sort_feedback.is_empty():
+		return
+	var age := _clock - _sort_feedback_started
+	if age < 0.0 or age > 0.95:
+		return
+	var correct := bool(_sort_feedback.get("correct", false))
+	var chosen := _sort_feedback_bin
+	var expected := _bin_index_by_id(str(_sort_feedback.get("correctBin", "")))
+	var item := engine.current_item() if engine != null else {}
+	if item.is_empty():
+		item = {"id": str(_sort_feedback.get("itemId", "")), "name": str(_sort_feedback.get("itemName", "物品"))}
+	var tint := Color("#4f936b") if correct else Color("#c75f47")
+	if chosen >= 0 and chosen < _bin_rects.size():
+		var target := _bin_rects[chosen]
+		var flight_ratio := clampf(age / 0.36, 0.0, 1.0)
+		var eased := 1.0 - pow(1.0 - flight_ratio, 3.0)
+		var start := _item_rect.get_center()
+		var finish := target.get_center() + Vector2(0, target.size.y * 0.18)
+		var center := start.lerp(finish, eased) + Vector2(0, -sin(eased * PI) * 46.0)
+		var ghost_rect := Rect2(Vector2(0, 0), _item_rect.size * 0.24)
+		ghost_rect.position = center - ghost_rect.size * 0.5
+		draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(tint, Color.WHITE, 0.72), 15, tint, 2), ghost_rect)
+		_draw_item_art(item, center, minf(30.0, ghost_rect.size.x * 0.27))
+	if expected >= 0 and not correct and age > 0.16:
+		var rect := _bin_rects[expected]
+		var pulse := 0.5 + 0.5 * sin(_clock * 10.0)
+		draw_style_box(
+			PlaygroundUI.style(Color(tint, 0.08 + pulse * 0.06), 22, Color(tint, 0.72), 4),
+			rect.grow(3.0)
+		)
+	if correct and age > 0.22:
+		var count := maxi(4, int(round(14.0 * clampf(RuntimeQuality.effects_scale, 0.35, 1.0))))
+		for index in count:
+			var angle := float(index) * TAU / float(count) + float(index % 3) * 0.19
+			var distance := 20.0 + age * 104.0 + float(index % 4) * 8.0
+			var point := _item_rect.get_center() + Vector2(cos(angle), sin(angle)) * distance
+			draw_circle(point, maxf(1.5, 4.0 * (1.0 - age)), Color(tint, 0.42 * (1.0 - age)))
+		var label_rect := Rect2(Vector2(size.x * 0.5 - 84.0, _item_rect.position.y + 28.0 - age * 34.0), Vector2(168.0, 40.0))
+		draw_string(PlaygroundUI.font(), label_rect.position + Vector2(0, 28), "+%s" % (100 + maxi(0, int(engine.state.get("combo", 0))) * 10), HORIZONTAL_ALIGNMENT_CENTER, label_rect.size.x, 24, tint)
 
 
 func _draw_drag_ghost() -> void:

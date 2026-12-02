@@ -1,6 +1,9 @@
 class_name NativeCircuitGame
 extends NativeGameScreen
 
+# reference-matrix.json#games.circuit -> Simon Tatham's Puzzles Net (MIT) for
+# connection generation/validation and KNetwalk (GPL, behavior-only) for rotate
+# feedback. Circuit topology and artwork are independent.
 const CONTENT_PATH := "res://content/circuit.json"
 const FALLBACK_TITLE := "电路小工坊"
 const FALLBACK_ACCENT := "#a55b2a"

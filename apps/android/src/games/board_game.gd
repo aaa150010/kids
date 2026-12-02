@@ -1,6 +1,9 @@
 class_name NativeBoardGame
 extends NativeGameScreen
 
+# 本局反馈依据 reference-matrix.jungle / gomoku 的合法落点、错招、
+# 最后一手、胜线与回退条目；规则和关卡仍由本项目独立实现。
+
 var engine := BoardRules.new()
 var surface: BoardSurface
 var status: Label
@@ -11,6 +14,7 @@ var replay_surface: BoardSurface
 var replay_label: Label
 var _idle_seconds := 0.0
 var _last_immersive_turn := -1
+var _result_scheduled := false
 
 func _ready() -> void:
 	build_shell()
@@ -25,6 +29,7 @@ func _ready() -> void:
 	call_deferred("begin_lesson")
 
 func _create(number: int = 1) -> void:
+	_result_scheduled = false
 	level_id = number
 	var chapter := ContentDB.level(game_id,number)
 	var puzzle: Dictionary = {}
@@ -195,17 +200,22 @@ func _cell(position: int) -> void:
 		if bool(result.get("factionAssigned", false)):
 			show_toast("阵营确定：你执%s方！" % ("红" if int(result.get("factionSide", 0)) == 0 else "蓝"), 4)
 	elif not engine.state.get("lastMove",{}).get("captured",{}).is_empty():
-		# 吃子：SfxMap 里没有 whoosh 语义事件，直接用合成音名
-		AudioFX.play("whoosh")
+		SfxMap.play(&"capture")
+		var captured: Dictionary = engine.state.lastMove.captured
+		var captured_name := str(BoardRules.NAMES.get(str(captured.get("kind", "")), "棋子"))
+		show_toast("吃掉%s！" % captured_name, 1.1)
 	else:
 		SfxMap.play(&"move")
-	FeedbackKit.haptic(8 if event == "select" else 12)
+	var haptic_strength := 7 if event == "select" else 10
+	if event != "select" and not engine.state.get("lastMove",{}).get("captured",{}).is_empty():
+		haptic_strength = 16
+	FeedbackKit.haptic(haptic_strength)
 	_idle_seconds = 0.0
 	lesson_action("select" if event == "select" else "move")
 	_save("已走 %s 手" % engine.state.moveCount)
 	_refresh(event != "select")
 	if engine.state.phase == "finished":
-		_show_result()
+		_schedule_result()
 
 # 非法选择/非法走法：让该棋子左右抖一下，给出即时视觉反馈
 func _shake_for_failed(position: int) -> void:
@@ -235,7 +245,7 @@ func _fixed_reply() -> void:
 		_save("练习局面已保存")
 		_refresh(true)
 		if engine.state.phase == "finished":
-			_show_result()
+			_schedule_result()
 	else:
 		engine.state.puzzleReplyFailed = true
 		engine.state.puzzleReplyError = "这条路没接上，先悔棋再试。"
@@ -352,6 +362,18 @@ func _show_result() -> void:
 	else:
 		SfxMap.play(&"win")
 	FeedbackKit.haptic(14)
+
+
+func _schedule_result() -> void:
+	if _result_scheduled or str(engine.state.get("phase", "")) != "finished":
+		return
+	_result_scheduled = true
+	var timer := get_tree().create_timer(0.34)
+	timer.timeout.connect(func():
+		_result_scheduled = false
+		if not paused and str(engine.state.get("phase", "")) == "finished":
+			_show_result()
+	)
 
 func _show_replay() -> void:
 	if engine.state.is_empty():

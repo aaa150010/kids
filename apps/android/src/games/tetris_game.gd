@@ -11,6 +11,7 @@ var hud: ArcadeHud
 var _save_clock := 0.0
 var _finished := false
 var _best_score := 0
+var _result_delay := 0.0
 
 
 func _ready() -> void:
@@ -102,8 +103,19 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if paused or not is_instance_valid(field) or is_input_blocked():
 		return
-	if str(engine.state.get("phase", "")) == "playing":
+	var phase := str(engine.state.get("phase", ""))
+	if phase == "result":
+		if _result_delay > 0.0:
+			_result_delay = maxf(0.0, _result_delay - delta)
+			field.queue_redraw()
+			return
+		_show_result()
+		return
+	if phase == "playing":
 		engine.tick(delta)
+		var events: Array = engine.drain_events()
+		if not events.is_empty() and is_instance_valid(field):
+			field.consume_events(events)
 		field.queue_redraw()
 		_save_clock += delta
 		if _save_clock >= 2.0:
@@ -112,7 +124,7 @@ func _process(delta: float) -> void:
 		_refresh()
 		if str(engine.state.get("phase", "")) == "result":
 			_save("积木落落乐本局结束", false)
-			_show_result()
+			_result_delay = 0.62
 
 
 func _on_field_action(action: Dictionary) -> void:
@@ -127,12 +139,17 @@ func _do_action(action: Dictionary) -> void:
 		show_toast(str(result.get("message", "现在不能这样操作")))
 		return
 	if bool(result.get("changed", false)):
+		if field != null and is_instance_valid(field):
+			field.consume_action(action, result)
+			var events: Array = engine.drain_events()
+			if not events.is_empty():
+				field.consume_events(events)
 		SfxMap.play(&"move" if str(action.get("type", "")) == "move" else &"tap")
 		_save("积木落落乐操作保存")
 		_refresh()
 	if str(engine.state.get("phase", "")) == "result":
 		_save("积木落落乐本局结束", false)
-		_show_result()
+		_result_delay = 0.62
 
 
 func _refresh() -> void:

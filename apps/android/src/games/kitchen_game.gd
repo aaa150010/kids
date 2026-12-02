@@ -1,6 +1,8 @@
 class_name NativeKitchenGame
 extends NativeGameScreen
 
+# reference-matrix.json#games.kitchen -> deepgamejam/Cooked (license pending,
+# behavior-only research): processing stations, order ticket and co-op action flow.
 const RULES_SCRIPT := preload("res://src/games/kitchen_rules.gd")
 const CONTENT_PATH := "res://content/kitchen.json"
 const FALLBACK_TITLE := "小小厨房"
@@ -376,6 +378,7 @@ func _on_field_action(action: Dictionary) -> void:
 	if bool(result.get("correct", false)):
 		SfxMap.play(&"success")
 		FeedbackKit.haptic(9)
+		field.present_step_result(result.get("feedback", engine.state.get("feedback", {})))
 		_save("厨房步骤与解释已保存")
 		_render(false)
 		if str(engine.state.get("phase", "")) == "finished":
@@ -384,6 +387,7 @@ func _on_field_action(action: Dictionary) -> void:
 	else:
 		SfxMap.play(&"error")
 		FeedbackKit.haptic(15)
+		field.present_wrong_step(int(engine.state.get("currentStepIndex", 0)))
 		_save("厨房错误提示已保存")
 		_render(false)
 		var message := "%s。再看一遍发亮的那一步。" % str(result.get("message", "这一步和菜谱不一样。"))

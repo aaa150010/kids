@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "title": "星轨转转赛",
+  "tracks": [
+    {"id": "mint", "name": "薄荷轨道", "accent": "#4aa58a", "soft": "#dff3ea"},
+    {"id": "sun", "name": "向日葵轨道", "accent": "#c68c2d", "soft": "#f8efcc"},
+    {"id": "sky", "name": "风筝轨道", "accent": "#4b83b8", "soft": "#dcebf7"},
+    {"id": "berry", "name": "莓果轨道", "accent": "#9a5d93", "soft": "#f0e0ee"},
+    {"id": "night", "name": "萤火轨道", "accent": "#6760a6", "soft": "#e6e2f7"},
+    {"id": "rainbow", "name": "彩虹轨道", "accent": "#b65b42", "soft": "#f7e4d5"}
+  ],
+  "stages": [
+    {"name": "起跑星环", "laps": 1, "baseSpeed": 1.05, "boostAngles": [0.9, 3.6], "hazardAngles": [2.2]},
+    {"name": "双向风带", "laps": 1, "baseSpeed": 1.12, "boostAngles": [0.5, 2.8, 5.2], "hazardAngles": [1.7, 4.25]},
+    {"name": "向日葵回廊", "laps": 2, "baseSpeed": 1.18, "boostAngles": [1.1, 4.6], "hazardAngles": [2.6, 5.55]},
+    {"name": "莓果弯道", "laps": 2, "baseSpeed": 1.25, "boostAngles": [0.35, 2.35, 4.1], "hazardAngles": [1.45, 3.55, 5.1]},
+    {"name": "萤火冲刺", "laps": 2, "baseSpeed": 1.34, "boostAngles": [0.8, 2.2, 3.8, 5.4], "hazardAngles": [1.35, 3.05, 4.85]},
+    {"name": "彩虹终点", "laps": 2, "baseSpeed": 1.45, "boostAngles": [0.45, 1.8, 3.25, 4.7, 5.8], "hazardAngles": [0.95, 2.55, 4.05, 5.15]}
+  ]
+}

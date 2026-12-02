@@ -52,6 +52,12 @@ var _stroke := false
 var _last_point := Vector2.ZERO
 var _touch_msec := -1000
 var _art: Dictionary = {}
+var _clock := 0.0
+var _event_pulses: Array = []
+var _last_duck_states: Dictionary = {}
+var _last_gates: Dictionary = {}
+var _last_goal_amount := 0
+var _last_phase := ""
 
 
 func _ready() -> void:
@@ -67,11 +73,18 @@ func _ready() -> void:
 		_overlay.host = self
 		add_child(_overlay)
 	_layout_layers()
+	set_process(true)
 
 
 func bind(value: Variant) -> void:
 	engine = value
 	_terrain_dirty = true
+	_event_pulses.clear()
+	_last_duck_states.clear()
+	_last_gates.clear()
+	_last_goal_amount = 0
+	_last_phase = ""
+	_clock = 0.0
 	camera_y = float(engine.state.get("cameraY", 0.0)) if engine != null else 0.0
 	refresh(true)
 
@@ -99,6 +112,7 @@ func refresh(terrain_changed: bool = false) -> void:
 		return
 	if engine == null or not engine.available():
 		return
+	_detect_state_events()
 	_terrain_clock += get_process_delta_time()
 	if _terrain_dirty or _terrain_clock >= 0.18:
 		_update_terrain()
@@ -115,6 +129,20 @@ func refresh(terrain_changed: bool = false) -> void:
 	if is_instance_valid(_overlay):
 		_overlay.queue_redraw()
 	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if portrait_only or not interactive:
+		return
+	_clock += delta
+	var changed := false
+	for index in range(_event_pulses.size() - 1, -1, -1):
+		if _clock - float(_event_pulses[index].get("started", 0.0)) > 1.25:
+			_event_pulses.remove_at(index)
+			changed = true
+	if changed or not _event_pulses.is_empty():
+		if is_instance_valid(_overlay):
+			_overlay.queue_redraw()
 
 
 func pan_camera(direction: float) -> void:
@@ -292,8 +320,85 @@ func draw_overlays(canvas: Node2D) -> void:
 			var point := Vector2(float(raw[0]), float(raw[1]))
 			if _on_board(point):
 				canvas.draw_arc(_to_screen(point), factor * 0.45, 0, TAU, 32, Color("#fff4a7"), 5, true)
+	_draw_event_pulses(canvas, factor)
 	if _stroke:
 		canvas.draw_arc(_to_screen(_last_point), brush_radius * factor, 0, TAU, 32, Color(1, 1, 1, 0.75), 2, true)
+
+
+func _detect_state_events() -> void:
+	if engine == null:
+		return
+	var current_ducks: Dictionary = engine.state.get("ducks", {})
+	for identifier in current_ducks:
+		var current: Variant = current_ducks[identifier]
+		var previous: Variant = _last_duck_states.get(identifier, {})
+		if not current is Dictionary or not previous is Dictionary:
+			continue
+		if bool(current.get("complete", false)) and not bool(previous.get("complete", false)):
+			var point := _definition_by_id("ducks", str(identifier))
+			if point.x >= 0.0:
+				_event_pulses.append({"kind": "duck", "point": point, "started": _clock})
+		elif bool(current.get("destroyed", false)) and not bool(previous.get("destroyed", false)):
+			var point := _definition_by_id("ducks", str(identifier))
+			if point.x >= 0.0:
+				_event_pulses.append({"kind": "duck_lost", "point": point, "started": _clock})
+	var current_gates: Dictionary = engine.state.get("gates", {})
+	for identifier in current_gates:
+		var opened := bool(current_gates[identifier])
+		if _last_gates.has(identifier) and opened != bool(_last_gates[identifier]):
+			var point := _definition_by_id("devices", str(identifier))
+			if point.x >= 0.0:
+				_event_pulses.append({"kind": "gate_open" if opened else "gate_close", "point": point, "started": _clock})
+	var phase := str(engine.state.get("phase", ""))
+	var goal_amount := int(engine.state.get("goalAmount", 0))
+	var goal: Dictionary = engine.state.get("level", {}).get("goal", {})
+	var goal_capacity := int(goal.get("capacity", 999999))
+	var reached_goal := goal_amount >= goal_capacity and _last_goal_amount < goal_capacity
+	if (phase == "finished" and _last_phase != "finished") or reached_goal:
+		var point := _definition_point(goal) if not goal.is_empty() else Vector2(_world_size().x * 0.5, camera_y + _visible_height() * 0.5)
+		_event_pulses.append({"kind": "goal", "point": point, "started": _clock})
+	_last_duck_states = current_ducks.duplicate(true)
+	_last_gates = current_gates.duplicate(true)
+	_last_goal_amount = goal_amount
+	_last_phase = phase
+	for index in range(_event_pulses.size() - 1, -1, -1):
+		if _clock - float(_event_pulses[index].get("started", 0.0)) > 1.25:
+			_event_pulses.remove_at(index)
+
+
+func _draw_event_pulses(canvas: Node2D, factor: float) -> void:
+	for entry in _event_pulses:
+		var point: Vector2 = entry.get("point", Vector2(-1, -1))
+		if not _on_board(point):
+			continue
+		var age := _clock - float(entry.get("started", 0.0))
+		if age < 0.0 or age > 1.25:
+			continue
+		var ratio := clampf(age / 1.25, 0.0, 1.0)
+		var kind := str(entry.get("kind", ""))
+		var tint := Color("#f4cb4d") if kind == "duck" else Color("#78c6dd")
+		if kind == "duck_lost":
+			tint = Color("#be684f")
+		elif kind == "goal":
+			tint = Color("#75b683")
+		var center := _to_screen(point)
+		canvas.draw_arc(center, factor * (0.28 + ratio * 0.58), 0, TAU, 36, Color(tint, 0.72 * (1.0 - ratio)), 3.0, true)
+		var count := maxi(4, int(round(10.0 * clampf(RuntimeQuality.effects_scale, 0.35, 1.0))))
+		for index in count:
+			var angle := TAU * float(index) / float(count)
+			var distance := factor * (0.18 + ratio * 0.52)
+			canvas.draw_circle(center + Vector2(cos(angle), sin(angle)) * distance, maxf(1.2, factor * 0.018 * (1.0 - ratio)), Color(tint, 0.56 * (1.0 - ratio)))
+
+
+func _definition_by_id(collection_name: String, identifier: String) -> Vector2:
+	if engine == null:
+		return Vector2(-1, -1)
+	var values: Variant = engine.state.get("level", {}).get(collection_name, [])
+	if values is Array:
+		for raw in values:
+			if raw is Dictionary and str(raw.get("id", "")) == identifier:
+				return _definition_point(raw)
+	return Vector2(-1, -1)
 
 
 func _draw_device(canvas: Node2D, definition: Dictionary, factor: float) -> void:

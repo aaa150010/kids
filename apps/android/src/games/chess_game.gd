@@ -1,6 +1,9 @@
 class_name NativeChessGame
 extends NativeGameScreen
 
+# 交互依据 reference-matrix.chess：lila 的合法落点、错招、将军和结算，
+# 以及 chessground 的选中、拖动预览和抬手提交。均为行为参考。
+
 var engine := ChessRules.new()
 var board: ChessBoard
 var status: Label
@@ -8,6 +11,7 @@ var game_tools: Control
 var _last_immersive_turn := -1
 var _recovery_snapshot: Dictionary = {}
 var _result_visible := false
+var _result_scheduled := false
 var _replay_board: ChessBoard
 var _replay_label: Label
 var _replay_index := 0
@@ -22,6 +26,8 @@ func _ready() -> void:
 
 
 func _create(number: int = 1) -> void:
+	_result_scheduled = false
+	_result_visible = false
 	level_id = maxi(1, number)
 	if mode_id == "puzzle":
 		var puzzles := ContentDB.chess_puzzles()
@@ -95,15 +101,13 @@ func _extra_pause_actions() -> Array:
 	return actions
 
 
-func _refresh() -> void:
+func _refresh(animate: bool = false) -> void:
 	if board == null or not is_instance_valid(board) or engine.state.is_empty():
 		return
-	if engine.state.phase == "finished" and not _result_visible:
-		_show_result()
 	board.interactive = not paused and engine.state.phase == "playing"
 	var selected := int(engine.state.get("selected", -1))
 	var targets := engine.legal_targets(selected) if selected >= 0 else []
-	board.update_board(engine, int(engine.state.get("turn", 0)), selected, targets)
+	board.update_board(engine, int(engine.state.get("turn", 0)), selected, targets, animate)
 	var turn := int(engine.state.get("turn", 0))
 	if immersive and engine.state.phase == "playing" and turn != _last_immersive_turn:
 		_last_immersive_turn = turn
@@ -135,6 +139,8 @@ func _refresh() -> void:
 				captures,
 			]
 	set_stage_status(status.text)
+	if engine.state.phase == "finished" and not _result_visible:
+		_schedule_result()
 
 
 func _cell(position: int) -> void:
@@ -157,6 +163,7 @@ func _cell(position: int) -> void:
 		else:
 			SfxMap.play(&"error")
 			FeedbackKit.haptic(12)
+			board.shake(position)
 			_save("正在查看走法原因")
 			_refresh()
 			return
@@ -165,6 +172,8 @@ func _cell(position: int) -> void:
 			var hint := engine.piece_hint(piece)
 			engine.state.interactionNote = {"message": hint, "cells": [position], "side": int(engine.state.turn)}
 			SfxMap.play(&"error")
+			FeedbackKit.haptic(10)
+			board.shake(position)
 			_refresh()
 			return
 		action = {"type": "select", "position": position}
@@ -172,6 +181,8 @@ func _cell(position: int) -> void:
 		var hint := "先选自己这一方的棋子" if piece.is_empty() else "这是对方的棋子，先选自己的"
 		engine.state.interactionNote = {"message": hint, "cells": [position] if position >= 0 else [], "side": int(engine.state.turn)}
 		SfxMap.play(&"error")
+		FeedbackKit.haptic(10)
+		board.shake(position if position >= 0 else selected)
 		_refresh()
 		return
 	var result := engine.handle_input(action)
@@ -183,19 +194,27 @@ func _cell(position: int) -> void:
 				"side": 0,
 			}
 			_save("一步杀再试一次")
+			board.shake(position)
 			_refresh()
 		SfxMap.play(&"error")
+		FeedbackKit.haptic(12)
 		show_toast(str(result.get("message", "试试亮起的位置")))
 		return
 	if action.type == "select":
 		SfxMap.play(&"select")
+		FeedbackKit.haptic(5)
 	else:
 		SfxMap.play(&"move")
+		FeedbackKit.haptic(11 if str(result.get("captured", "")).is_empty() else 16)
+		if not str(result.get("captured", "")).is_empty():
+			show_toast("吃掉%s！" % str(ChessRules.NAMES.get(str(result.captured), "棋子")), 1.2)
+		elif bool(result.get("check", false)):
+			show_toast("将军！", 1.1)
 	engine.state.interactionNote = {}
 	_save("中国象棋进行中")
-	_refresh()
+	_refresh(action.type == "move")
 	if engine.state.phase == "finished":
-		_show_result()
+		_schedule_result()
 
 
 func state_is_puzzle_miss(result: Dictionary) -> bool:
@@ -365,6 +384,23 @@ func _show_result() -> void:
 		{"text": "再看棋盘", "kind": "soft", "callback": func(): _result_visible = false; _close_top_modal()},
 		{"text": "再来一局", "kind": "primary", "callback": func(): _result_visible = false; _restart_game()},
 	], "本局完成")
+	var result_sound := &"win"
+	if mode_id == "puzzle" and int(state.get("winner", -1)) != 0:
+		result_sound = &"lose"
+	SfxMap.play(result_sound)
+	FeedbackKit.haptic(14)
+
+
+func _schedule_result() -> void:
+	if _result_scheduled or _result_visible or str(engine.state.get("phase", "")) != "finished":
+		return
+	_result_scheduled = true
+	var timer := get_tree().create_timer(0.28)
+	timer.timeout.connect(func():
+		_result_scheduled = false
+		if not paused and str(engine.state.get("phase", "")) == "finished":
+			_show_result()
+	)
 
 
 func _show_replay() -> void:

@@ -5,6 +5,120 @@ signal back_requested
 signal restart_requested
 signal pause_changed(paused: bool)
 
+class TouchRipple:
+	extends Control
+	var progress := 0.0
+	var tint := Color("#167d74")
+	var _animation: Tween
+
+	func play(at: Vector2, color: Color, owner: Node = null) -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		z_index = 45
+		tint = color
+		size = Vector2(84, 84)
+		position = at - size * 0.5
+		_animation = create_tween()
+		if owner != null:
+			MotionKit.adopt(owner, _animation)
+		_animation.tween_method(_advance, 0.0, 1.0, 0.32).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_animation.tween_callback(queue_free)
+
+	func _advance(value: float) -> void:
+		progress = value
+		queue_redraw()
+
+	func _draw() -> void:
+		var center := size * 0.5
+		for ring_index in 2:
+			var delay := float(ring_index) * 0.13
+			var local := clampf((progress - delay) / maxf(0.01, 1.0 - delay), 0.0, 1.0)
+			if local <= 0.0:
+				continue
+			var radius := 11.0 + local * 27.0
+			var alpha := (1.0 - local) * (0.46 if ring_index == 0 else 0.26)
+			draw_arc(center, radius, 0.0, TAU, 34, Color(tint, alpha), 2.5, true)
+		var dot_alpha := (1.0 - progress) * 0.34
+		draw_circle(center, 7.0 + progress * 3.0, Color(Color.WHITE, dot_alpha))
+
+
+class CelebrationFx:
+	extends Control
+	const MAX_DURATION := 1.8
+	const COLORS := [
+		Color("#f2b21e"),
+		Color("#ee7957"),
+		Color("#62ad68"),
+		Color("#4f9fd3"),
+		Color("#9467bd"),
+	]
+	var tint := Color("#167d74")
+	var _pieces: Array = []
+	var _elapsed := 0.0
+	var _seeded := false
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		z_index = 45
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	func _seed_particles() -> void:
+		if _seeded or size.x < 8.0 or size.y < 8.0:
+			return
+		_seeded = true
+		var count := clampi(roundi(34.0 * RuntimeQuality.effects_scale), 10, 34)
+		for index in count:
+			var angle := randf_range(-PI * 0.92, -PI * 0.08)
+			var speed := randf_range(150.0, 360.0)
+			_pieces.append({
+				"pos": Vector2(size.x * randf_range(0.18, 0.82), size.y * randf_range(0.34, 0.62)),
+				"vel": Vector2(cos(angle), sin(angle)) * speed,
+				"age": randf_range(0.0, 0.08),
+				"life": randf_range(0.95, 1.55),
+				"rotation": randf() * TAU,
+				"spin": randf_range(-7.0, 7.0),
+				"size": randf_range(5.0, 10.0),
+				"color": COLORS[index % COLORS.size()] if index % 4 != 0 else tint,
+			})
+
+	func _process(delta: float) -> void:
+		if _screen_paused():
+			return
+		_seed_particles()
+		_elapsed += delta
+		for piece in _pieces:
+			var velocity: Vector2 = piece.vel
+			velocity.y += 290.0 * delta
+			piece.vel = velocity
+			piece.pos += velocity * delta
+			piece.rotation = float(piece.rotation) + float(piece.spin) * delta
+			piece.age = float(piece.age) + delta
+		queue_redraw()
+		if _elapsed >= MAX_DURATION:
+			queue_free()
+
+	func _screen_paused() -> bool:
+		var node := get_parent()
+		while node != null:
+			if node is NativeGameScreen:
+				return node.paused
+			node = node.get_parent()
+		return false
+
+	func _draw() -> void:
+		for piece in _pieces:
+			var age := float(piece.age)
+			var life := float(piece.life)
+			if age < 0.0 or age >= life:
+				continue
+			var alpha := clampf(1.0 - age / life, 0.0, 1.0)
+			var color: Color = piece.color
+			color.a *= alpha
+			var extent := float(piece.size) * (0.55 + alpha * 0.45)
+			draw_set_transform(Vector2(piece.pos), float(piece.rotation), Vector2.ONE)
+			draw_rect(Rect2(-extent, -extent * 0.42, extent * 2.0, extent * 0.84), color)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
 var game_id := ""
 var game_meta: Dictionary = {}
 var players: Array = []
@@ -23,9 +137,11 @@ var tools_root: HFlowContainer
 var overlay_root: Control
 var layout_root: VBoxContainer
 var _toast_canvas: Control
+var _tap_fx_layer: Control
 var _interaction_seat := -1
 var _last_actor_seat := -1
 var _last_touch_msec := -1000
+var _last_ripple_touch_msec := -1000
 var toast_label: Label
 var _toast_tween: Tween
 var _modal_stack: Array[Control] = []
@@ -48,6 +164,8 @@ var lesson_visible := false
 var _lesson_icons: Array[String] = []
 var _resume_on_start := false
 var _suppress_resume_on_close := false
+var _last_status_text := ""
+var _result_dialog_pending := false
 const RAIL_WIDTH := 60.0
 const SYSTEM_GESTURE_GUARD := 24.0
 const RAIL_MIN_HEIGHT_RATIO := 0.18
@@ -154,6 +272,11 @@ func build_shell() -> void:
 	overlay_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(overlay_root)
+	_tap_fx_layer = Control.new()
+	_tap_fx_layer.name = "TapRippleLayer"
+	_tap_fx_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_tap_fx_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay_root.add_child(_tap_fx_layer)
 	_build_pause_rails()
 	_toast_canvas = Control.new()
 	_toast_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -161,7 +284,7 @@ func build_shell() -> void:
 	TabletopLayout.layout_canvas(_toast_canvas, get_viewport_rect().size, 0.0)
 	toast_label = PlaygroundUI.label("", 18, Color.WHITE, 700)
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	toast_label.z_index = 80
+	toast_label.z_index = 55
 	toast_label.add_theme_stylebox_override("normal", PlaygroundUI.style(Color(0.15, 0.18, 0.16, 0.94), 12, Color.TRANSPARENT, 0))
 	toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast_label.modulate.a = 0.0
@@ -169,6 +292,19 @@ func build_shell() -> void:
 	toast_label.position = Vector2(0, 24)
 	_toast_canvas.add_child(toast_label)
 	resized.connect(_layout_pause_rails)
+	call_deferred("_animate_shell_in")
+
+
+func _animate_shell_in() -> void:
+	if not is_instance_valid(stage_frame) or RuntimeQuality.effects_scale <= 0.05:
+		return
+	stage_frame.pivot_offset = Vector2(stage_frame.size.x * 0.5, stage_frame.size.y * 0.5)
+	stage_frame.modulate.a = 0.0
+	stage_frame.scale = Vector2(0.988, 0.988)
+	var animation := MotionKit.tween(stage_frame)
+	animation.set_parallel(true)
+	animation.tween_property(stage_frame, "modulate:a", 1.0, MotionKit.PAGE_FADE)
+	animation.tween_property(stage_frame, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func _build_game_identity() -> void:
@@ -411,13 +547,40 @@ func set_content(node: Control) -> void:
 	node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	node.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content_root.add_child(node)
+	if RuntimeQuality.effects_scale <= 0.05:
+		return
+	node.modulate.a = 0.0
+	node.scale = Vector2(0.985, 0.985)
+	call_deferred("_animate_content_in", node)
+
+
+func _animate_content_in(node: Control) -> void:
+	if not is_instance_valid(node) or not node.is_inside_tree():
+		return
+	node.pivot_offset = node.size * 0.5
+	var animation := MotionKit.tween(node)
+	animation.set_parallel(true)
+	animation.tween_property(node, "modulate:a", 1.0, MotionKit.PAGE_FADE)
+	animation.tween_property(node, "scale", Vector2.ONE, MotionKit.PAGE_FADE).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func set_stage_status(text: String) -> void:
 	if not is_instance_valid(stage_status) or not is_instance_valid(stage_status_label):
 		return
-	stage_status_label.text = text.strip_edges()
+	var normalized := text.strip_edges()
+	var changed := normalized != _last_status_text
+	_last_status_text = normalized
+	stage_status_label.text = normalized
 	stage_status.visible = not stage_status_label.text.is_empty()
+	if changed and not normalized.is_empty() and RuntimeQuality.effects_scale > 0.05:
+		MotionKit.kill_owner(stage_status)
+		stage_status.pivot_offset = stage_status.size * 0.5
+		stage_status.modulate = Color(1.08, 1.08, 1.08, 0.82)
+		stage_status.scale = Vector2(0.985, 0.92)
+		var pulse := MotionKit.tween(stage_status)
+		pulse.set_parallel(true)
+		pulse.tween_property(stage_status, "modulate", Color.WHITE, MotionKit.PRESS_UP)
+		pulse.tween_property(stage_status, "scale", Vector2.ONE, MotionKit.PRESS_UP).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func set_game_tools(node: Control) -> void:
@@ -430,6 +593,45 @@ func set_game_tools(node: Control) -> void:
 	node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tools_root.add_child(node)
 	tools_dock.show()
+	call_deferred("_animate_tools_dock_in")
+
+
+func _animate_tools_dock_in() -> void:
+	if not is_instance_valid(tools_dock) or not tools_dock.visible or RuntimeQuality.effects_scale <= 0.05:
+		return
+	MotionKit.kill_owner(tools_dock)
+	tools_dock.pivot_offset = Vector2(tools_dock.size.x * 0.5, tools_dock.size.y)
+	tools_dock.modulate.a = 0.0
+	tools_dock.scale = Vector2(0.985, 0.9)
+	var animation := MotionKit.tween(tools_dock)
+	animation.set_parallel(true)
+	animation.tween_property(tools_dock, "modulate:a", 1.0, MotionKit.PAGE_FADE)
+	animation.tween_property(tools_dock, "scale", Vector2.ONE, MotionKit.PAGE_FADE).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## 共享庆祝层：游戏层完成关键目标时调用，保持各游戏配色但有统一完成反馈。
+func celebrate_stage(message: String = "", tint: Color = Color.TRANSPARENT) -> void:
+	if RuntimeQuality.effects_scale > 0.05 and is_instance_valid(overlay_root):
+		var confetti := CelebrationFx.new()
+		confetti.tint = accent if tint.a <= 0.0 else tint
+		confetti.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		overlay_root.add_child(confetti)
+	if not message.strip_edges().is_empty():
+		show_toast(message, 1.8)
+
+
+## 规则完成后先给 Field 留出命中/过关反馈时间，再打开实色结算层。
+func defer_result_dialog(action: Callable, delay: float = 0.55) -> void:
+	if _result_dialog_pending or not action.is_valid():
+		return
+	_result_dialog_pending = true
+	var animation := MotionKit.tween(self)
+	animation.tween_interval(maxf(0.12, delay))
+	animation.tween_callback(func():
+		_result_dialog_pending = false
+		if is_inside_tree():
+			action.call()
+	)
 
 
 func show_help() -> void:
@@ -936,20 +1138,54 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+func _input(event: InputEvent) -> void:
+	if paused or not _modal_stack.is_empty() or RuntimeQuality.effects_scale <= 0.05:
+		return
+	if event is InputEventScreenTouch and event.pressed and event.device != InputEvent.DEVICE_ID_EMULATION:
+		_last_ripple_touch_msec = Time.get_ticks_msec()
+		_spawn_touch_ripple(event.position)
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.device != InputEvent.DEVICE_ID_EMULATION and Time.get_ticks_msec() - _last_ripple_touch_msec > 160:
+			_spawn_touch_ripple(event.position)
+
+
+func _spawn_touch_ripple(at: Vector2) -> void:
+	if not is_instance_valid(_tap_fx_layer):
+		return
+	var ripple := TouchRipple.new()
+	_tap_fx_layer.add_child(ripple)
+	ripple.play(at, accent, self)
+
+
 func show_toast(message: String, seconds: float = 2.4) -> void:
 	if _toast_tween != null and is_instance_valid(_toast_tween):
 		_toast_tween.kill()
 	TabletopLayout.layout_canvas(_toast_canvas, get_viewport_rect().size, TabletopLayout.facing_angle(_current_seat(), face_to_face()))
 	toast_label.text = message
-	toast_label.size = toast_label.get_minimum_size()
+	toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var toast_font_size := maxi(16, toast_label.get_theme_font_size("font_size"))
+	var toast_available := maxf(220.0, _toast_canvas.size.x - 56.0)
+	var one_line_width := PlaygroundUI.font().get_string_size(message, HORIZONTAL_ALIGNMENT_LEFT, -1, toast_font_size).x + 42.0
+	var toast_width := minf(toast_available, maxf(220.0, one_line_width))
+	var line_count := maxi(1, ceili(maxf(1.0, one_line_width - 42.0) / maxf(80.0, toast_width - 32.0)))
+	var toast_height := maxf(46.0, float(line_count) * float(toast_font_size) * 1.34 + 24.0)
+	toast_label.custom_minimum_size = Vector2(toast_width, toast_height)
+	toast_label.size = Vector2(toast_width, toast_height)
+	toast_label.add_theme_stylebox_override(
+		"normal",
+		PlaygroundUI.style(Color(0.12, 0.15, 0.13, 0.96), 14, Color(accent, 0.72), 2, 3, Color(0, 0, 0, 0.16))
+	)
+	toast_label.pivot_offset = toast_label.size * 0.5
 	var toast_y := 24.0
 	if face_to_face():
 		toast_y = _toast_canvas.size.y - toast_label.size.y - 24.0
 	elif is_instance_valid(stage_frame):
 		toast_y = stage_frame.position.y + (56.0 if is_instance_valid(stage_status) and stage_status.visible else 10.0)
 	toast_label.position = Vector2((_toast_canvas.size.x - toast_label.size.x) * 0.5, toast_y)
+	toast_label.scale = Vector2(0.94, 0.94)
 	toast_label.modulate.a = 1.0
 	_toast_tween = MotionKit.tween(self)
+	_toast_tween.tween_property(toast_label, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_toast_tween.tween_interval(seconds)
 	_toast_tween.tween_property(toast_label, "modulate:a", 0.0, 0.25)
 

@@ -218,6 +218,14 @@ func _step() -> void:
 				"long":
 					body.append({"x": next.x, "y": next.y})
 		state.score = int(state.get("score", 0)) + points
+		state.events = (state.get("events", []) as Array) + [{
+			"type": "eat",
+			"x": next.x,
+			"y": next.y,
+			"kind": str(food.get("kind", "normal")),
+			"points": points,
+			"combo": int(state.get("foodEaten", 0)),
+		}]
 		state.specialFood = {}
 		if int(state.get("waveFood", 0)) >= int(state.get("waveTarget", 6)):
 			state.wave = int(state.get("wave", 1)) + 1
@@ -293,6 +301,13 @@ func _finish(reason: String) -> void:
 	state.phase = "result"
 	state.reason = reason
 	state.winner = -1
+	state.events = (state.get("events", []) as Array) + [{"type": "finished", "reason": reason}]
+
+
+func drain_events() -> Array:
+	var value: Array = state.get("events", []).duplicate(true)
+	state.events = []
+	return value
 
 
 func _opposite(first: String, second: String) -> bool:

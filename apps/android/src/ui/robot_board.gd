@@ -38,6 +38,9 @@ var _drag_program_index := -1
 var _drag_start := Vector2.ZERO
 var _drag_position := Vector2.ZERO
 var _drag_active := false
+var _robot_trail: Array = []
+var _executed_command := -1
+var _executed_started := -100.0
 
 
 func _ready() -> void:
@@ -58,6 +61,9 @@ func configure(value: Dictionary, tint: Color, soft_tint: Color) -> void:
 	auto_running = false
 	_press.clear()
 	_robot_offset = Vector2.ZERO
+	_robot_trail.clear()
+	_executed_command = -1
+	_executed_started = -100.0
 	_clear_program_drag()
 	_layout()
 	queue_redraw()
@@ -65,10 +71,18 @@ func configure(value: Dictionary, tint: Color, soft_tint: Color) -> void:
 
 func set_state(value: Dictionary) -> void:
 	var previous_robot := _cell(Vector2i(int(state.get("robot", {}).get("x", 0)), int(state.get("robot", {}).get("y", 0)))) if not state.is_empty() else Vector2i(-1, -1)
+	var previous_cursor := int(state.get("cursor", 0)) if not state.is_empty() else 0
 	state = value.duplicate(true)
 	var next_robot := _cell(Vector2i(int(state.get("robot", {}).get("x", 0)), int(state.get("robot", {}).get("y", 0))))
 	if previous_robot.x >= 0 and next_robot != previous_robot:
 		_robot_offset = Vector2(previous_robot - next_robot) * _cell_size
+		_robot_trail.append({"cell": previous_robot, "started": _clock})
+		while _robot_trail.size() > 10:
+			_robot_trail.pop_front()
+	var next_cursor := int(state.get("cursor", 0))
+	if next_cursor > previous_cursor:
+		_executed_command = previous_cursor
+		_executed_started = _clock
 	if state.get("level") is Dictionary:
 		level = state.get("level").duplicate(true)
 	_press.clear()
@@ -110,7 +124,12 @@ func _blocked() -> bool:
 
 
 func _process(delta: float) -> void:
+	if TabletopLayout.input_blocked(self):
+		return
 	_clock += delta
+	for index in range(_robot_trail.size() - 1, -1, -1):
+		if _clock - float(_robot_trail[index].get("started", 0.0)) > 1.1:
+			_robot_trail.remove_at(index)
 	if _robot_offset.length_squared() > 0.01:
 		_robot_offset = _robot_offset.move_toward(Vector2.ZERO, delta * _cell_size * 10.0)
 	queue_redraw()
@@ -369,6 +388,7 @@ func _draw_board_card(font: Font) -> void:
 	_draw_stars()
 	_draw_goal(_cell(Vector2i(int(level.get("goal", {}).get("x", 0)), int(level.get("goal", {}).get("y", 0)))))
 	_draw_failure_mark()
+	_draw_robot_trail()
 	_draw_robot(_cell(Vector2i(int(state.get("robot", {}).get("x", 0)), int(state.get("robot", {}).get("y", 0)))))
 	if auto_running:
 		var pulse := 0.5 + 0.5 * sin(_clock * 8.0)
@@ -487,6 +507,10 @@ func _draw_program_card(font: Font) -> void:
 		)
 		if is_next:
 			draw_circle(rect.position + Vector2(rect.size.x - 11, 11), 4.0, accent)
+		if index == _executed_command and _clock - _executed_started < 0.42:
+			var age := _clock - _executed_started
+			var lift := sin(clampf(age / 0.42, 0.0, 1.0) * PI) * 5.0
+			draw_style_box(PlaygroundUI.style(Color(1, 1, 1, 0.22), 13, accent, 3), rect.grow(3.0 - lift * 0.22))
 		if _drag_program_index == index:
 			draw_rect(rect, Color(0, 0, 0, 0.16))
 		elif drag_target_index == index:
@@ -510,7 +534,7 @@ func _cell_center(cell: Vector2i) -> Vector2:
 
 
 func _draw_start(cell: Vector2i) -> void:
-	var center := _cell_center(cell) + _robot_offset
+	var center := _cell_center(cell)
 	draw_circle(center, _cell_size * 0.20, Color(accent, 0.10))
 	draw_arc(center, _cell_size * 0.20, 0, TAU, 28, Color(accent, 0.36), 2.0, true)
 	draw_line(center + Vector2(-_cell_size * 0.10, 0), center + Vector2(_cell_size * 0.10, 0), Color(accent, 0.38), 2.0, true)
@@ -590,6 +614,30 @@ func _draw_failure_mark() -> void:
 	var inset := _cell_size * 0.28
 	draw_line(rect.position + Vector2(inset, inset), rect.end - Vector2(inset, inset), Color("#b65a43"), 3.0, true)
 	draw_line(rect.position + Vector2(rect.size.x - inset, inset), rect.position + Vector2(inset, rect.size.y - inset), Color("#b65a43"), 3.0, true)
+
+
+func _draw_robot_trail() -> void:
+	for entry in _robot_trail:
+		var cell: Vector2i = entry.get("cell", Vector2i(-1, -1))
+		if cell.x < 0:
+			continue
+		var age := _clock - float(entry.get("started", 0.0))
+		var life := clampf(1.0 - age / 1.1, 0.0, 1.0)
+		var center := _cell_center(cell)
+		draw_line(
+			center + Vector2(-_cell_size * 0.12, -_cell_size * 0.10),
+			center + Vector2(-_cell_size * 0.26, -_cell_size * 0.18),
+			Color(accent, 0.32 * life),
+			maxf(1.5, _cell_size * 0.035),
+			true
+		)
+		draw_line(
+			center + Vector2(_cell_size * 0.12, -_cell_size * 0.10),
+			center + Vector2(_cell_size * 0.26, -_cell_size * 0.18),
+			Color(accent, 0.32 * life),
+			maxf(1.5, _cell_size * 0.035),
+			true
+		)
 
 
 func _draw_robot(cell: Vector2i) -> void:

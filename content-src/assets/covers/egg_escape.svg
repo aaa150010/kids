@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="576" viewBox="0 0 1024 576">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#e2c987"/>
+      <stop offset="1" stop-color="#7d986b"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fffaf0"/>
+      <stop offset="1" stop-color="#f1e5c8"/>
+    </linearGradient>
+    <linearGradient id="egg" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fff4cd"/>
+      <stop offset="1" stop-color="#dcc177"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="576" rx="44" fill="url(#bg)"/>
+  <path d="M82 92h860v366H82z" rx="28" fill="url(#paper)" stroke="#7e6948" stroke-width="8"/>
+  <path d="M90 418h844" stroke="#6b573d" stroke-width="18"/>
+  <path d="M108 418h140v-58H108zM292 418h130v-112H292zM468 405h148v-105H468zM654 394h128v-122H654zM806 380h92v-108h-92z" fill="#8d7451" stroke="#5c4933" stroke-width="7"/>
+  <g transform="translate(568 388)">
+    <path d="M-14 28h28M-18 20h36M-16 12h32M-13 4h26" fill="none" stroke="#54844e" stroke-width="6" stroke-linecap="round"/>
+    <rect x="-23" y="27" width="46" height="9" rx="5" fill="#3d653b"/>
+  </g>
+  <g transform="translate(344 263)">
+    <ellipse cx="0" cy="62" rx="58" ry="72" fill="url(#egg)" stroke="#8d672d" stroke-width="8"/>
+    <circle cx="-17" cy="50" r="7" fill="#6d5127"/><circle cx="17" cy="50" r="7" fill="#6d5127"/>
+    <path d="M-16 76c10 11 22 11 32 0" fill="none" stroke="#6d5127" stroke-width="5" stroke-linecap="round"/>
+    <path d="M-8 1c13-14 29-9 35 6" fill="none" stroke="#fff7d5" stroke-width="7" stroke-linecap="round"/>
+  </g>
+  <g fill="none" stroke="#c9a837" stroke-width="8">
+    <circle cx="735" cy="272" r="43"/>
+    <path d="M735 226v-24M735 318v24M689 272h-24M781 272h24M703 240l-18-18M767 304l18 18M767 240l18-18M703 304l-18 18"/>
+  </g>
+  <path d="M864 276h88v116h-88z" rx="12" fill="#72a466" stroke="#3e6d3b" stroke-width="8"/>
+  <circle cx="924" cy="334" r="7" fill="#fff4c9"/>
+  <g fill="#f0c74d" stroke="#fff0a2" stroke-width="4">
+    <circle cx="248" cy="270" r="16"/><circle cx="484" cy="230" r="16"/><circle cx="632" cy="214" r="16"/>
+  </g>
+  <text x="512" y="532" text-anchor="middle" font-family="Noto Sans CJK SC, sans-serif" font-size="34" font-weight="700" fill="#fff9ed">圆圆蛋机关屋 · 跳进会转动的谜题</text>
+</svg>

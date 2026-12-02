@@ -9,6 +9,7 @@ const targetIds = [
   'bubble', 'garbage_sort', 'kitchen', 'shop', 'tangram', 'spot', 'maze',
   'slide_puzzle', 'pixel_art', 'pipes', 'robot', 'sentence_train', 'fruit_slice', 'trivia',
   'gold_hook', 'match3', 'tetris', 'snake', 'mole', 'merge2048', 'shooter', 'runner', 'link', 'jump', 'rope_candy', 'water_bath', 'garden_guard',
+  'elemental_grotto', 'bumper_bay', 'reef_grow', 'spin_dojo', 'orbit_race', 'one_door', 'brawl_box', 'cloud_slalom', 'turkey_sprint', 'egg_escape',
 ]
 
 const matrix = JSON.parse(await readFile(matrixPath, 'utf8'))

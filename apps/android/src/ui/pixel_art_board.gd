@@ -24,6 +24,9 @@ var _last_brush_index := -1
 var _last_brush_point := Vector2(-1, -1)
 var _touch_points: Dictionary = {}
 var _two_finger_panning := false
+var _clock := 0.0
+var _cell_fx: Dictionary = {}
+var _celebrate_started := -100.0
 
 
 func _ready() -> void:
@@ -31,6 +34,7 @@ func _ready() -> void:
 	clip_contents = true
 	resized.connect(_layout)
 	_layout()
+	set_process(true)
 
 
 func configure(value: Dictionary, tint: Color, soft_tint: Color) -> void:
@@ -47,19 +51,44 @@ func configure(value: Dictionary, tint: Color, soft_tint: Color) -> void:
 	_last_brush_point = Vector2(-1, -1)
 	_touch_points.clear()
 	_two_finger_panning = false
+	_clock = 0.0
+	_cell_fx.clear()
+	_celebrate_started = -100.0
 	_update_minimum()
 	_layout()
 	queue_redraw()
 
 
 func set_state(value: Dictionary) -> void:
+	var previous_painted: Array = state.get("painted", []) if not state.is_empty() else []
+	var previous_phase := str(state.get("phase", "")) if not state.is_empty() else ""
 	state = value.duplicate(true)
 	if state.get("level") is Dictionary:
 		level = state.level.duplicate(true)
 	_zoom = clampf(float(state.get("zoom", 1.0)), 0.75, 2.0)
+	var painted: Array = state.get("painted", [])
+	var target: Array = level.get("target", [])
+	for index in mini(painted.size(), previous_painted.size()):
+		if int(painted[index]) == int(previous_painted[index]):
+			continue
+		var correct := index < target.size() and int(painted[index]) == int(target[index])
+		_cell_fx[index] = {"started": _clock, "correct": correct}
+	if previous_phase != "finished" and str(state.get("phase", "")) == "finished":
+		_celebrate_started = _clock
 	_update_minimum()
 	_layout()
 	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if TabletopLayout.input_blocked(self):
+		return
+	_clock += delta
+	for index in _cell_fx.keys():
+		if _clock - float(_cell_fx[index].get("started", 0.0)) > 0.55:
+			_cell_fx.erase(index)
+	if not _cell_fx.is_empty() or _clock - _celebrate_started < 1.4:
+		queue_redraw()
 
 
 func set_zoom(value: float) -> void:
@@ -177,6 +206,11 @@ func _draw() -> void:
 		draw_style_box(PlaygroundUI.style(Color("#fffdf7"), 16, accent, 3, 5, Color(0, 0, 0, 0.15)), art_rect)
 	for index in width * height:
 		var rect := cell_rect(index)
+		var fx: Dictionary = _cell_fx.get(index, {})
+		if not fx.is_empty():
+			var age := _clock - float(fx.get("started", _clock))
+			var lift := sin(clampf(age / 0.55, 0.0, 1.0) * PI) * maxf(1.0, _cell_size * 0.055)
+			rect = Rect2(rect.position - Vector2(lift * 0.5, lift), rect.size + Vector2(lift, lift))
 		var target_color := int(target[index]) if index < target.size() else 0
 		var paint_color := int(painted[index]) if index < painted.size() else 0
 		if showcase:
@@ -205,6 +239,7 @@ func _draw() -> void:
 			draw_rect(rect.grow(-_gap * 2.0), Color(1, 1, 1, 0.30))
 	if not showcase:
 		_draw_tool_corner()
+	_draw_paint_feedback(width, height)
 
 
 func _draw_paint_texture(rect: Rect2, color_index: int) -> void:
@@ -220,6 +255,33 @@ func _draw_paint_texture(rect: Rect2, color_index: int) -> void:
 		)
 	else:
 		draw_arc(rect.get_center(), rect.size.x * 0.24, 0.2, PI - 0.2, 16, Color(1, 1, 1, 0.18), maxf(1.5, rect.size.x * 0.04), true)
+
+
+func _draw_paint_feedback(width: int, height: int) -> void:
+	for index in _cell_fx:
+		var fx: Dictionary = _cell_fx[index]
+		var age := _clock - float(fx.get("started", _clock))
+		if age < 0.0 or age > 0.55:
+			continue
+		var rect := cell_rect(int(index))
+		var center := rect.get_center()
+		var tint := accent if bool(fx.get("correct", false)) else Color("#c65d48")
+		var count := maxi(3, int(round(6.0 * clampf(RuntimeQuality.effects_scale, 0.35, 1.0))))
+		for particle in count:
+			var angle := TAU * float(particle) / float(count)
+			var distance := rect.size.x * (0.18 + age * 0.80)
+			draw_circle(center + Vector2(cos(angle), sin(angle)) * distance, maxf(1.0, rect.size.x * 0.045 * (1.0 - age / 0.55)), Color(tint, 0.46 * (1.0 - age / 0.55)))
+	var celebrate_age := _clock - _celebrate_started
+	if celebrate_age < 0.0 or celebrate_age > 1.4:
+		return
+	var ratio := clampf(celebrate_age / 1.4, 0.0, 1.0)
+	var extent := Vector2(
+		_cell_size * float(width) + _gap * float(width - 1),
+		_cell_size * float(height) + _gap * float(height - 1)
+	)
+	var center := _origin + extent * 0.5
+	for ring in 2:
+		draw_arc(center, minf(extent.x, extent.y) * (0.25 + ratio * 0.35 + float(ring) * 0.08), 0, TAU, 48, Color(accent, (0.34 - float(ring) * 0.10) * (1.0 - ratio)), 3.0, true)
 
 
 func _draw_wrong(rect: Rect2) -> void:

@@ -59,6 +59,11 @@ var _anim_to_workers: Array = []
 var _anim_from_boxes: Array = []
 var _anim_to_boxes: Array = []
 var _anim_started := -100.0
+var _pushed_box_index := -1
+var _pushed_started := -100.0
+var _goal_pulse_started := -100.0
+var _blocked_direction := ""
+var _blocked_started := -100.0
 
 
 func _ready() -> void:
@@ -84,6 +89,9 @@ func configure(value: Dictionary, tint: Color, soft_tint: Color) -> void:
 	_anim_from_boxes = []
 	_anim_to_boxes = []
 	_anim_started = -100.0
+	_pushed_box_index = -1
+	_goal_pulse_started = -100.0
+	_blocked_direction = ""
 	_layout()
 	queue_redraw()
 
@@ -92,10 +100,13 @@ func set_state(value: Dictionary) -> void:
 	var old_width := int(level.get("width", 0))
 	var old_height := int(level.get("height", 0))
 	var previous_state := state.duplicate(true)
+	var previous_boxes_done := _boxes_on_goals()
 	state = value
 	if state.get("level") is Dictionary:
 		level = state.get("level")
 	_prepare_move_animation(previous_state)
+	if _boxes_on_goals() > previous_boxes_done:
+		_goal_pulse_started = _clock
 	_hint_direction = str(state.get("hintDirection", ""))
 	var deadlock_value: Variant = state.get("deadlockBox", {})
 	_deadlock_box = deadlock_value.duplicate(true) if deadlock_value is Dictionary else {}
@@ -114,6 +125,7 @@ func _prepare_move_animation(previous_state: Dictionary) -> void:
 		return
 	if int(state.get("moves", 0)) <= int(previous_state.get("moves", 0)):
 		return
+	_pushed_box_index = -1
 	var previous_workers: Variant = previous_state.get("workerPositions", [])
 	var next_workers: Variant = state.get("workerPositions", [])
 	var previous_boxes: Variant = previous_state.get("boxes", [])
@@ -129,6 +141,19 @@ func _prepare_move_animation(previous_state: Dictionary) -> void:
 	_anim_from_boxes = _cell_points(previous_boxes)
 	_anim_to_boxes = _cell_points(next_boxes)
 	_anim_started = _clock
+	for index in mini(previous_boxes.size(), next_boxes.size()):
+		var old_point := _cell_points([previous_boxes[index]])
+		var new_point := _cell_points([next_boxes[index]])
+		if not old_point.is_empty() and not new_point.is_empty() and old_point[0] != new_point[0]:
+			_pushed_box_index = index
+			_pushed_started = _clock
+			break
+
+
+func reject_move(direction: String) -> void:
+	_blocked_direction = direction
+	_blocked_started = _clock
+	queue_redraw()
 
 
 func set_undo_preview(value: Dictionary) -> void:
@@ -153,6 +178,8 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if TabletopLayout.input_blocked(self):
+		return
 	_clock += delta
 	if _hold_direction.is_empty() == false and interactive and not _blocked():
 		if _clock >= _hold_next_at:
@@ -160,7 +187,7 @@ func _process(delta: float) -> void:
 			_hold_fired = true
 			_hold_next_at = _clock + HOLD_REPEAT
 	var animating := _clock - _anim_started < MOVE_ANIMATION
-	if animating or not _hint_direction.is_empty() or not _deadlock_box.is_empty() or _clock - _last_move_at < 0.5 or _swipe_origin_active:
+	if animating or not _hint_direction.is_empty() or not _deadlock_box.is_empty() or _clock - _last_move_at < 0.5 or _clock - _pushed_started < 0.42 or _clock - _goal_pulse_started < 1.1 or _clock - _blocked_started < 0.42 or _swipe_origin_active:
 		queue_redraw()
 
 
@@ -459,6 +486,7 @@ func _draw_board_card(font: Font) -> void:
 	_draw_workers()
 	_draw_hint_arrow()
 	_draw_swipe_trail()
+	_draw_blocked_move()
 	_draw_board_footer(font)
 
 
@@ -538,6 +566,16 @@ func _draw_boxes() -> void:
 			continue
 		var visual_cell := _box_visual_cell(index, Vector2(x, y))
 		var rect := _cell_rect_float(visual_cell).grow(-_cell_size * 0.14)
+		var push_age := _clock - _pushed_started
+		if index == _pushed_box_index and push_age >= 0.0 and push_age < 0.32:
+			rect = rect.grow(sin((push_age / 0.32) * PI) * _cell_size * 0.035)
+			var direction: Vector2 = DIRECTION_ARROWS.get(str(state.get("lastMove", "")), Vector2.ZERO)
+			var dust_center := rect.get_center() - direction * _cell_size * 0.30
+			var perpendicular := direction.orthogonal()
+			for dust in 3:
+				var spread := (float(dust) - 1.0) * _cell_size * 0.11
+				var dust_point := dust_center + perpendicular * spread - direction * push_age * _cell_size * 0.55
+				draw_circle(dust_point, maxf(1.2, _cell_size * 0.035 * (1.0 - push_age / 0.32)), Color("#d7b88d", 0.38 * (1.0 - push_age / 0.32)))
 		var on_goal := goals.has("%s:%s" % [x, y])
 		var deadlocked := int(_deadlock_box.get("x", -1)) == x and int(_deadlock_box.get("y", -1)) == y
 		if on_goal:
@@ -573,6 +611,10 @@ func _draw_boxes() -> void:
 				maxf(2.0, _cell_size * 0.035),
 				true
 			)
+			var goal_age := _clock - _goal_pulse_started
+			if goal_age >= 0.0 and goal_age < 1.1:
+				var ratio := clampf(goal_age / 1.1, 0.0, 1.0)
+				draw_arc(rect.get_center(), _cell_size * (0.38 + ratio * 0.52), 0, TAU, 34, Color("#7ca561", 0.58 * (1.0 - ratio)), maxf(2.0, _cell_size * 0.040), true)
 		if deadlocked:
 			var warn := rect.position + Vector2(10, 10)
 			draw_circle(warn, _cell_size * 0.12, Color("#fff1dc"))
@@ -722,6 +764,19 @@ func _draw_swipe_trail() -> void:
 	draw_line(_swipe_origin, end, Color(accent, 0.30), 3.0, true)
 	if end.distance_to(_swipe_origin) > 22.0:
 		_draw_arrow_head(end, delta.normalized(), 9.0, Color(accent, 0.42))
+
+
+func _draw_blocked_move() -> void:
+	var age := _clock - _blocked_started
+	if _blocked_direction.is_empty() or age < 0.0 or age > 0.42:
+		return
+	var workers := _worker_points()
+	if workers.is_empty():
+		return
+	var center := _cell_center_float(Vector2(workers[0])) + DIRECTION_ARROWS.get(_blocked_direction, Vector2.ZERO) * _cell_size * 0.55
+	var strength := 1.0 - age / 0.42
+	draw_circle(center, _cell_size * (0.18 + age * 0.25), Color("#b64f3c", 0.12 * strength))
+	draw_arc(center, _cell_size * (0.20 + age * 0.28), 0, TAU, 26, Color("#b64f3c", 0.68 * strength), maxf(2.0, _cell_size * 0.040), true)
 
 
 func _draw_board_footer(font: Font) -> void:

@@ -85,6 +85,8 @@ func _build_ui() -> void:
 	field.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(field)
 	set_content(root)
+	# 事件只用于即时反馈；恢复旧局时丢弃历史事件，避免重播或保留非法字段。
+	engine.state.events = []
 	_refresh()
 
 
@@ -95,6 +97,7 @@ func _process(delta: float) -> void:
 	if str(engine.state.get("phase", "")) != "playing":
 		return
 	engine.tick(delta)
+	_consume_field_events()
 	_save_clock += delta
 	if _save_clock >= 2.0:
 		_save_clock = 0.0
@@ -109,7 +112,10 @@ func _refresh() -> void:
 	if not is_instance_valid(field) or not is_instance_valid(hud):
 		return
 	var phase := str(engine.state.get("phase", ""))
+	var combo := int(engine.state.get("combo", 0))
 	var status := "点绳子剪断" if phase == "playing" else "点击开始" if phase == "ready" else "本局结束"
+	if combo > 1 and phase == "playing":
+		status = "连收 ×%s · 继续找角度" % combo
 	hud.set_values(int(engine.state.get("score", 0)), _best_score(), float(engine.state.get("elapsed", 0.0)), status, "房间 %s · 心 %s" % [int(engine.state.get("room", 1)), int(engine.state.get("hearts", 3))])
 	field.queue_redraw()
 
@@ -121,7 +127,10 @@ func _on_rope_pressed(index: int) -> void:
 	if not bool(result.get("ok", false)):
 		show_toast(str(result.get("message", "这根绳子已经剪断啦")))
 		return
+	if is_instance_valid(field):
+		field.react_cut(index)
 	SfxMap.play(&"select")
+	FeedbackKit.haptic(7)
 	_save("糖果吊绳剪绳保存")
 	_refresh()
 
@@ -165,7 +174,38 @@ func _show_result() -> void:
 		{"text": "回游戏大厅", "icon": "home", "kind": "primary", "callback": func(): _close_top_modal(); back_requested.emit()},
 	], "退出后本局成绩不会保留", false)
 	AudioFX.play("win")
+	celebrate_stage("糖果吊绳收工")
 	Speech.speak("糖果吊绳本局得分 %s，完成 %s 个房间。" % [score, int(summary.get("roomsCleared", 0))], "rope-candy-result")
+
+
+func _consume_field_events() -> void:
+	if not is_instance_valid(field):
+		return
+	var raw_events: Variant = engine.state.get("events", [])
+	if not raw_events is Array or raw_events.is_empty():
+		return
+	for raw in raw_events:
+		if not raw is Dictionary:
+			continue
+		var event: Dictionary = raw
+		field.react_to_event(event)
+		match str(event.get("type", "")):
+			"star":
+				SfxMap.play(&"select")
+				FeedbackKit.haptic(6)
+			"room":
+				AudioFX.play("turn")
+				FeedbackKit.haptic(9)
+				show_toast("配合力道剪绳，下一房间继续。", 1.1)
+			"shield":
+				AudioFX.play("turn")
+				FeedbackKit.haptic(12)
+				show_toast("软垫接住糖果，还有机会。", 1.3)
+			"power":
+				SfxMap.play(&"success")
+				FeedbackKit.haptic(8)
+				show_toast("接住特殊吊绳，获得短暂能力。", 1.2)
+	engine.state.events = []
 
 
 func begin_lesson(force: bool = false) -> void:

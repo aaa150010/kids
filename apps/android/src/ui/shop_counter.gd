@@ -8,10 +8,14 @@ var basket: Dictionary = {}
 var accent := Color("#7c7a2d")
 var enabled := true
 var stage := "checkout"
+var paused := false
 var _pressed_index := -1
 var _pressed_pointer := -1
 var _last_touch_msec := -1000
 var _clock := 0.0
+var _stage_started := -100.0
+var _item_pulses: Dictionary = {}
+var _scan_item_id := ""
 
 
 func _ready() -> void:
@@ -26,6 +30,9 @@ func configure(values: Array, tint: Color) -> void:
 	accent = tint
 	_pressed_index = -1
 	_pressed_pointer = -1
+	_stage_started = _clock
+	_item_pulses.clear()
+	_scan_item_id = ""
 	queue_redraw()
 
 
@@ -42,14 +49,56 @@ func set_enabled(value: bool) -> void:
 	queue_redraw()
 
 
+func set_paused(value: bool) -> void:
+	paused = value
+	if paused:
+		_pressed_index = -1
+		_pressed_pointer = -1
+	queue_redraw()
+
+
 func set_stage(value: String) -> void:
-	stage = value if value in ["checkout", "scan", "pay", "change", "bag_items", "done"] else "checkout"
+	var next_stage := value if value in ["checkout", "scan", "pay", "change", "bag_items", "done"] else "checkout"
+	if next_stage != stage:
+		_stage_started = _clock
+	stage = next_stage
+	queue_redraw()
+
+
+func pulse_item(item_id: String) -> void:
+	if item_id.is_empty():
+		return
+	_item_pulses[item_id] = _clock
+	queue_redraw()
+
+
+func play_scan(item_id: String = "") -> void:
+	_scan_item_id = item_id
+	_stage_started = _clock
+	queue_redraw()
+
+
+func play_coins() -> void:
+	_stage_started = _clock
+	queue_redraw()
+
+
+func play_bag() -> void:
+	_stage_started = _clock
 	queue_redraw()
 
 
 func _process(delta: float) -> void:
+	if paused:
+		return
 	_clock += delta
-	if stage in ["scan", "pay", "change", "bag_items"] or not enabled:
+	var item_animating := false
+	for item_id in _item_pulses.keys():
+		if _clock - float(_item_pulses[item_id]) <= 0.36:
+			item_animating = true
+		else:
+			_item_pulses.erase(item_id)
+	if stage in ["scan", "pay", "change", "bag_items"] or not enabled or item_animating:
 		queue_redraw()
 
 
@@ -61,7 +110,7 @@ func _notification(what: int) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if not enabled or _blocked():
+	if paused or not enabled or _blocked():
 		_pressed_index = -1
 		_pressed_pointer = -1
 		return
@@ -183,23 +232,29 @@ func _draw() -> void:
 		var row := int(index / columns)
 		var rect := Rect2(origin + Vector2(column * (cell.x + gap), row * (cell.y + gap)), cell)
 		var is_pressed := index == _pressed_index and enabled
+		var pulse_age := _clock - float(_item_pulses.get(str(item.get("id", "")), -100.0))
+		var pulse := 0.0
+		if pulse_age >= 0.0 and pulse_age < 0.36:
+			pulse = sin((pulse_age / 0.36) * PI) * 5.0
+		var draw_rect_value := rect.grow(pulse)
 		var card_color := PlaygroundUI.mix(accent, Color.WHITE, 0.86 if not is_pressed else 0.72)
-		draw_style_box(PlaygroundUI.style(card_color, 16, accent if is_pressed else PlaygroundUI.mix(accent, Color.WHITE, 0.5), 2 if is_pressed else 1), rect)
+		draw_style_box(PlaygroundUI.style(card_color, 16, accent if is_pressed or pulse > 0.0 else PlaygroundUI.mix(accent, Color.WHITE, 0.5), 3 if is_pressed or pulse > 0.0 else 1), draw_rect_value)
 		var art_size := minf(cell.x * 0.35, cell.y * 0.5)
 		_draw_item_icon(
 			str(item.get("id", "")),
-			rect.position + Vector2(12.0 + art_size * 0.5, 10.0 + art_size * 0.5),
+			draw_rect_value.position + Vector2(12.0 + art_size * 0.5, 10.0 + art_size * 0.5),
 			art_size
 		)
 		var name := str(item.get("name", "商品"))
 		var price := "%s 元" % int(item.get("price", 0))
-		var text_x := rect.position.x + 16.0 + art_size + 8.0
-		draw_string(font, Vector2(text_x, rect.position.y + 32), name, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - (text_x - rect.position.x) - 10.0, 19, PlaygroundUI.INK)
-		draw_string(font, Vector2(text_x, rect.position.y + 57), price, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - (text_x - rect.position.x) - 10.0, 16, accent)
+		var text_x := draw_rect_value.position.x + 16.0 + art_size + 8.0
+		draw_string(font, Vector2(text_x, draw_rect_value.position.y + 32), name, HORIZONTAL_ALIGNMENT_LEFT, draw_rect_value.size.x - (text_x - draw_rect_value.position.x) - 10.0, 19, PlaygroundUI.INK)
+		draw_string(font, Vector2(text_x, draw_rect_value.position.y + 57), price, HORIZONTAL_ALIGNMENT_LEFT, draw_rect_value.size.x - (text_x - draw_rect_value.position.x) - 10.0, 16, accent)
 		var count := int(basket.get(str(item.get("id", "")), 0))
 		if count > 0:
-			draw_circle(rect.position + Vector2(rect.size.x - 18, 17), 15, accent)
-			draw_string(font, rect.position + Vector2(rect.size.x - 25, 23), str(count), HORIZONTAL_ALIGNMENT_LEFT, 20, 15, Color.WHITE)
+			var badge_extra := pulse * 0.35
+			draw_circle(draw_rect_value.position + Vector2(draw_rect_value.size.x - 18, 17) - Vector2(0, pulse * 0.35), 15.0 + badge_extra, accent)
+			draw_string(font, draw_rect_value.position + Vector2(draw_rect_value.size.x - 25, 23) - Vector2(0, pulse * 0.35), str(count), HORIZONTAL_ALIGNMENT_LEFT, 20, 15, Color.WHITE)
 	if not enabled:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, 0.18))
 	_draw_checkout_lane(font)
@@ -209,6 +264,7 @@ func _draw_checkout_lane(font: Font) -> void:
 	var lane := Rect2(Vector2(14.0, size.y - 116.0), Vector2(maxf(1.0, size.x - 28.0), 102.0))
 	draw_style_box(PlaygroundUI.style(Color("#f4ead8"), 18, PlaygroundUI.mix(accent, Color.WHITE, 0.55), 1), lane)
 	var pulse := 0.5 + sin(_clock * 5.0) * 0.5
+	var stage_age := _clock - _stage_started
 	var station_index: int = {
 		"checkout": 0,
 		"scan": 1,
@@ -241,8 +297,44 @@ func _draw_checkout_lane(font: Font) -> void:
 			draw_circle(rect.position + Vector2(rect.size.x - 14.0, 14.0), 9.0, Color("#6f9b69"))
 			draw_line(rect.position + Vector2(rect.size.x - 18.0, 14.0), rect.position + Vector2(rect.size.x - 14.5, 17.0), Color.WHITE, 2.0, true)
 			draw_line(rect.position + Vector2(rect.size.x - 14.5, 17.0), rect.position + Vector2(rect.size.x - 9.5, 10.0), Color.WHITE, 2.0, true)
-	var payoff := Rect2(lane.position + Vector2(lane.size.x - 4.0, 16.0), Vector2(2.0, 70.0))
-	draw_rect(payoff, Color(accent, 0.0))
+	_draw_stage_action(font, lane, station_index, stage_age)
+
+
+func _draw_stage_action(font: Font, lane: Rect2, station_index: int, stage_age: float) -> void:
+	if stage_age < 0.0 or stage_age > 1.25:
+		return
+	var slot_width := (lane.size.x - 26.0) / 5.0
+	var rect := Rect2(lane.position + Vector2(10.0 + float(station_index) * slot_width, 10.0), Vector2(slot_width - 6.0, 82.0))
+	var center := rect.get_center()
+	if stage == "scan":
+		var sweep := fmod(stage_age * 2.5, 1.0)
+		var beam_x := rect.position.x + 12.0 + (rect.size.x - 24.0) * sweep
+		draw_line(Vector2(beam_x, rect.position.y + 9.0), Vector2(beam_x, rect.end.y - 9.0), Color("#e7483f"), 3.0, true)
+		for index in 3:
+			var point := Vector2(beam_x, rect.position.y + 18.0 + float(index) * 20.0)
+			draw_line(point - Vector2(7, 0), point + Vector2(7, 0), Color("#ff8d78"), 2.0, true)
+		if not _scan_item_id.is_empty():
+			var item := _item_by_id(_scan_item_id)
+			_draw_item_icon(_scan_item_id, Vector2(size.x * 0.5, lane.position.y - 18.0), 34.0)
+			draw_string(font, Vector2(size.x * 0.5 + 30.0, lane.position.y - 11.0), str(item.get("name", "商品")), HORIZONTAL_ALIGNMENT_LEFT, 140.0, 16, accent)
+	elif stage in ["pay", "change"]:
+		var bounce := absf(sin(stage_age * 12.0)) * 20.0 * clampf(1.0 - stage_age / 1.25, 0.0, 1.0)
+		for index in 3:
+			var coin_center := center + Vector2((float(index) - 1.0) * 18.0, 10.0 - bounce - float(index % 2) * 6.0)
+			draw_circle(coin_center, 8.0, Color("#d9a733"))
+			draw_circle(coin_center, 4.5, Color("#f6da7e"))
+	elif stage == "bag_items":
+		var wobble := sin(stage_age * 18.0) * maxf(0.0, 1.0 - stage_age / 0.65) * 5.0
+		draw_style_box(PlaygroundUI.style(Color("#d6a96d"), 7, Color("#8f6137"), 2), Rect2(center + Vector2(-25.0 + wobble, -19.0), Vector2(50.0, 42.0)))
+		draw_line(center + Vector2(-18.0 + wobble, -16.0), center + Vector2(0, -35.0 - absf(wobble)), Color("#8f6137"), 3.0, true)
+		draw_line(center + Vector2(18.0 + wobble, -16.0), center + Vector2(0, -35.0 - absf(wobble)), Color("#8f6137"), 3.0, true)
+
+
+func _item_by_id(item_id: String) -> Dictionary:
+	for raw in items:
+		if raw is Dictionary and str(raw.get("id", "")) == item_id:
+			return raw
+	return {"id": item_id, "name": "商品"}
 
 
 func _draw_station_icon(index: int, center: Vector2, radius: float, tint: Color) -> void:

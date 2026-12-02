@@ -30,18 +30,34 @@ var _mouse_down := false
 var _held_direction := ""
 var _repeat_remaining := 0.0
 var _repeat_started := false
+var _clock := 0.0
+var _clear_rows: Array = []
+var _clear_flash := 0.0
+var _shake := Vector2.ZERO
+var _shake_time := 0.0
+var _action_flash := 0.0
+var _combo_text := ""
+var _combo_time := 0.0
 
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(460, 580)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
+	set_process(true)
 	resized.connect(_layout)
 	_layout()
 
 
 func bind(value) -> void:
 	engine = value
+	_clear_rows.clear()
+	_clear_flash = 0.0
+	_shake = Vector2.ZERO
+	_shake_time = 0.0
+	_action_flash = 0.0
+	_combo_text = ""
+	_combo_time = 0.0
 	_layout()
 	queue_redraw()
 
@@ -82,16 +98,88 @@ func _layout() -> void:
 	_origin = _board_rect.position
 
 
+func consume_events(events: Array) -> void:
+	for raw in events:
+		if not raw is Dictionary:
+			continue
+		var event: Dictionary = raw
+		match str(event.get("type", "")):
+			"lock":
+				_action_flash = 0.18
+			"line_clear":
+				_clear_rows = event.get("rows", []).duplicate()
+				_clear_flash = 0.52
+				_combo_text = "消 %s 行" % int(event.get("count", 1))
+				if int(event.get("combo", 0)) >= 2:
+					_combo_text += " · 连锁 x%s" % int(event.get("combo", 1))
+				_combo_time = 1.0
+				_shake_time = maxf(_shake_time, 0.14 + float(event.get("count", 1)) * 0.035)
+				SfxMap.play(&"match")
+				FeedbackKit.haptic(6)
+			"finished":
+				_shake_time = maxf(_shake_time, 0.26)
+				SfxMap.play(&"error")
+	queue_redraw()
+
+
+func consume_action(action: Dictionary, result: Dictionary) -> void:
+	if not bool(result.get("changed", false)):
+		return
+	match str(action.get("type", "")):
+		"move":
+			_action_flash = 0.10
+		"rotate":
+			_action_flash = 0.16
+		"hold":
+			_action_flash = 0.22
+		"hard_drop":
+			_action_flash = 0.30
+			_shake_time = maxf(_shake_time, 0.10)
+	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if _parent_paused():
+		return
+	_clock += delta
+	_clear_flash = maxf(0.0, _clear_flash - delta)
+	_action_flash = maxf(0.0, _action_flash - delta)
+	_combo_time = maxf(0.0, _combo_time - delta)
+	_shake_time = maxf(0.0, _shake_time - delta)
+	_shake = Vector2.ZERO if _shake_time <= 0.0 else Vector2(
+		randf_range(-1.0, 1.0) * _shake_time * 16.0,
+		randf_range(-1.0, 1.0) * _shake_time * 16.0
+	)
+	if _clear_flash > 0.0 or _action_flash > 0.0 or _combo_time > 0.0 or _shake_time > 0.0:
+		queue_redraw()
+	if not _held_direction.is_empty() and _pointer_used:
+		_repeat_remaining -= clampf(delta, 0.0, 0.1)
+		if _repeat_remaining <= 0.0:
+			action_requested.emit({"type": "move", "dir": _held_direction})
+			_repeat_remaining = 0.055 if _repeat_started else 0.18
+			_repeat_started = true
+
+
+func _parent_paused() -> bool:
+	var owner := get_parent()
+	while owner != null:
+		if owner is NativeGameScreen:
+			return owner.paused
+		owner = owner.get_parent()
+	return false
+
+
 func _draw() -> void:
 	if engine == null or engine.state.is_empty() or _cell <= 1.0:
 		return
-	var board := _board_rect.grow(12.0)
+	var shake := _shake
+	var board := Rect2(_board_rect.position + shake, _board_rect.size).grow(12.0)
 	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(accent, Color("#1f2e41"), 0.30), 22, PlaygroundUI.mix(accent, Color.WHITE, 0.32), 3), board)
-	draw_style_box(PlaygroundUI.style(Color("#fbfaf4"), 15, PlaygroundUI.mix(accent, Color.WHITE, 0.48), 1), _board_rect)
+	draw_style_box(PlaygroundUI.style(Color("#fbfaf4"), 15, PlaygroundUI.mix(accent, Color.WHITE, 0.48), 1), Rect2(_board_rect.position + shake, _board_rect.size))
 	for y in 20:
 		for x in 10:
 			var value := int(engine.board_cell(x, y))
-			var rect := Rect2(_origin + Vector2(float(x), float(y)) * _cell, Vector2(_cell, _cell)).grow(-1.2)
+			var rect := Rect2(_origin + Vector2(float(x), float(y)) * _cell + shake, Vector2(_cell, _cell)).grow(-1.2)
 			_draw_cell(rect, value)
 	var active: Dictionary = engine.state.get("active", {})
 	if not active.is_empty():
@@ -99,24 +187,47 @@ func _draw() -> void:
 		for cell in engine.current_cells(ghost_y):
 			if cell.y < 0 or cell.y >= 20:
 				continue
-			_draw_empty_piece(Rect2(_origin + Vector2(float(cell.x), float(cell.y)) * _cell, Vector2(_cell, _cell)).grow(-1.2))
+			_draw_empty_piece(Rect2(_origin + Vector2(float(cell.x), float(cell.y)) * _cell + shake, Vector2(_cell, _cell)).grow(-1.2))
 		for cell in engine.current_cells():
 			if cell.y < 0 or cell.y >= 20:
 				continue
-			_draw_piece(Rect2(_origin + Vector2(float(cell.x), float(cell.y)) * _cell, Vector2(_cell, _cell)).grow(-1.2), str(active.get("kind", "")))
+			_draw_piece(Rect2(_origin + Vector2(float(cell.x), float(cell.y)) * _cell + shake, Vector2(_cell, _cell)).grow(-1.2), str(active.get("kind", "")))
+	_draw_clear_effects(shake)
 	_draw_hold()
 	_draw_next()
 
 
-func _process(delta: float) -> void:
-	if _held_direction.is_empty() or not _pointer_used:
-		return
-	_repeat_remaining -= clampf(delta, 0.0, 0.1)
-	if _repeat_remaining > 0.0:
-		return
-	action_requested.emit({"type": "move", "dir": _held_direction})
-	_repeat_remaining = 0.055 if _repeat_started else 0.18
-	_repeat_started = true
+func _draw_clear_effects(shake: Vector2) -> void:
+	if _action_flash > 0.0:
+		var action_ratio := clampf(_action_flash / 0.30, 0.0, 1.0)
+		draw_style_box(
+			PlaygroundUI.style(Color(accent, 0.10 * action_ratio), 15, Color(accent.lightened(0.32), 0.44 * action_ratio), 3),
+			Rect2(_board_rect.position + shake, _board_rect.size)
+		)
+	if _clear_flash > 0.0:
+		var clear_ratio := clampf(_clear_flash / 0.52, 0.0, 1.0)
+		for raw_row in _clear_rows:
+			var row := int(raw_row)
+			var row_rect := Rect2(
+				_origin + Vector2(0, float(row) * _cell) + shake,
+				Vector2(_cell * 10.0, _cell)
+			)
+			draw_style_box(PlaygroundUI.style(Color(1.0, 0.91, 0.56, 0.42 * clear_ratio), 4, Color(1.0, 0.98, 0.78, 0.82), 2), row_rect)
+			var scan_x := row_rect.position.x + row_rect.size.x * (1.0 - clear_ratio)
+			draw_line(
+				Vector2(scan_x, row_rect.position.y - 5.0),
+				Vector2(scan_x, row_rect.end.y + 5.0),
+				Color(1.0, 0.98, 0.78, clear_ratio),
+				4.0,
+				true
+			)
+	if _combo_time > 0.0 and not _combo_text.is_empty():
+		var combo_ratio := clampf(_combo_time / 1.0, 0.0, 1.0)
+		var font := PlaygroundUI.font()
+		var width := font.get_string_size(_combo_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 38.0
+		var rect := Rect2(Vector2(_board_rect.get_center().x - width * 0.5, _board_rect.position.y + 14.0), Vector2(width, 38.0))
+		draw_style_box(PlaygroundUI.style(Color(accent, 0.88 * combo_ratio), 14, Color(1, 1, 1, 0.18), 1), rect)
+		draw_string(font, rect.position + Vector2(19, 26), _combo_text, HORIZONTAL_ALIGNMENT_LEFT, width - 38.0, 19, Color(1, 1, 1, combo_ratio))
 
 
 func _draw_cell(rect: Rect2, value: int) -> void:

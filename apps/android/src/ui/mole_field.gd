@@ -54,12 +54,19 @@ func cancel_gesture() -> void:
 	queue_redraw()
 
 
+func flash_hit() -> void:
+	_press_hole = -1
+	queue_redraw()
+
+
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST]:
 		cancel_gesture()
 
 
 func _process(delta: float) -> void:
+	if _parent_paused():
+		return
 	_clock += delta
 	_wave_banner_time = maxf(0.0, _wave_banner_time - delta)
 	_shake_time = maxf(0.0, _shake_time - delta)
@@ -76,6 +83,15 @@ func _process(delta: float) -> void:
 			active = true
 	if active or _wave_banner_time > 0.0 or _shake_time > 0.0:
 		queue_redraw()
+
+
+func _parent_paused() -> bool:
+	var owner := get_parent()
+	while owner != null:
+		if owner is NativeGameScreen:
+			return owner.paused
+		owner = owner.get_parent()
+	return false
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -315,8 +331,40 @@ func _draw_effects(shake: Vector2) -> void:
 		match str(effect.get("kind", "")):
 			"hit":
 				draw_arc(position + shake, float(effect.get("radius", 20.0)) * (0.5 + ratio), 0, TAU, 28, Color(1.0, 0.86, 0.42, (1.0 - ratio) * 0.78), maxf(2.0, 16.0 * (1.0 - ratio)), true)
+				for index in 7:
+					var angle := TAU * float(index) / 7.0 + float(effect.get("combo", 0)) * 0.23
+					var radius := float(effect.get("radius", 20.0)) * (0.28 + ratio * 0.72)
+					draw_circle(position + shake + Vector2(cos(angle), sin(angle)) * radius, maxf(1.2, 3.4 * (1.0 - ratio)), Color(1.0, 0.90, 0.50, 1.0 - ratio))
+				draw_string(
+					PlaygroundUI.font(),
+					position + shake + Vector2(-45, -22.0 - ratio * 30.0),
+					"+%s" % int(effect.get("value", 0)),
+					HORIZONTAL_ALIGNMENT_CENTER,
+					90,
+					21,
+					Color(0.37, 0.22, 0.08, 1.0 - ratio)
+				)
+				if int(effect.get("combo", 0)) >= 2:
+					draw_string(
+						PlaygroundUI.font(),
+						position + shake + Vector2(-45, -46.0 - ratio * 28.0),
+						"连击 x%s" % int(effect.get("combo", 0)),
+						HORIZONTAL_ALIGNMENT_CENTER,
+						90,
+						15,
+						Color(accent.darkened(0.18), 1.0 - ratio)
+					)
 			"bomb":
 				draw_circle(position + shake, float(effect.get("radius", 26.0)) * (0.6 + ratio * 0.8), Color(1.0, 0.48, 0.28, (1.0 - ratio) * 0.38))
+				draw_string(
+					PlaygroundUI.font(),
+					position + shake + Vector2(-54, -22.0 - ratio * 26.0),
+					"-%s" % int(effect.get("penalty", 0)),
+					HORIZONTAL_ALIGNMENT_CENTER,
+					108,
+					20,
+					Color(0.55, 0.18, 0.13, 1.0 - ratio)
+				)
 			"chain":
 				draw_line(position + shake, position + Vector2(float(effect.get("targetX", position.x)), float(effect.get("targetY", position.y))) + shake, Color("#d8c7ff", (1.0 - ratio) * 0.78), maxf(2.0, 10.0 * (1.0 - ratio)), true)
 			"miss":
@@ -334,9 +382,17 @@ func consume_events(events: Array) -> void:
 		var position := rects[hole].get_center() if hole >= 0 and hole < rects.size() else size * 0.5
 		match type:
 			"hit":
-				_add_effect("hit", position, 0.38, {"radius": rects[0].size.x * 0.34})
+				_add_effect("hit", position, 0.48, {
+					"radius": rects[0].size.x * 0.34,
+					"value": int(event.get("value", 0)),
+					"combo": int(event.get("combo", 0)),
+					"moleKind": str(event.get("kind", "normal")),
+				})
 			"bomb":
-				_add_effect("bomb", position, 0.52, {"radius": rects[0].size.x * 0.46})
+				_add_effect("bomb", position, 0.52, {
+					"radius": rects[0].size.x * 0.46,
+					"penalty": int(event.get("penalty", 0)),
+				})
 				_shake_time = 0.28
 			"chain":
 				_add_effect("chain", position, 0.42, {"targetX": position.x + 80.0, "targetY": position.y - 40.0})

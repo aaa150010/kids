@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6fc7df"/>
+      <stop offset="0.58" stop-color="#a9e4e9"/>
+      <stop offset="1" stop-color="#fff0c6"/>
+    </linearGradient>
+    <filter id="shadow">
+      <feDropShadow dx="0" dy="9" stdDeviation="8" flood-color="#346879" flood-opacity="0.26"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="675" rx="44" fill="url(#sky)"/>
+  <circle cx="980" cy="134" r="76" fill="#fff2a6" opacity="0.86"/>
+  <circle cx="980" cy="134" r="112" fill="#fff7c8" opacity="0.16"/>
+  <g fill="#fff" opacity="0.75">
+    <ellipse cx="210" cy="170" rx="125" ry="48"/>
+    <ellipse cx="285" cy="143" rx="78" ry="55"/>
+    <ellipse cx="915" cy="455" rx="165" ry="54"/>
+    <ellipse cx="1002" cy="420" rx="76" ry="58"/>
+  </g>
+  <g filter="url(#shadow)">
+    <path d="M0 440 C90 410 160 465 230 434 C260 418 300 414 335 438 C300 500 245 525 185 510 C125 535 46 521 0 493Z" fill="#f8fdff"/>
+    <path d="M420 440 C505 406 575 465 650 427 C695 404 735 416 768 444 C728 505 668 532 610 512 C535 536 470 518 420 492Z" fill="#f8fdff"/>
+    <path d="M850 440 C930 412 1004 460 1110 426 C1165 410 1200 430 1200 468 V520 C1135 548 1040 535 980 510 C920 535 865 520 850 493Z" fill="#f8fdff"/>
+  </g>
+  <path d="M520 324 L640 324" stroke="#fff6ca" stroke-width="8" stroke-linecap="round" stroke-dasharray="12 12" opacity="0.78"/>
+  <g transform="translate(520 355) rotate(-8)" filter="url(#shadow)">
+    <path d="M0 -58 L58 46 L0 24 L-58 46Z" fill="#f16f66"/>
+    <path d="M0 -58 L-20 36 L0 24Z" fill="#fff1a0"/>
+    <circle cx="0" cy="-12" r="12" fill="#dff9ff" stroke="#3f7893" stroke-width="5"/>
+  </g>
+  <g fill="#ffe37d" stroke="#fff7c7" stroke-width="3">
+    <path d="M884 215l16 38 41 16-41 16-16 41-16-41-41-16 41-16z"/>
+    <path d="M705 105l10 24 26 10-26 10-10 26-10-26-26-10 26-10z"/>
+  </g>
+  <g fill="none" stroke="#fff" stroke-width="8" opacity="0.54">
+    <path d="M250 315 C360 260 455 260 560 300"/>
+    <path d="M720 540 C790 510 856 510 930 545"/>
+  </g>
+</svg>

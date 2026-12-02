@@ -1,6 +1,8 @@
 class_name NativeTangramGame
 extends NativeGameScreen
 
+# reference-matrix.json#games.tangram -> GCompris tangram (AGPL, behavior-only):
+# free placement, rotation and silhouette hints. Geometry and art are original.
 var engine := TangramRules.new()
 var board: TangramBoard
 var status: Label
@@ -176,6 +178,7 @@ func _place(index: int, position: Vector2) -> void:
 		return
 	var result := engine.place_piece(index, position.x, position.y)
 	if not bool(result.get("ok", false)):
+		board.reject_place(position)
 		show_toast(str(result.get("message", "试试轮廓上的位置")))
 		return
 	SfxMap.play(&"drop")

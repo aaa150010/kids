@@ -18,6 +18,7 @@ var _content: Dictionary = {}
 var _save_clock := 0.0
 var _tick_accum := 0.0
 var _result_visible := false
+var _result_delay := 0.0
 
 
 func _ready() -> void:
@@ -114,6 +115,13 @@ func _process(delta: float) -> void:
 	if paused or not is_instance_valid(field) or is_input_blocked():
 		return
 	var phase := str(engine.state.get("phase", ""))
+	if phase == "finished":
+		if _result_delay > 0.0:
+			_result_delay = maxf(0.0, _result_delay - delta)
+			field.queue_redraw()
+			return
+		_show_result()
+		return
 	if phase == "playing":
 		_tick_accum = minf(_tick_accum + delta, 0.25)
 		var steps := 0
@@ -123,13 +131,14 @@ func _process(delta: float) -> void:
 			steps += 1
 			if str(engine.state.get("phase", "")) == "finished":
 				break
+		_consume_rule_events()
 		_save_clock += delta
 		if _save_clock >= SAVE_INTERVAL:
 			_save_clock = 0.0
 			_save("图案连连看自动保存")
 		if str(engine.state.get("phase", "")) == "finished":
 			_save("图案连连看完成", false)
-			_show_result()
+			_result_delay = 0.50
 	_refresh()
 
 
@@ -148,6 +157,7 @@ func _on_cell_pressed(index: int) -> void:
 	var phase := str(engine.state.get("phase", ""))
 	if phase == "ready":
 		engine.start_run()
+		_consume_rule_events()
 		AudioFX.play("select")
 		_save("图案连连看开始")
 		_refresh()
@@ -158,6 +168,7 @@ func _on_cell_pressed(index: int) -> void:
 	if not bool(result.get("ok", false)):
 		show_toast(str(result.get("message", "这个操作现在不能用")))
 		return
+	_consume_rule_events()
 	var path_value: Variant = result.get("path", [])
 	if not str(result.get("message", "")).is_empty() and path_value is Array and not (path_value as Array).is_empty():
 		SfxMap.play(&"match")
@@ -175,6 +186,7 @@ func _show_hint() -> void:
 		show_toast(str(result.get("message", "现在没有可连的图案")))
 		return
 	show_toast(str(result.get("message", "看看发光的图案")))
+	_consume_rule_events()
 	_save("图案连连看提示")
 	_refresh()
 
@@ -183,6 +195,7 @@ func _shuffle() -> void:
 	if is_input_blocked():
 		return
 	engine.shuffle_board()
+	_consume_rule_events()
 	SfxMap.play(&"tap")
 	_save("图案连连看洗牌")
 	_refresh()
@@ -232,6 +245,14 @@ func _best_score() -> int:
 		return 0
 	var entry: Variant = games_value.get(game_id, {})
 	return maxi(0, int(entry.get("bestScore", 0))) if entry is Dictionary else 0
+
+
+func _consume_rule_events() -> void:
+	if not is_instance_valid(field):
+		return
+	var events: Array = engine.drain_events()
+	if not events.is_empty():
+		field.consume_events(events)
 
 
 func _save(note: String, resume: bool = true) -> void:

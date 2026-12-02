@@ -13,6 +13,11 @@ var _pointer_active := false
 var _pointer_index := -1
 var _mouse_down := false
 var _cut_this_gesture: Dictionary = {}
+var _bursts: Array = []
+var _floaters: Array = []
+var _cut_pulses: Dictionary = {}
+var _flash_color := Color.TRANSPARENT
+var _flash_time := 0.0
 
 
 func _ready() -> void:
@@ -40,6 +45,105 @@ func cancel_gesture() -> void:
 	_cut_this_gesture.clear()
 
 
+func react_cut(index: int) -> void:
+	_cut_pulses[index] = 0.32
+	_spawn_burst_at(candy_screen_point(), Color("#f0d2a3"), 10, 0.55)
+
+
+func react_to_event(event: Dictionary) -> void:
+	match str(event.get("type", "")):
+		"star":
+			var count := maxi(1, int(event.get("count", 1)))
+			_spawn_burst_at(candy_screen_point(), Color("#f0bf3f"), 12 + count * 4, 0.75)
+			_spawn_floater(candy_screen_point() + Vector2(0, -30), "+%s 星" % count, Color("#b77b0b"))
+		"room":
+			_spawn_burst_at(goal_screen_point(), accent, 24, 1.0)
+			_spawn_floater(goal_screen_point() + Vector2(0, -44), "进入下一房间", accent)
+			_flash(PlaygroundUI.mix(accent, Color.WHITE, 0.25))
+		"shield":
+			_spawn_burst_at(candy_screen_point(), Color("#66c6d8"), 18, 0.8)
+			_spawn_floater(candy_screen_point() + Vector2(0, -38), "软垫接住啦", Color("#267f8d"))
+			_flash(Color("#b8eff4"))
+		"power":
+			_spawn_burst_at(candy_screen_point(), Color("#e9a5cf"), 16, 0.75)
+			_spawn_floater(candy_screen_point() + Vector2(0, -36), str(event.get("kind", "道具")), accent)
+
+
+func candy_screen_point() -> Vector2:
+	if engine == null or engine.state.is_empty():
+		return size * 0.5
+	var candy: Dictionary = engine.state.get("candy", {})
+	var sky := Rect2(18, 18, size.x - 36, size.y - 36)
+	return _to_screen(Vector2(float(candy.get("x", 0.5)), float(candy.get("y", 0.4))), sky)
+
+
+func goal_screen_point() -> Vector2:
+	if engine == null or engine.state.is_empty():
+		return size * 0.5
+	var goal: Dictionary = engine.state.get("goal", {})
+	var sky := Rect2(18, 18, size.x - 36, size.y - 36)
+	return _to_screen(Vector2(float(goal.get("x", 0.5)), float(goal.get("y", 0.88))), sky)
+
+
+func _spawn_burst_at(center: Vector2, tint: Color, count: int, strength: float) -> void:
+	var scaled_count := clampi(roundi(float(count) * RuntimeQuality.effects_scale), 5, count)
+	for index in scaled_count:
+		var angle := randf() * TAU
+		var speed := randf_range(55.0, 170.0) * strength
+		_bursts.append({
+			"pos": center,
+			"vel": Vector2(cos(angle), sin(angle)) * speed + Vector2(0, -40.0),
+			"age": 0.0,
+			"life": randf_range(0.42, 0.78),
+			"radius": randf_range(3.0, 7.0),
+			"color": tint if index % 3 else Color.WHITE,
+		})
+	queue_redraw()
+
+
+func _spawn_floater(center: Vector2, text: String, tint: Color) -> void:
+	_floaters.append({"pos": center, "text": text, "color": tint, "age": 0.0, "life": 0.9})
+	queue_redraw()
+
+
+func _flash(tint: Color) -> void:
+	_flash_color = tint
+	_flash_time = 0.32
+	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if _blocked():
+		return
+	if not _cut_pulses.is_empty():
+		for key in _cut_pulses.keys():
+			_cut_pulses[key] = maxf(0.0, float(_cut_pulses[key]) - delta)
+			if float(_cut_pulses[key]) <= 0.0:
+				_cut_pulses.erase(key)
+	if not _bursts.is_empty():
+		var alive: Array = []
+		for raw in _bursts:
+			var particle: Dictionary = raw
+			particle.age = float(particle.age) + delta
+			if float(particle.age) >= float(particle.life):
+				continue
+			particle.vel.y += 230.0 * delta
+			particle.pos += particle.vel * delta
+			alive.append(particle)
+		_bursts = alive
+	if not _floaters.is_empty():
+		var alive_floaters: Array = []
+		for raw in _floaters:
+			var floater: Dictionary = raw
+			floater.age = float(floater.age) + delta
+			if float(floater.age) < float(floater.life):
+				floater.pos += Vector2(0, -28.0 * delta)
+				alive_floaters.append(floater)
+		_floaters = alive_floaters
+	_flash_time = maxf(0.0, _flash_time - delta)
+	queue_redraw()
+
+
 func _notification(what: int) -> void:
 	if what in [
 		NOTIFICATION_APPLICATION_FOCUS_OUT,
@@ -65,10 +169,14 @@ func _draw() -> void:
 		var anchor := _to_screen(Vector2(float(rope.get("ax", 0.5)), float(rope.get("ay", 0.16))), sky)
 		var end := _to_screen(Vector2(float(candy.get("x", 0.5)), float(candy.get("y", 0.4))), sky)
 		if bool(rope.get("cut", false)):
-			draw_line(anchor, anchor + Vector2(0, 28), Color(accent.darkened(0.35), 0.25), 3.0, true)
+			var pulse := float(_cut_pulses.get(index, 0.0))
+			var swing := sin(float(engine.state.get("elapsed", 0.0)) * 5.0 + index) * (6.0 + pulse * 10.0)
+			var frayed_end := anchor + Vector2(swing, 26.0 + pulse * 28.0)
+			draw_line(anchor, frayed_end, Color(accent.darkened(0.35), 0.28), 3.0, true)
+			draw_line(frayed_end, frayed_end + Vector2(-4, 6), Color("#e4c79b", 0.22), 1.5, true)
+			draw_line(frayed_end, frayed_end + Vector2(4, 7), Color("#e4c79b", 0.22), 1.5, true)
 		else:
-			draw_line(anchor, end, Color("#8d6a51"), 7.0, true)
-			draw_line(anchor, end, Color("#e4c79b"), 3.0, true)
+			_draw_rope_path(anchor, end, index)
 			draw_circle(anchor, 10.0, Color("#9b7a5b"))
 			draw_circle(anchor, 5.0, Color("#f5e7c8"))
 	var goal_center := _to_screen(Vector2(float(goal.get("x", 0.5)), float(goal.get("y", 0.88))), sky)
@@ -80,8 +188,14 @@ func _draw() -> void:
 			continue
 		var star: Dictionary = raw
 		var center := _to_screen(Vector2(float(star.get("x", 0.5)), float(star.get("y", 0.5))), sky)
-		_draw_star(center, 14.0, Color("#e7b53d"), Color("#fff1a5"))
+		var twinkle := 0.88 + sin(float(engine.state.get("elapsed", 0.0)) * 4.0 + float(star.get("x", 0.5)) * 9.0) * 0.12
+		draw_circle(center, 20.0 * twinkle, Color(1.0, 0.85, 0.34, 0.13))
+		_draw_star(center, 14.0 * twinkle, Color("#e7b53d"), Color("#fff1a5"))
 	var candy_center := _to_screen(Vector2(float(candy.get("x", 0.5)), float(candy.get("y", 0.4))), sky)
+	var candy_velocity := Vector2(float(candy.get("vx", 0.0)), float(candy.get("vy", 0.0)))
+	for trail_index in 3:
+		var trail_center := candy_center - candy_velocity * sky.size * (0.028 * float(trail_index + 1))
+		draw_circle(trail_center, 19.0 - trail_index * 4.0, Color(accent, 0.08 - trail_index * 0.018))
 	draw_circle(candy_center + Vector2(0, 11), 24.0, Color(0.12, 0.07, 0.10, 0.16))
 	draw_circle(candy_center, 22.0, Color("#d97393"))
 	draw_circle(candy_center + Vector2(-7, -7), 6.0, Color(1, 1, 1, 0.35))
@@ -93,6 +207,52 @@ func _draw() -> void:
 		_text("点击绳子剪断它，把糖果送进篮子", Vector2(sky.get_center().x, sky.position.y + 48), 22, accent)
 	elif str(engine.state.get("phase", "")) == "result":
 		_text("本局结束 · 得分 %s" % int(engine.state.get("score", 0)), Vector2(sky.get_center().x, sky.position.y + 48), 24, accent)
+	if float(engine.state.get("windTimer", 0.0)) > 0.0:
+		var direction := signf(float(engine.state.get("windDirection", 0)))
+		for index in 3:
+			var y := sky.position.y + 82.0 + index * 34.0
+			var start_x := sky.position.x + (60.0 if direction < 0.0 else sky.size.x - 60.0)
+			draw_line(Vector2(start_x, y), Vector2(start_x + direction * 56.0, y), Color(accent, 0.24), 3.0, true)
+			draw_line(Vector2(start_x + direction * 30.0, y + 7.0), Vector2(start_x + direction * 78.0, y + 7.0), Color(accent, 0.16), 2.0, true)
+	_draw_transient_fx()
+	if _flash_time > 0.0:
+		draw_style_box(PlaygroundUI.style(Color(_flash_color, _flash_time * 0.72), 26, Color.WHITE, 4), Rect2(18, 18, size.x - 36, size.y - 36))
+
+
+func _draw_rope_path(anchor: Vector2, end: Vector2, index: int) -> void:
+	# reference-matrix.rope_candy / godot-demo-projects（MIT）：绳段弯曲只表达约束受力，物理结果仍由独立规则层决定。
+	var elapsed := float(engine.state.get("elapsed", 0.0))
+	var span := anchor.distance_to(end)
+	var sag := clampf(span * 0.055, 5.0, 18.0)
+	var side := sin(elapsed * 2.4 + index * 1.7) * 4.0
+	var control := (anchor + end) * 0.5 + Vector2(side, sag)
+	var points := PackedVector2Array()
+	for point_index in 15:
+		var t := float(point_index) / 14.0
+		points.append(anchor.lerp(control, t).lerp(control.lerp(end, t), t))
+	draw_polyline(points, Color("#75513c"), 7.0, true)
+	draw_polyline(points, Color("#e4c79b"), 3.0, true)
+	draw_polyline(points, Color(1, 1, 1, 0.32), 1.0, true)
+
+
+func _draw_transient_fx() -> void:
+	for raw in _bursts:
+		var particle: Dictionary = raw
+		var alpha := clampf(1.0 - float(particle.age) / maxf(0.01, float(particle.life)), 0.0, 1.0)
+		var tint: Color = particle.color
+		tint.a *= alpha
+		var radius := float(particle.radius) * (0.5 + alpha * 0.5)
+		draw_circle(particle.pos, radius, tint)
+	for raw in _floaters:
+		var floater: Dictionary = raw
+		var alpha := clampf(1.0 - float(floater.age) / maxf(0.01, float(floater.life)), 0.0, 1.0)
+		var tint: Color = floater.color
+		tint.a *= alpha
+		var font := PlaygroundUI.font()
+		var font_size := 18
+		var text := str(floater.text)
+		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		draw_string(font, Vector2(float(floater.pos.x) - width * 0.5, float(floater.pos.y)), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, tint)
 
 
 func _to_screen(value: Vector2, rect: Rect2) -> Vector2:

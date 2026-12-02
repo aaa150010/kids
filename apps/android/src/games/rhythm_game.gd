@@ -17,6 +17,7 @@ var _charts_cache: Array = []
 var _catalog_issues: Array[String] = []
 var _result_visible := false
 var _save_clock := 0.0
+var _result_delay := 0.0
 
 
 func _ready() -> void:
@@ -267,7 +268,15 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if paused or view != "play" or engine.state.is_empty() or _result_visible:
 		return
-	if str(engine.state.get("phase", "")) != "playing":
+	var phase := str(engine.state.get("phase", ""))
+	if phase == "finished":
+		if _result_delay > 0.0:
+			_result_delay = maxf(0.0, _result_delay - delta)
+			field.queue_redraw()
+			return
+		_show_result()
+		return
+	if phase != "playing":
 		_save_clock = 0.0
 		return
 	var changed := false
@@ -296,7 +305,7 @@ func _process(delta: float) -> void:
 			var finished := str(engine.state.get("phase", "")) == "finished"
 			_save("节奏自然漏拍保存" if not finished else "节奏谱完成", not finished)
 	if str(engine.state.get("phase", "")) == "finished":
-		call_deferred("_show_result")
+		_result_delay = 0.58
 	if field != null and is_instance_valid(field):
 		field.queue_redraw()
 
@@ -336,7 +345,7 @@ func _on_field_action(action: Dictionary) -> void:
 	_save("节奏操作已保存")
 	if str(engine.state.get("phase", "")) == "finished":
 		_save("节奏谱完成", false)
-		call_deferred("_show_result")
+		_result_delay = 0.58
 
 
 func _on_pause_changed(value: bool) -> void:

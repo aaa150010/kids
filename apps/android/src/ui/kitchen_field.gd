@@ -25,6 +25,10 @@ var _press_position := Vector2.ZERO
 var _press_action: Dictionary = {}
 var _drag_position := Vector2.ZERO
 var _drag_active := false
+var _step_feedback: Dictionary = {}
+var _step_feedback_started := -100.0
+var _wrong_step := -1
+var _wrong_started := -100.0
 
 
 func _ready() -> void:
@@ -41,6 +45,10 @@ func bind(rules: KitchenRules, tint: Color, soft_color: Color) -> void:
 	_notice = ""
 	_hover_rect = Rect2()
 	_clear_pointer()
+	_step_feedback = {}
+	_step_feedback_started = -100.0
+	_wrong_step = -1
+	_wrong_started = -100.0
 	queue_redraw()
 
 
@@ -63,6 +71,21 @@ func show_notice(message: String, seconds: float = 1.8) -> void:
 	queue_redraw()
 
 
+func present_step_result(feedback: Dictionary) -> void:
+	if feedback.is_empty():
+		return
+	_step_feedback = feedback.duplicate(true)
+	_step_feedback_started = _clock
+	_wrong_step = -1
+	queue_redraw()
+
+
+func present_wrong_step(step_index: int) -> void:
+	_wrong_step = step_index
+	_wrong_started = _clock
+	queue_redraw()
+
+
 func ingredient_rects() -> Array[Rect2]:
 	return _ingredient_rects.duplicate()
 
@@ -76,6 +99,8 @@ func plate_rect() -> Rect2:
 
 
 func _process(delta: float) -> void:
+	if paused:
+		return
 	_clock += delta
 	if _notice_until > 0.0 and _clock > _notice_until:
 		_notice = ""
@@ -196,6 +221,7 @@ func _draw() -> void:
 	_draw_header()
 	_draw_recipe()
 	_draw_stations()
+	_draw_step_feedback()
 	_draw_drag_ghost()
 	_draw_notice()
 
@@ -306,18 +332,31 @@ func _draw_recipe() -> void:
 		)
 		var done := index < int(engine.state.get("doneSteps", []).size())
 		var active := index == current and str(engine.state.get("phase", "")) == "cooking"
+		var wrong_active := index == _wrong_step and _clock - _wrong_started < 0.7
+		var shake := 0.0
+		if wrong_active:
+			var wrong_age := _clock - _wrong_started
+			if wrong_age >= 0.0 and wrong_age < 0.42:
+				shake = sin(wrong_age * 85.0) * 5.0 * (1.0 - wrong_age / 0.42)
+		rect.position.x += shake
 		var fill := Color(1, 1, 1, 0.48)
 		if done:
 			fill = PlaygroundUI.mix(accent, Color.WHITE, 0.72)
 		if active:
 			fill = PlaygroundUI.mix(soft, accent, 0.18)
 		draw_style_box(
-			PlaygroundUI.style(fill, 13, accent if active else PlaygroundUI.mix(accent, Color.WHITE, 0.45), 2 if active else 1),
+			PlaygroundUI.style(fill, 13, Color("#c55f49") if wrong_active else accent if active else PlaygroundUI.mix(accent, Color.WHITE, 0.45), 3 if wrong_active else 2 if active else 1),
 			rect
 		)
 		if done:
 			_draw_check(rect.position + Vector2(rect.size.x - 19.0, 19.0), 8.0, accent)
 		draw_multiline_string(font, rect.position + Vector2(9.0, 26.0), "%s. %s" % [index + 1, str(entry.get("label", "做一步"))], HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 18.0, 14, 3, PlaygroundUI.INK if active or done else PlaygroundUI.INK_SOFT)
+		if active:
+			var wave := 0.5 + 0.5 * sin(_clock * 6.0)
+			draw_rect(
+				Rect2(rect.position + Vector2(10.0, rect.size.y - 6.0), Vector2((rect.size.x - 20.0) * (0.35 + wave * 0.55), 3.0)),
+				Color(accent, 0.42 + wave * 0.30)
+			)
 
 
 func _draw_stations() -> void:
@@ -434,6 +473,73 @@ func _draw_notice() -> void:
 	var rect := Rect2(Vector2((size.x - width) * 0.5, size.y - 58.0), Vector2(width, 36.0))
 	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(accent, Color.WHITE, 0.82), 18, Color(accent, 0.32), 1), rect)
 	draw_string(font, rect.position + Vector2(18.0, 24.0), _notice, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 36.0, 17, accent)
+
+
+func _draw_step_feedback() -> void:
+	if _step_feedback.is_empty():
+		return
+	var age := _clock - _step_feedback_started
+	if age < 0.0 or age > 0.95:
+		return
+	var kind := str(_step_feedback.get("kind", ""))
+	var ingredient_id := str(_step_feedback.get("heldItem", ""))
+	var source := _ingredient_rect(ingredient_id)
+	var target := _feedback_target_rect(kind, str(_step_feedback.get("target", "")))
+	if source.size == Vector2.ZERO or target.size == Vector2.ZERO:
+		return
+	var ingredient := _ingredient_by_id(ingredient_id)
+	var flight := clampf(age / 0.34, 0.0, 1.0)
+	var eased := 1.0 - pow(1.0 - flight, 3.0)
+	var center := source.get_center().lerp(target.get_center(), eased) + Vector2(0, -sin(eased * PI) * 34.0)
+	var radius := 26.0 * (1.05 - sin(eased * PI) * 0.16)
+	draw_circle(center + Vector2(0, radius * 0.55), radius * 0.74, Color(0, 0, 0, 0.10))
+	_draw_ingredient_art(ingredient, center, radius)
+	if age > 0.30:
+		var completed := clampf((age - 0.30) / 0.42, 0.0, 1.0)
+		var ring_radius := 24.0 + completed * 44.0
+		draw_arc(target.get_center(), ring_radius, 0, TAU, 34, Color(accent, 0.52 * (1.0 - completed)), 3.0, true)
+		var particles := maxi(4, int(round(10.0 * clampf(RuntimeQuality.effects_scale, 0.35, 1.0))))
+		for index in particles:
+			var angle := TAU * float(index) / float(particles)
+			var distance := 18.0 + completed * 62.0
+			var point := target.get_center() + Vector2(cos(angle), sin(angle)) * distance
+			draw_circle(point, maxf(1.2, 3.2 * (1.0 - completed)), Color(accent, 0.36 * (1.0 - completed)))
+		if kind in ["process", "plate"]:
+			for steam_index in 3:
+				var steam_phase := fmod(completed + float(steam_index) * 0.24, 1.0)
+				var steam_center := target.get_center() + Vector2((float(steam_index) - 1.0) * 17.0, -22.0 - steam_phase * 26.0)
+				draw_arc(steam_center, 7.0, PI * 0.10, PI * 0.90, 12, Color(1, 1, 1, 0.38 * (1.0 - steam_phase)), 2.0, true)
+	var label := str(_step_feedback.get("title", "做好一步"))
+	var label_rect := Rect2(Vector2(size.x * 0.5 - 150.0, _recipe_rect.end.y + 5.0 - age * 12.0), Vector2(300.0, 32.0))
+	draw_string(PlaygroundUI.font(), label_rect.position + Vector2(0, 22), "完成 · " + label, HORIZONTAL_ALIGNMENT_CENTER, label_rect.size.x, 18, accent)
+
+
+func _ingredient_rect(identifier: String) -> Rect2:
+	for index in mini(_ingredient_ids.size(), _ingredient_rects.size()):
+		if _ingredient_ids[index] == identifier:
+			return _ingredient_rects[index]
+	return Rect2()
+
+
+func _ingredient_by_id(identifier: String) -> Dictionary:
+	if engine == null:
+		return {}
+	for raw in engine.state.get("ingredientCatalog", []):
+		if raw is Dictionary and str(raw.get("id", "")) == identifier:
+			return raw
+	return {"id": identifier, "name": "食材", "color": accent.to_html(false)}
+
+
+func _feedback_target_rect(kind: String, target_label: String) -> Rect2:
+	if kind == "plate":
+		return _plate_rect
+	if kind in ["process"]:
+		var tools: Array = engine.state.get("toolCatalog", []) if engine != null else []
+		for index in mini(tools.size(), _tool_rects.size()):
+			var tool: Dictionary = tools[index] if tools[index] is Dictionary else {}
+			if str(tool.get("name", "")) == target_label or str(tool.get("verb", "")) == target_label:
+				return _tool_rects[index]
+	return _workbench_rect
 
 
 func _draw_check(center: Vector2, radius: float, tint: Color) -> void:

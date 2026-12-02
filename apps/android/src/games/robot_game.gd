@@ -1,6 +1,8 @@
 class_name NativeRobotGame
 extends NativeGameScreen
 
+# reference-matrix.json#games.robot -> GCompris programming activity (AGPL,
+# behavior-only): command sequence, step execution and debugging feedback.
 const ROBOT_ACCENT := Color("#4266a8")
 const ROBOT_SOFT := Color("#e4eaf8")
 const BAND_NAMES := {

@@ -41,14 +41,14 @@ func _run() -> void:
 	for script_path in all_scripts("res://src"):
 		var script: GDScript = load(script_path)
 		check(script != null and script.can_instantiate(), "%s parses and can be instantiated" % script_path)
-	check(content.games.size() == 47, "catalog contains 47 entries including GardenGuard and the water bath physics samples")
-	check(int(content.content_version) == 30, "content package version is 30")
+	check(content.games.size() == 57, "catalog contains 57 entries including the ten new arcade games")
+	check(int(content.content_version) == 31, "content package version is 31")
 	var app_version_value: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://version.json"))
 	check(
 		app_version_value is Dictionary
-		and int(app_version_value.get("versionCode", 0)) == 27
-		and str(app_version_value.get("versionName", "")) == "4.0.0",
-		"app version is 4.0.0 (27)"
+		and int(app_version_value.get("versionCode", 0)) == 28
+		and str(app_version_value.get("versionName", "")) == "4.1.0",
+		"app version is 4.1.0 (28)"
 	)
 	check(content.tuning.get("games", {}).size() == content.games.size(), "tuning covers all catalog entries")
 	for content_issue in content.content_issues():
@@ -106,6 +106,24 @@ func _run() -> void:
 	check(content.breakout_levels().size() == 24, "breakout has 24 levels")
 	check(content.air_hockey_arenas().size() == 18, "air hockey has 18 arenas")
 	check(content.garden_guard_data.get("levels", []).size() == 12, "garden guard has twelve fixed peach-garden levels")
+	var new_game_catalogs := {
+		"elemental_grotto": [content.elemental_grotto_data, "levels", 6],
+		"one_door": [content.one_door_data, "levels", 6],
+		"egg_escape": [content.egg_escape_data, "levels", 6],
+		"bumper_bay": [content.bumper_bay_data, "arenas", 3],
+		"spin_dojo": [content.spin_dojo_data, "arenas", 3],
+		"brawl_box": [content.brawl_box_data, "waves", 9],
+		"reef_grow": [content.reef_grow_data, "stages", 6],
+		"orbit_race": [content.orbit_race_data, "stages", 6],
+		"cloud_slalom": [content.cloud_slalom_data, "stages", 6],
+		"turkey_sprint": [content.turkey_sprint_data, "stages", 6],
+	}
+	for game_id in new_game_catalogs:
+		var entry: Array = new_game_catalogs[game_id]
+		var data: Dictionary = entry[0]
+		var values: Variant = data.get(str(entry[1]), [])
+		check(content.game_map.has(game_id), "%s is in the lobby catalog" % game_id)
+		check(values is Array and values.size() >= int(entry[2]), "%s has a complete fixed catalog" % game_id)
 	for cover_path in [
 		"res://assets/covers/tangram.svg",
 		"res://assets/covers/spot.svg",
@@ -128,6 +146,16 @@ func _run() -> void:
 		"res://assets/covers/breakout.svg",
 		"res://assets/covers/air_hockey.svg",
 		"res://assets/covers/garden_guard.svg",
+		"res://assets/covers/elemental_grotto.svg",
+		"res://assets/covers/one_door.svg",
+		"res://assets/covers/egg_escape.svg",
+		"res://assets/covers/bumper_bay.svg",
+		"res://assets/covers/spin_dojo.svg",
+		"res://assets/covers/brawl_box.svg",
+		"res://assets/covers/reef_grow.svg",
+		"res://assets/covers/orbit_race.svg",
+		"res://assets/covers/cloud_slalom.svg",
+		"res://assets/covers/turkey_sprint.svg",
 	]:
 		check(FileAccess.file_exists(cover_path), "%s is bundled" % cover_path)
 	check(content.search_games("拼图").has("tangram"), "lobby search finds tangram by Chinese alias")
@@ -149,6 +177,16 @@ func _run() -> void:
 	check(content.search_games("华容道").has("maze") or content.search_games("华容道").has("slide_puzzle"), "lobby search finds maze and sliding puzzle aliases")
 	check(content.search_games("像素画").has("pixel_art"), "lobby search finds pixel art by alias")
 	check(content.search_games("泡泡").has("bubble"), "lobby search finds bubble by alias")
+	check(content.search_games("冰火").has("elemental_grotto"), "lobby search finds elemental grotto")
+	check(content.search_games("碰碰车").has("bumper_bay"), "lobby search finds bumper bay")
+	check(content.search_games("吃小鱼").has("reef_grow"), "lobby search finds reef growth")
+	check(content.search_games("旋转忍者").has("spin_dojo"), "lobby search finds spinning dojo")
+	check(content.search_games("双人赛车").has("orbit_race"), "lobby search finds orbit race")
+	check(content.search_games("一道门").has("one_door"), "lobby search finds one-door rooms")
+	check(content.search_games("小人战斗").has("brawl_box"), "lobby search finds box brawler")
+	check(content.search_games("飞机障碍").has("cloud_slalom"), "lobby search finds cloud slalom")
+	check(content.search_games("火鸡").has("turkey_sprint"), "lobby search finds turkey sprint")
+	check(content.search_games("圆蛋").has("egg_escape"), "lobby search finds egg escape")
 	check(content.search_games("完全不存在的小游戏").is_empty(), "lobby search returns an empty result for an unknown query")
 	for quiz_game_id in ["math", "pinyin", "patterns", "animals"]:
 		var rounds_needed := int(GameTuning.value(quiz_game_id, "normal", "rounds", 10))
@@ -168,6 +206,35 @@ func _run() -> void:
 	fake_player_two.name = "玩家二"
 	fake_player_two.avatar = "diamond"
 	fake_player_two.color = "#2878c8"
+	var new_rule_specs := [
+		{"id": "elemental_grotto", "mode": "classic", "rules": "res://src/games/elemental_grotto_rules.gd", "data": content.elemental_grotto_data, "players": [fake_player, fake_player_two]},
+		{"id": "one_door", "mode": "classic", "rules": "res://src/games/one_door_rules.gd", "data": content.one_door_data, "players": [fake_player, fake_player_two]},
+		{"id": "egg_escape", "mode": "arcade", "rules": "res://src/games/egg_escape_rules.gd", "data": content.egg_escape_data, "players": [fake_player]},
+		{"id": "bumper_bay", "mode": "classic", "rules": "res://src/games/bumper_bay_rules.gd", "data": content.bumper_bay_data, "players": [fake_player, fake_player_two]},
+		{"id": "spin_dojo", "mode": "classic", "rules": "res://src/games/spin_dojo_rules.gd", "data": content.spin_dojo_data, "players": [fake_player, fake_player_two]},
+		{"id": "brawl_box", "mode": "classic", "rules": "res://src/games/brawl_box_rules.gd", "data": content.brawl_box_data, "players": [fake_player, fake_player_two]},
+		{"id": "reef_grow", "mode": "classic", "rules": "res://src/games/reef_grow_rules.gd", "data": content.reef_grow_data, "players": [fake_player, fake_player_two]},
+		{"id": "orbit_race", "mode": "classic", "rules": "res://src/games/orbit_race_rules.gd", "data": content.orbit_race_data, "players": [fake_player, fake_player_two]},
+		{"id": "cloud_slalom", "mode": "arcade", "rules": "res://src/games/cloud_slalom_rules.gd", "data": content.cloud_slalom_data, "players": [fake_player]},
+		{"id": "turkey_sprint", "mode": "arcade", "rules": "res://src/games/turkey_sprint_rules.gd", "data": content.turkey_sprint_data, "players": [fake_player]},
+	]
+	for spec in new_rule_specs:
+		var script: GDScript = load(str(spec.rules))
+		check(script != null and script.can_instantiate(), "%s rules script loads" % str(spec.id))
+		if script == null:
+			continue
+		var rules = script.new()
+		var created: Dictionary = rules.create_session({
+			"gameId": str(spec.id),
+			"modeId": str(spec.mode),
+			"players": spec.players.duplicate(true),
+			"seed": 8400 + new_rule_specs.find(spec),
+			"content": spec.data.duplicate(true),
+		})
+		check(not created.is_empty() and str(created.get("phase", "")) != "empty", "%s starts a playable session" % str(spec.id))
+		var snapshot_value: Dictionary = rules.snapshot()
+		var restored_rules = script.new()
+		check(restored_rules.restore(snapshot_value), "%s session snapshot restores" % str(spec.id))
 	var board_rules = BoardRulesResource.new()
 	var jungle_levels: Array = content.puzzles.get("jungle", [])
 	var jungle_puzzle: Dictionary = jungle_levels[0]
@@ -460,7 +527,7 @@ func _check_start_options_and_seats(save_store: Node) -> void:
 			option_keys[option_key] = true
 		if not all_start_options_valid:
 			break
-	check(all_start_options_valid, "all 47 games expose unique profile-free single or duo start options")
+	check(all_start_options_valid, "all 57 games expose unique profile-free single or duo start options")
 	var workbook_options: Array = lobby.call("_start_options", "workbook")
 	var workbook_classic: Array = workbook_options.filter(func(option): return str(option.modeId) == "classic")
 	check(workbook_classic.size() == 2, "workbook classic expands to separate solo and duo starts")

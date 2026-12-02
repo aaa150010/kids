@@ -16,6 +16,10 @@ var _status_label: Label
 var _extra_label: Label
 var _score_caption: Label
 var _last_values := ""
+var _last_score := -1
+var _last_best := -1
+var _accent_bar: ColorRect
+var _bar_tween: Tween
 
 
 func _ready() -> void:
@@ -24,12 +28,12 @@ func _ready() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	add_child(row)
-	var accent_bar := ColorRect.new()
-	accent_bar.color = accent
-	accent_bar.custom_minimum_size = Vector2(6, 32)
-	accent_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	accent_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(accent_bar)
+	_accent_bar = ColorRect.new()
+	_accent_bar.color = accent
+	_accent_bar.custom_minimum_size = Vector2(6, 32)
+	_accent_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_accent_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(_accent_bar)
 	var state_box := VBoxContainer.new()
 	state_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	state_box.add_theme_constant_override("separation", 0)
@@ -95,6 +99,13 @@ func set_values(score: int, best: int, elapsed: float, status: String, extra: St
 	_status = status
 	_extra = extra
 	refresh()
+	if _last_score >= 0 and _score > _last_score:
+		_pulse_value(_score_label, accent)
+		_pulse_accent()
+	if _best > maxi(0, _last_best):
+		_pulse_value(_best_label, PlaygroundUI.mix(accent, Color.WHITE, 0.18))
+	_last_score = _score
+	_last_best = _best
 
 
 func refresh() -> void:
@@ -125,6 +136,36 @@ func _refresh_style() -> void:
 	if _score_label != null:
 		_score_label.add_theme_color_override("font_color", accent)
 		_time_label.add_theme_color_override("font_color", accent)
+	if _accent_bar != null:
+		_accent_bar.color = accent
+
+
+func _pulse_value(label: Label, color: Color) -> void:
+	call_deferred("_start_value_pulse", label, color)
+
+
+func _start_value_pulse(label: Label, color: Color) -> void:
+	if not is_instance_valid(label):
+		return
+	MotionKit.kill_owner(label)
+	label.pivot_offset = label.size * 0.5
+	label.scale = Vector2(1.16, 1.16)
+	label.modulate = Color.WHITE.lerp(color, 0.28)
+	var animation := MotionKit.tween(label)
+	animation.set_parallel(true)
+	animation.tween_property(label, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	animation.tween_property(label, "modulate", Color.WHITE, 0.20)
+
+
+func _pulse_accent() -> void:
+	if _accent_bar == null:
+		return
+	if _bar_tween != null and _bar_tween.is_valid():
+		_bar_tween.kill()
+	_accent_bar.pivot_offset = _accent_bar.size * 0.5
+	_accent_bar.scale = Vector2(1.8, 1.08)
+	_bar_tween = MotionKit.tween(_accent_bar)
+	_bar_tween.tween_property(_accent_bar, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _format_time(seconds: float) -> String:

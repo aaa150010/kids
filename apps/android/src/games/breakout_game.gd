@@ -309,7 +309,7 @@ func _process(delta: float) -> void:
 				_save("砖块小城堡自动保存")
 		if str(engine.state.get("phase", "")) == "finished":
 			_save("砖块小城堡本局完成", false)
-			_show_result()
+			defer_result_dialog(_show_result)
 	else:
 		_save_clock = 0.0
 
@@ -335,7 +335,7 @@ func _on_field_action(action: Dictionary) -> void:
 	_refresh()
 	if str(engine.state.get("phase", "")) == "finished":
 		_save("砖块小城堡本局完成", false)
-		_show_result()
+		defer_result_dialog(_show_result)
 
 
 func _save(note: String = "实时自动保存砖堡进度", resume: bool = true) -> void:

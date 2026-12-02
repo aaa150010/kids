@@ -36,6 +36,10 @@ var _pending_pos := Vector2.ZERO
 var _touch_index := -1
 var _last_touch_msec := -1000
 var _clock := 0.0
+var _placed_pulses: Dictionary = {}
+var _rejected_point := Vector2(-1, -1)
+var _rejected_started := -100.0
+var _celebrate_started := -100.0
 
 
 func _ready() -> void:
@@ -48,14 +52,41 @@ func _ready() -> void:
 
 func set_level(value: Dictionary) -> void:
 	level = value.duplicate(true)
+	_placed_pulses.clear()
+	_rejected_point = Vector2(-1, -1)
+	_celebrate_started = -100.0
 	queue_redraw()
 
 
 func set_state(value: Dictionary) -> void:
+	var previous_phase := str(state.get("phase", "")) if not state.is_empty() else ""
+	var previous_pieces: Array = state.get("_previousPieces", []) if not state.is_empty() else []
 	state = value.duplicate(true)
 	selected = int(state.get("selected", -1))
 	hint_slot = int(state.get("hintSlot", -1))
+	var current_pieces: Array = state.get("pieces", [])
+	for index in mini(previous_pieces.size(), current_pieces.size()):
+		if not previous_pieces[index] is Dictionary or not current_pieces[index] is Dictionary:
+			continue
+		var before: Dictionary = previous_pieces[index]
+		var after: Dictionary = current_pieces[index]
+		var changed := (
+			(not bool(before.get("placed", false)) and bool(after.get("placed", false)))
+			or int(before.get("rotation", 0)) != int(after.get("rotation", 0))
+			or bool(before.get("mirror", false)) != bool(after.get("mirror", false))
+		)
+		if changed:
+			_placed_pulses[index] = _clock
+	state["_previousPieces"] = current_pieces.duplicate(true)
+	if previous_phase != "finished" and str(state.get("phase", "")) == "finished":
+		_celebrate_started = _clock
 	_layout()
+	queue_redraw()
+
+
+func reject_place(position: Vector2) -> void:
+	_rejected_point = position
+	_rejected_started = _clock
 	queue_redraw()
 
 
@@ -93,8 +124,17 @@ func _layout() -> void:
 
 
 func _process(delta: float) -> void:
+	if TabletopLayout.input_blocked(self):
+		return
 	_clock += delta
+	var has_active_pulse := false
+	for index in _placed_pulses:
+		if _clock - float(_placed_pulses[index]) < 0.55:
+			has_active_pulse = true
+			break
 	if hint_slot >= 0 and not _blocked():
+		queue_redraw()
+	elif has_active_pulse or _clock - _rejected_started < 0.42 or _clock - _celebrate_started < 1.4:
 		queue_redraw()
 
 
@@ -228,6 +268,7 @@ func _draw() -> void:
 	_draw_placed()
 	_draw_tray()
 	_draw_ghost()
+	_draw_reject_feedback()
 	_draw_text_hints()
 
 
@@ -264,6 +305,12 @@ func _draw_placed() -> void:
 			continue
 		var index := int(entry.get("index", -1))
 		var center := _board_point(float(entry.get("x", 0.5)), float(entry.get("y", 0.5)))
+		var pulse_age := _clock - float(_placed_pulses.get(index, -100.0))
+		if pulse_age >= 0.0 and pulse_age < 0.55:
+			var ratio := clampf(pulse_age / 0.55, 0.0, 1.0)
+			var lift := sin(ratio * PI) * 7.0
+			center.y -= lift
+			draw_arc(center, unit * (0.18 + ratio * 0.24), 0, TAU, 36, Color(accent, 0.54 * (1.0 - ratio)), 3.0, true)
 		var color: Color = PIECE_COLORS[index % PIECE_COLORS.size()]
 		var points := _piece_polygon(str(entry.get("kind", "square")), center, unit, int(entry.get("rotation", 0)), bool(entry.get("mirror", false)))
 		draw_colored_polygon(_shift_points(points, Vector2(0, 5)), Color(0.12, 0.08, 0.04, 0.18))
@@ -276,6 +323,12 @@ func _draw_placed() -> void:
 		if index == selected:
 			draw_polyline(outline, Color("#fff1a8"), 5.0, true)
 			draw_arc(center, unit * 0.17, 0, TAU, 36, Color(accent, 0.56), 2.0, true)
+	if str(state.get("phase", "")) == "finished":
+		var age := _clock - _celebrate_started
+		if age >= 0.0 and age < 1.4:
+			var ratio := clampf(age / 1.4, 0.0, 1.0)
+			for index in 3:
+				draw_arc(_board_rect.get_center(), unit * (0.25 + ratio * 0.46 + float(index) * 0.06), 0, TAU, 52, Color(accent, (0.28 - float(index) * 0.06) * (1.0 - ratio)), 3.0, true)
 
 
 func _draw_tray() -> void:
@@ -335,6 +388,18 @@ func _draw_ghost() -> void:
 func _draw_text_hints() -> void:
 	if _pending_place >= 0:
 		draw_string(PlaygroundUI.font(), _board_rect.position + Vector2(18, _board_rect.size.y - 18), "松手放到轮廓上", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, accent)
+
+
+func _draw_reject_feedback() -> void:
+	var age := _clock - _rejected_started
+	if _rejected_point.x < 0.0 or age < 0.0 or age > 0.42:
+		return
+	var strength := 1.0 - age / 0.42
+	var point := _rejected_point + Vector2(sin(age * 92.0) * 5.0 * strength, 0)
+	draw_circle(point, 31.0, Color("#c75f4710"))
+	draw_arc(point, 31.0, 0, TAU, 32, Color("#b64f3c", 0.78 * strength), 3.0, true)
+	draw_line(point + Vector2(-13, -13), point + Vector2(13, 13), Color("#b64f3c", strength), 4.0, true)
+	draw_line(point + Vector2(13, -13), point + Vector2(-13, 13), Color("#b64f3c", strength), 4.0, true)
 
 
 func _piece(index: int) -> Dictionary:

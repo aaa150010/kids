@@ -3,7 +3,7 @@ extends RefCounted
 
 const CATEGORIES := ["all", "idiom", "myth", "folk", "fable", "history", "fairy"]
 const FILTERS := ["all", "recommended", "favorites", "recent"]
-const SCHEMA_VERSION := 3
+const SCHEMA_VERSION := 4
 var state: Dictionary = {}
 var library: Dictionary = {}
 
@@ -123,9 +123,9 @@ func create_session(player: Dictionary, catalog: Dictionary, learning: Dictionar
 		"player": player.duplicate(true), "phase": "library", "seed": randi(),
 		"storyId": "", "category": "all", "filter": "all", "query": "", "page": 0,
 		"pinyin": true, "fontSize": 34, "shelfScroll": 0.0,
-		"favorites": [], "recent": [], "bookmarks": {}, "completed": [],
+		"favorites": [], "recent": [], "bookmarks": {}, "manualBookmarks": {}, "completed": [],
 	}
-	for key in ["pinyin", "fontSize", "favorites", "recent", "bookmarks", "completed"]:
+	for key in ["pinyin", "fontSize", "favorites", "recent", "bookmarks", "manualBookmarks", "completed"]:
 		if learning.has(key):
 			state[key] = learning[key].duplicate(true) if learning[key] is Array or learning[key] is Dictionary else learning[key]
 	_sanitize()
@@ -134,7 +134,7 @@ func create_session(player: Dictionary, catalog: Dictionary, learning: Dictionar
 
 func restore(value: Dictionary) -> bool:
 	var schema := int(_number(value.get("schemaVersion", 0)))
-	if schema not in [1, 2, SCHEMA_VERSION] or str(value.get("gameId", "")) != "stories":
+	if schema not in [1, 2, 3, SCHEMA_VERSION] or str(value.get("gameId", "")) != "stories":
 		return false
 	if not value.get("player") is Dictionary or str(value.player.get("id", "")) != str(state.player.id):
 		return false
@@ -175,6 +175,12 @@ func _sanitize() -> void:
 			if library.has(str(story_id)) and state.bookmarks[story_id] is Dictionary:
 				clean_bookmarks[str(story_id)] = _clean_bookmark(str(story_id), state.bookmarks[story_id])
 	state.bookmarks = clean_bookmarks
+	var clean_manual_bookmarks: Dictionary = {}
+	if state.get("manualBookmarks") is Dictionary:
+		for story_id in state.manualBookmarks:
+			if library.has(str(story_id)) and state.manualBookmarks[story_id] is Dictionary:
+				clean_manual_bookmarks[str(story_id)] = _clean_bookmark(str(story_id), state.manualBookmarks[story_id])
+	state.manualBookmarks = clean_manual_bookmarks
 
 
 func handle_input(action: Dictionary) -> bool:
@@ -229,6 +235,16 @@ func handle_input(action: Dictionary) -> bool:
 			if data.has("followReading"):
 				current.followReading = bool(data.followReading)
 			state.bookmarks[state.storyId] = _clean_bookmark(state.storyId, current)
+		"manual_bookmark":
+			if str(state.storyId).is_empty():
+				return false
+			state.manualBookmarks[state.storyId] = _clean_bookmark(state.storyId, bookmark())
+		"manual_restore":
+			if str(state.storyId).is_empty() or not (state.manualBookmarks.get(state.storyId) is Dictionary):
+				return false
+			var manual := _clean_bookmark(state.storyId, state.manualBookmarks[state.storyId])
+			state.bookmarks[state.storyId] = manual
+			return true
 		"complete":
 			if str(state.storyId).is_empty():
 				return false
@@ -246,6 +262,17 @@ func bookmark() -> Dictionary:
 	if state.storyId.is_empty():
 		return _blank_bookmark("")
 	return _clean_bookmark(str(state.storyId), state.bookmarks.get(state.storyId, {}))
+
+
+func manual_bookmark() -> Dictionary:
+	if state.storyId.is_empty():
+		return {}
+	return _clean_bookmark(str(state.storyId), state.manualBookmarks.get(state.storyId, {}))
+
+
+func has_manual_bookmark() -> bool:
+	var bookmarks: Variant = state.get("manualBookmarks", {})
+	return bookmarks is Dictionary and bool(bookmarks.get(str(state.get("storyId", "")), {}))
 
 
 func reading_anchor() -> Dictionary:
@@ -306,6 +333,6 @@ func snapshot() -> Dictionary:
 
 func learning_snapshot() -> Dictionary:
 	var result := {}
-	for key in ["pinyin", "fontSize", "favorites", "recent", "bookmarks", "completed"]:
+	for key in ["pinyin", "fontSize", "favorites", "recent", "bookmarks", "manualBookmarks", "completed"]:
 		result[key] = state[key].duplicate(true) if state[key] is Array or state[key] is Dictionary else state[key]
 	return result

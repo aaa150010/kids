@@ -14,6 +14,13 @@ var _mouse_down := false
 var _last_touch_msec := -1000
 var _clock := 0.0
 var _effects: Array = []
+var _particles: Array = []
+var _shake := Vector2.ZERO
+var _shake_time := 0.0
+var _notice := ""
+var _notice_time := 0.0
+var _pointer_position := Vector2.ZERO
+var _pointer_visible := false
 
 
 func _ready() -> void:
@@ -27,6 +34,11 @@ func _ready() -> void:
 func bind(value) -> void:
 	engine = value
 	_effects.clear()
+	_particles.clear()
+	_shake = Vector2.ZERO
+	_shake_time = 0.0
+	_notice = ""
+	_notice_time = 0.0
 	queue_redraw()
 
 
@@ -41,6 +53,7 @@ func cancel_gesture() -> void:
 	_pointer_active = false
 	_touch_index = -1
 	_mouse_down = false
+	_pointer_visible = false
 
 
 func consume_events(events: Array) -> void:
@@ -57,17 +70,63 @@ func consume_events(events: Array) -> void:
 				"age": 0.0,
 				"life": 0.38 if event_type != "hurt" else 0.6,
 			})
+			if event_type == "enemy_down":
+				_spawn_particles(Vector2(float(event.get("x", 0.5)), float(event.get("y", 0.0))), Color("#f7d46b"), 12)
+				_notice = "击落敌机"
+				_notice_time = 0.52
+				_shake_time = maxf(_shake_time, 0.12)
+			elif event_type == "hurt":
+				_spawn_particles(Vector2(float(event.get("x", 0.5)), float(event.get("y", 0.8))), Color("#e67368"), 16)
+				_notice = "受到撞击"
+				_notice_time = 0.72
+				_shake_time = maxf(_shake_time, 0.24)
+			elif event_type == "heal":
+				_spawn_particles(Vector2(float(event.get("x", 0.5)), float(event.get("y", 0.8))), Color("#e97a8b"), 10)
+				_notice = "生命 +1"
+				_notice_time = 0.8
+			elif event_type == "power":
+				_spawn_particles(Vector2(float(event.get("x", 0.5)), float(event.get("y", 0.8))), Color("#f2c64d"), 10)
+				_notice = "火力提升"
+				_notice_time = 0.8
+			elif event_type == "enemy_fire":
+				_spawn_particles(Vector2(float(event.get("x", 0.5)), float(event.get("y", 0.0))), Color("#e8897d"), 4)
 	while _effects.size() > 32:
 		_effects.pop_front()
 
 
 func _process(delta: float) -> void:
+	if _parent_paused():
+		return
 	_clock += delta
+	_shake_time = maxf(0.0, _shake_time - delta)
+	_shake = Vector2.ZERO if _shake_time <= 0.0 else Vector2(
+		randf_range(-1.0, 1.0) * _shake_time * 20.0,
+		randf_range(-1.0, 1.0) * _shake_time * 20.0
+	)
+	_notice_time = maxf(0.0, _notice_time - delta)
 	for effect in _effects:
 		effect.age = float(effect.get("age", 0.0)) + delta
-	_effects = _effects.filter(func(effect): return float(effect.get("age", 0.0)) < float(effect.get("life", 0.4)))
-	if not _effects.is_empty():
+	for index in range(_effects.size() - 1, -1, -1):
+		if float(_effects[index].get("age", 0.0)) >= float(_effects[index].get("life", 0.4)):
+			_effects.remove_at(index)
+	for particle in _particles:
+		particle.age = float(particle.get("age", 0.0)) + delta
+		particle.position = Vector2(particle.get("position", Vector2.ZERO)) + Vector2(particle.get("velocity", Vector2.ZERO)) * delta
+		particle.velocity = Vector2(particle.get("velocity", Vector2.ZERO)) * 0.965 + Vector2(0, 42.0) * delta
+	for index in range(_particles.size() - 1, -1, -1):
+		if float(_particles[index].get("age", 0.0)) >= float(_particles[index].get("life", 0.5)):
+			_particles.remove_at(index)
+	if not _effects.is_empty() or not _particles.is_empty() or _shake_time > 0.0 or _notice_time > 0.0:
 		queue_redraw()
+
+
+func _parent_paused() -> bool:
+	var owner := get_parent()
+	while owner != null:
+		if owner is NativeGameScreen:
+			return owner.paused
+		owner = owner.get_parent()
+	return false
 
 
 func _notification(what: int) -> void:
@@ -128,6 +187,8 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _move_to(position: Vector2) -> void:
+	_pointer_position = position
+	_pointer_visible = true
 	var normalized := Vector2(
 		clampf(position.x / maxf(1.0, size.x), 0.0, 1.0),
 		clampf(position.y / maxf(1.0, size.y), 0.0, 1.0)
@@ -146,11 +207,14 @@ func _draw() -> void:
 	_draw_player_bullets()
 	_draw_player()
 	_draw_effects()
+	_draw_particles()
+	_draw_pointer_feedback()
+	_draw_notice()
 	_draw_hints()
 
 
 func _point(x: float, y: float) -> Vector2:
-	return Vector2(x * size.x, y * size.y)
+	return Vector2(x * size.x, y * size.y) + _shake
 
 
 func _draw_sky() -> void:
@@ -205,6 +269,7 @@ func _draw_enemies() -> void:
 			continue
 		var enemy: Dictionary = raw
 		var center := _point(float(enemy.get("x", 0.5)), float(enemy.get("y", 0.0)))
+		center.y += sin(_clock * 7.0 + float(enemy.get("x", 0.0)) * 9.0) * 2.0
 		var scale := minf(size.x, size.y) * 0.042
 		draw_circle(center, scale * 1.05, Color("#c9e3ef"))
 		draw_circle(center, scale * 0.75, Color("#6f9fc3"))
@@ -217,6 +282,7 @@ func _draw_player_bullets() -> void:
 	for raw in engine.state.get("playerBullets", []):
 		if raw is Dictionary:
 			var center := _point(float(raw.get("x", 0.5)), float(raw.get("y", 0.8)))
+			draw_line(center + Vector2(0, 12), center - Vector2(0, 12), Color(1.0, 0.95, 0.64, 0.35), 3.0, true)
 			draw_circle(center, maxf(3.0, minf(size.x, size.y) * 0.009), Color("#fff7bc"))
 			draw_circle(center, maxf(1.5, minf(size.x, size.y) * 0.004), Color.WHITE)
 
@@ -226,6 +292,7 @@ func _draw_enemy_bullets() -> void:
 		if raw is Dictionary:
 			var center := _point(float(raw.get("x", 0.5)), float(raw.get("y", 0.0)))
 			var radius := maxf(4.0, minf(size.x, size.y) * 0.014)
+			draw_line(center - Vector2(0, 13), center, Color("#ea7e72", 0.28), 2.0, true)
 			draw_circle(center, radius, Color("#ec806f"))
 			draw_circle(center, radius * 0.55, Color("#fff1c8"))
 
@@ -260,3 +327,56 @@ func _draw_hints() -> void:
 	var font := PlaygroundUI.font()
 	draw_string(font, Vector2(24, 34), "拖动驾驶 · 自动开火", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(accent.darkened(0.32), 0.58))
 	draw_string(font, Vector2(24, size.y - 26), "躲开红弹与云朵敌机", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(accent.darkened(0.32), 0.50))
+
+
+func _spawn_particles(world: Vector2, color: Color, count: int) -> void:
+	var scale := _effects_scale()
+	var total := maxi(1, int(round(float(count) * scale)))
+	for index in total:
+		var angle := TAU * float(index) / float(total) + randf_range(-0.25, 0.25)
+		var speed := randf_range(55.0, 125.0)
+		_particles.append({
+			"position": _point(world.x, world.y),
+			"velocity": Vector2(cos(angle), sin(angle)) * speed,
+			"color": color,
+			"age": 0.0,
+			"life": randf_range(0.32, 0.58),
+			"size": randf_range(2.0, 4.5),
+		})
+	while _particles.size() > 96:
+		_particles.pop_front()
+
+
+func _draw_particles() -> void:
+	for particle in _particles:
+		var ratio := clampf(float(particle.get("age", 0.0)) / maxf(0.01, float(particle.get("life", 0.4))), 0.0, 1.0)
+		var tint: Color = particle.get("color", Color.WHITE)
+		draw_circle(Vector2(particle.get("position", Vector2.ZERO)), float(particle.get("size", 3.0)) * (1.0 - ratio), Color(tint, 1.0 - ratio))
+
+
+func _draw_pointer_feedback() -> void:
+	if not _pointer_visible or not _pointer_active:
+		return
+	var radius := 22.0 + sin(_clock * 9.0) * 3.0
+	draw_arc(_pointer_position, radius, 0, TAU, 28, Color(accent, 0.48), 2.5, true)
+	draw_line(_pointer_position + Vector2(-10, 0), _pointer_position + Vector2(10, 0), Color(accent, 0.62), 2.0, true)
+	draw_line(_pointer_position + Vector2(0, -10), _pointer_position + Vector2(0, 10), Color(accent, 0.62), 2.0, true)
+
+
+func _draw_notice() -> void:
+	if _notice_time <= 0.0 or _notice.is_empty():
+		return
+	var alpha := clampf(_notice_time / 0.2, 0.0, 1.0)
+	var font := PlaygroundUI.font()
+	var width := font.get_string_size(_notice, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 38.0
+	var rect := Rect2(Vector2((size.x - width) * 0.5, 18.0), Vector2(width, 38.0))
+	draw_style_box(PlaygroundUI.style(Color(accent.darkened(0.16), 0.88 * alpha), 14, Color(1, 1, 1, 0.18 * alpha), 1), rect)
+	draw_string(font, rect.position + Vector2(19, 25), _notice, HORIZONTAL_ALIGNMENT_LEFT, width - 38.0, 18, Color(1, 1, 1, alpha))
+
+
+func _effects_scale() -> float:
+	var tree := get_tree()
+	if tree == null:
+		return 1.0
+	var quality := tree.root.get_node_or_null("RuntimeQuality")
+	return clampf(float(quality.get("effects_scale")), 0.35, 1.0) if quality != null else 1.0

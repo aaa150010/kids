@@ -48,6 +48,16 @@ const GAME_SCRIPTS := {
 	"rope_candy": "res://src/games/rope_candy_game.gd",
 	"water_bath": "res://src/games/water_bath_game.gd",
 	"garden_guard": "res://src/games/garden_guard_game.gd",
+	"elemental_grotto": "res://src/games/elemental_grotto_game.gd",
+	"bumper_bay": "res://src/games/bumper_bay_game.gd",
+	"reef_grow": "res://src/games/reef_grow_game.gd",
+	"spin_dojo": "res://src/games/spin_dojo_game.gd",
+	"orbit_race": "res://src/games/orbit_race_game.gd",
+	"one_door": "res://src/games/one_door_game.gd",
+	"brawl_box": "res://src/games/brawl_box_game.gd",
+	"cloud_slalom": "res://src/games/cloud_slalom_game.gd",
+	"turkey_sprint": "res://src/games/turkey_sprint_game.gd",
+	"egg_escape": "res://src/games/egg_escape_game.gd",
 }
 const MUSIC_THEMES := {
 	"jungle": "forest",
@@ -97,6 +107,16 @@ const MUSIC_THEMES := {
 	"rope_candy": "rainbow",
 	"water_bath": "water",
 	"garden_guard": "garden",
+	"elemental_grotto": "night",
+	"bumper_bay": "rainbow",
+	"reef_grow": "water",
+	"spin_dojo": "rainbow",
+	"orbit_race": "night",
+	"one_door": "forest",
+	"brawl_box": "lobby",
+	"cloud_slalom": "water",
+	"turkey_sprint": "forest",
+	"egg_escape": "rainbow",
 }
 const SEAT_COLORS := ["#d56c29", "#2878c8"]
 
@@ -512,9 +532,9 @@ func _game_matches_filter(meta: Dictionary, filter_id: String) -> bool:
 		return str(meta.get("group", "games")) == filter_id
 	var category := str(meta.get("category", ""))
 	var groups := {
-		"think": ["数学思维", "空间拼搭", "编程思维", "空间逻辑", "空间规划", "动作策略", "动作物理", "桌面运动", "音乐节奏", "空间探索", "数字逻辑", "观察消除", "创意美术", "逻辑观察", "观察记忆", "观察发现"],
+		"think": ["数学思维", "空间拼搭", "编程思维", "空间逻辑", "空间规划", "动作策略", "动作物理", "桌面运动", "音乐节奏", "空间探索", "数字逻辑", "观察消除", "创意美术", "逻辑观察", "观察记忆", "观察发现", "合作机关", "物理对战", "深海成长", "动作竞技", "双人竞速", "机关闯关", "平台合战", "纵向躲避", "街头跑酷", "机关平台"],
 		"language": ["识字启蒙", "诗词文化", "语言表达", "故事听读"],
-		"science": ["科学常识", "常识百科", "科学实验", "动作观察"],
+		"science": ["科学常识", "常识百科", "科学实验", "动作观察", "深海成长"],
 		"life": ["生活应用", "生活实践"],
 		"board": ["双人棋局"],
 		"story": ["故事听读"],

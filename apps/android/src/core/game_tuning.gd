@@ -50,6 +50,16 @@ const FALLBACK := {
 	"jump": {"kind":"arcade","gapMin":{"easy":0.10,"normal":0.13,"challenge":0.16},"gapMax":{"easy":0.20,"normal":0.25,"challenge":0.30},"chargeSeconds":{"easy":0.82,"normal":0.72,"challenge":0.62},"perfectWindow":{"easy":0.065,"normal":0.045,"challenge":0.03}},
 	"garden_guard": {"kind":"lane_defense","difficultyEnabled":true,"startSunBonus":{"easy":25,"normal":0,"challenge":-10},"enemyHpScale":{"easy":0.85,"normal":1.0,"challenge":1.15},"enemySpeedScale":{"easy":0.88,"normal":1.0,"challenge":1.12},"sunSecondsScale":{"easy":0.85,"normal":1.0,"challenge":1.12},"cooldownScale":{"easy":0.88,"normal":1.0,"challenge":1.08},"waveGapScale":{"easy":1.10,"normal":1.0,"challenge":0.90}},
 	"rope_candy": {"kind":"arcade","gravity":{"easy":1.02,"normal":1.18,"challenge":1.34},"starRadius":{"easy":0.082,"normal":0.065,"challenge":0.052}},
+	"elemental_grotto": {"kind":"coop_platform","difficultyEnabled":true,"speedScale":{"easy":0.88,"normal":1.0,"challenge":1.14}},
+	"one_door": {"kind":"trap_platform","difficultyEnabled":true,"trapScale":{"easy":0.82,"normal":1.0,"challenge":1.18}},
+	"egg_escape": {"kind":"platform_puzzle","difficultyEnabled":true,"hints":{"easy":3,"normal":2,"challenge":1}},
+	"bumper_bay": {"kind":"physics_arena","difficultyEnabled":true,"targetScore":{"easy":2,"normal":3,"challenge":5},"dashSeconds":{"easy":0.42,"normal":0.34,"challenge":0.28}},
+	"spin_dojo": {"kind":"arena","difficultyEnabled":true,"targetScore":{"easy":2,"normal":3,"challenge":4},"wavePace":{"easy":0.86,"normal":1.0,"challenge":1.18}},
+	"brawl_box": {"kind":"platform_arena","difficultyEnabled":true,"knockback":{"easy":0.86,"normal":1.0,"challenge":1.16},"wavePace":{"easy":0.86,"normal":1.0,"challenge":1.18}},
+	"reef_grow": {"kind":"arcade","difficultyEnabled":true,"growthGoal":{"easy":5,"normal":7,"challenge":9},"hazardSpeed":{"easy":0.84,"normal":1.0,"challenge":1.16}},
+	"orbit_race": {"kind":"race","difficultyEnabled":true,"laps":{"easy":2,"normal":3,"challenge":4},"speedScale":{"easy":0.88,"normal":1.0,"challenge":1.14}},
+	"cloud_slalom": {"kind":"arcade","difficultyEnabled":true,"gateSpeed":{"easy":0.84,"normal":1.0,"challenge":1.18},"shields":{"easy":4,"normal":3,"challenge":2}},
+	"turkey_sprint": {"kind":"arcade","difficultyEnabled":true,"startSpeed":{"easy":0.82,"normal":1.0,"challenge":1.16},"shields":{"easy":4,"normal":3,"challenge":2}},
 }
 
 

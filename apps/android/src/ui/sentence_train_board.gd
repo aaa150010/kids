@@ -40,6 +40,12 @@ var _slot_rects: Array[Rect2] = []
 var _slot_ids: Array[String] = []
 var _tray_rects: Array[Rect2] = []
 var _tray_ids: Array[String] = []
+var _chunk_flights: Array = []
+var _rejected_chunk_id := ""
+var _rejected_position := Vector2(-1, -1)
+var _rejected_started := -100.0
+var _feedback_started := -100.0
+var _feedback_correct := false
 
 
 func _ready() -> void:
@@ -57,6 +63,8 @@ func configure(value: Dictionary) -> void:
 
 
 func set_state(value: Dictionary) -> void:
+	var previous_placed: Array = state.get("placedIds", []) if not state.is_empty() else []
+	var previous_phase := str(state.get("phase", "")) if not state.is_empty() else ""
 	state = value.duplicate(true) if not value.is_empty() else {}
 	interactive = str(state.get("phase", "")) == "playing"
 	_pressed_kind = ""
@@ -65,6 +73,29 @@ func set_state(value: Dictionary) -> void:
 	_drag_id = ""
 	_drag_source = ""
 	_layout()
+	var next_placed: Array = state.get("placedIds", [])
+	for index in mini(next_placed.size(), _slot_rects.size()):
+		var chunk_id := str(next_placed[index])
+		if chunk_id in previous_placed:
+			continue
+		_chunk_flights.append({
+			"chunkId": chunk_id,
+			"from": _tray_rect.get_center(),
+			"to": _slot_rects[index].get_center(),
+			"started": _clock,
+		})
+	var phase := str(state.get("phase", ""))
+	if previous_phase != "feedback" and phase == "feedback":
+		var judgement_value: Variant = state.get("judgement", {})
+		_feedback_correct = judgement_value is Dictionary and bool(judgement_value.get("correct", false))
+		_feedback_started = _clock
+	queue_redraw()
+
+
+func reject_drop(chunk_id: String, position: Vector2 = Vector2(-1, -1)) -> void:
+	_rejected_chunk_id = chunk_id
+	_rejected_position = position if position.x >= 0.0 else _train_rect.get_center()
+	_rejected_started = _clock
 	queue_redraw()
 
 
@@ -84,7 +115,12 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if TabletopLayout.input_blocked(self):
+		return
 	_clock += delta
+	for index in range(_chunk_flights.size() - 1, -1, -1):
+		if _clock - float(_chunk_flights[index].get("started", 0.0)) > 0.48:
+			_chunk_flights.remove_at(index)
 	_redraw_accumulator += delta
 	if _redraw_accumulator >= 0.08 and str(state.get("phase", "")) == "playing":
 		_redraw_accumulator = 0.0
@@ -315,11 +351,13 @@ func _draw() -> void:
 	_draw_paper_speckles(outer)
 	_draw_prompt()
 	_draw_train()
+	_draw_chunk_flights()
 	if str(state.get("phase", "")) == "feedback":
 		_draw_feedback()
 	else:
 		_draw_tray()
 	_draw_drag_ghost()
+	_draw_rejected_drop()
 
 
 func _draw_drag_ghost() -> void:
@@ -448,6 +486,15 @@ func _draw_locomotive() -> void:
 			radius,
 			Color(1, 1, 1, 0.42 - float(index) * 0.08)
 		)
+	if _feedback_correct and _clock - _feedback_started < 1.15:
+		var age := _clock - _feedback_started
+		for index in 4:
+			var progress := clampf((age - float(index) * 0.10) / 0.62, 0.0, 1.0)
+			if progress <= 0.0 or progress >= 1.0:
+				continue
+			var start := Vector2(chimney.position.x + 13.0, chimney.position.y - 4.0)
+			var puff := start + Vector2(-progress * 150.0, -progress * 48.0 - sin(progress * PI) * 18.0)
+			draw_circle(puff, 7.0 + progress * 12.0, Color(1, 1, 1, 0.38 * (1.0 - progress)))
 	draw_circle(boiler.position + Vector2(boiler.size.x - 20.0, boiler.size.y * 0.46), 10.0, BRASS)
 	draw_circle(boiler.position + Vector2(boiler.size.x - 20.0, boiler.size.y * 0.46), 4.0, WOOD_DARK)
 	draw_colored_polygon(PackedVector2Array([
@@ -479,6 +526,32 @@ func _draw_locomotive() -> void:
 		14,
 		Color(WOOD_DARK, 0.86)
 	)
+
+
+func _draw_chunk_flights() -> void:
+	for flight in _chunk_flights:
+		var age := _clock - float(flight.get("started", 0.0))
+		if age < 0.0 or age > 0.48:
+			continue
+		var ratio := clampf(age / 0.48, 0.0, 1.0)
+		var eased := 1.0 - pow(1.0 - ratio, 3.0)
+		var center: Vector2 = Vector2(flight.get("from", Vector2.ZERO)).lerp(Vector2(flight.get("to", Vector2.ZERO)), eased) + Vector2(0, -sin(eased * PI) * 28.0)
+		var rect := Rect2(center - Vector2(54.0, 28.0), Vector2(108.0, 56.0))
+		draw_style_box(PlaygroundUI.style(Color("#fff8e9"), 14, accent, 2, 5, Color(0.2, 0.1, 0.03, 0.22)), rect)
+		var text := str(_chunk_lookup().get(str(flight.get("chunkId", "")), ""))
+		_draw_lines(_wrap_text(text, rect.size.x - 16.0, 17, 2), rect.position + Vector2(8, 19), rect.size.x - 16.0, 17, CARD_INK, HORIZONTAL_ALIGNMENT_CENTER, 1.0)
+
+
+func _draw_rejected_drop() -> void:
+	var age := _clock - _rejected_started
+	if _rejected_position.x < 0.0 or age < 0.0 or age > 0.42:
+		return
+	var strength := 1.0 - age / 0.42
+	var point := _rejected_position + Vector2(sin(age * 94.0) * 4.0 * strength, 0)
+	draw_circle(point, 30.0, Color("#c75f4710"))
+	draw_arc(point, 30.0, 0, TAU, 28, Color("#b64f3c", 0.78 * strength), 3.0, true)
+	draw_line(point + Vector2(-12, -12), point + Vector2(12, 12), Color("#b64f3c", strength), 4.0, true)
+	draw_line(point + Vector2(12, -12), point + Vector2(-12, 12), Color("#b64f3c", strength), 4.0, true)
 
 
 func _draw_carriage(rect: Rect2, index: int) -> void:

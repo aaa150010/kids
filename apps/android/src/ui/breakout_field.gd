@@ -25,6 +25,8 @@ var _notice := ""
 var _notice_time := 0.0
 var _pointers: Dictionary = {}
 var _last_touch_msec := -1000
+var _paddle_last_x: Dictionary = {}
+var _paddle_speed: Dictionary = {}
 
 
 func _ready() -> void:
@@ -90,12 +92,42 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if _screen_paused():
+		return
 	var frame := clampf(delta, 0.0, 0.1)
 	_clock += frame
 	_notice_time = maxf(0.0, _notice_time - frame)
+	_update_paddle_motion(frame)
 	if is_instance_valid(fx):
 		fx.tick(frame)
 	queue_redraw()
+
+
+func _update_paddle_motion(delta: float) -> void:
+	if engine == null or delta <= 0.0:
+		return
+	var paddles_value: Variant = engine.state.get("paddles", [])
+	if not paddles_value is Array:
+		return
+	for raw in paddles_value:
+		if not raw is Dictionary:
+			continue
+		var paddle: Dictionary = raw
+		var seat := int(paddle.get("seat", 0))
+		var current := float(paddle.get("x", 0.5))
+		if _paddle_last_x.has(seat):
+			var velocity := (current - float(_paddle_last_x[seat])) / delta
+			_paddle_speed[seat] = lerpf(float(_paddle_speed.get(seat, 0.0)), velocity, 0.35)
+		_paddle_last_x[seat] = current
+
+
+func _screen_paused() -> bool:
+	var node := get_parent()
+	while node != null:
+		if node is NativeGameScreen:
+			return node.paused
+		node = node.get_parent()
+	return false
 
 
 func _layout() -> void:
@@ -305,6 +337,7 @@ func consume_events(events: Array) -> void:
 				AudioFX.play("collect")
 			"complete":
 				if is_instance_valid(fx):
+					fx.emit_confetti(point, Color("#f3d476"), 32)
 					fx.ring(point, Color("#ffe08a"), 88.0, 0.8, 5.0)
 					fx.shake(5.0, 0.32)
 					for index in 6:
@@ -483,6 +516,12 @@ func _draw_paddles(shake: Vector2) -> void:
 		)
 		var seat := int(paddle.get("seat", 0))
 		var tint := _seat_color(seat)
+		var speed := float(_paddle_speed.get(seat, 0.0))
+		if absf(speed) > 0.08:
+			var trail_dir := signf(speed)
+			for trail_index in 3:
+				var trail_rect := Rect2(rect.position - Vector2(trail_dir * float(trail_index + 1) * 11.0, 0), rect.size)
+				draw_style_box(_style(Color(tint, 0.11 - trail_index * 0.025), trail_rect.size.y * 0.48, Color.TRANSPARENT, 0), trail_rect)
 		draw_style_box(_style(tint.darkened(0.28), rect.size.y * 0.48, Color("#fff2cc"), maxf(2.0, rect.size.y * 0.10)), Rect2(rect.position + Vector2(0, 4.0), rect.size))
 		draw_style_box(_style(tint, rect.size.y * 0.48, Color("#fff7e5"), maxf(1.5, rect.size.y * 0.08)), rect)
 		var shine := Rect2(rect.position + Vector2(6.0, 3.0), Vector2(maxf(4.0, rect.size.x - 12.0), maxf(2.0, rect.size.y * 0.20)))
@@ -502,6 +541,16 @@ func _draw_balls(shake: Vector2) -> void:
 		var ball: Dictionary = raw
 		var center := _world_to_pixel(Vector2(_number(ball.get("x", 0.5)), _number(ball.get("y", 0.9)))) + shake
 		var radius := maxf(5.0, _number(ball.get("radius", 0.017)) * _world_scale())
+		var velocity := Vector2(_number(ball.get("vx", 0.0)) * _world_rect.size.x, _number(ball.get("vy", 0.0)) * _world_rect.size.y)
+		var direction := velocity.normalized() if velocity.length_squared() > 1.0 else Vector2.UP
+		var guide_start := center + direction * radius * 1.5
+		var guide_end := center + direction * (radius * 1.5 + clampf(velocity.length() * 8.0, 13.0, 36.0))
+		draw_line(guide_start, guide_end, Color("#fff1a6", 0.48), maxf(1.5, radius * 0.22), true)
+		draw_colored_polygon(PackedVector2Array([
+			guide_end + direction * 7.0,
+			guide_end - direction * 3.0 + Vector2(-direction.y, direction.x) * 5.0,
+			guide_end - direction * 3.0 - Vector2(-direction.y, direction.x) * 5.0,
+		]), Color("#fff1a6", 0.64))
 		draw_circle(center + Vector2(0, radius * 0.55), radius * 0.95, Color(0.24, 0.13, 0.08, 0.18))
 		draw_circle(center, radius, Color("#fff5cd"))
 		draw_circle(center, radius * 0.78, Color("#efbd54"))

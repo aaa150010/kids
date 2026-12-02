@@ -1,6 +1,8 @@
 class_name NativeShopGame
 extends NativeGameScreen
 
+# reference-matrix.json#games.shop -> GCompris money (AGPL, behavior-only)
+# and arshadkazmi42/cash-register (MIT algorithm). Purchase flow is independent.
 const GAME_COLOR := Color("#7c7a2d")
 
 var engine := ShopRules.new()
@@ -18,9 +20,16 @@ var _view := "map"
 
 func _ready() -> void:
 	build_shell()
+	if not pause_changed.is_connected(_on_shop_pause):
+		pause_changed.connect(_on_shop_pause)
 	_load_data()
 	_show_map()
 	call_deferred("begin_lesson")
+
+
+func _on_shop_pause(value: bool) -> void:
+	if is_instance_valid(counter):
+		counter.set_paused(value)
 
 
 func _load_data() -> void:
@@ -119,6 +128,7 @@ func _build_game() -> void:
 	counter = ShopCounter.new()
 	counter.configure(_items_array(), accent)
 	counter.set_basket(engine.state.basket)
+	counter.set_paused(paused)
 	counter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	counter.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	counter.size_flags_stretch_ratio = 1.45
@@ -363,6 +373,7 @@ func _on_item_pressed(item_id: String) -> void:
 		show_toast(str(result.get("message", "先看看货架")))
 		return
 	SfxMap.play(&"tap")
+	counter.pulse_item(item_id)
 	_save("把商品放进购物篮")
 	_render(false)
 
@@ -395,6 +406,7 @@ func _checkout() -> void:
 		show_toast(str(result.get("message", "再检查一下商品")))
 		return
 	SfxMap.play(&"select")
+	counter.play_scan()
 	Speech.speak("商品核对好了，开始逐件扫码。", "shop-checkout")
 	show_toast("商品核对好了，开始逐件扫码。", 2.2)
 	_save("去收银台")
@@ -409,6 +421,7 @@ func _pay(value: int) -> void:
 		show_toast(str(result.get("message", "先选一种钱币")))
 		return
 	SfxMap.play(&"tap")
+	counter.play_coins()
 	_save("数钱付款")
 	_render(false)
 
@@ -421,6 +434,13 @@ func _scan_next() -> void:
 		show_toast(str(result.get("message", "先把商品放上扫码器")))
 		return
 	SfxMap.play(&"select")
+	var scanned_items: Array = engine.state.get("scannedItems", [])
+	var scanned: Dictionary = {}
+	if not scanned_items.is_empty():
+		var scanned_index := clampi(int(engine.state.get("scanIndex", 1)) - 1, 0, scanned_items.size() - 1)
+		if scanned_items[scanned_index] is Dictionary:
+			scanned = scanned_items[scanned_index]
+	counter.play_scan(str(scanned.get("itemId", scanned.get("id", ""))))
 	if str(result.get("event", "")) == "scan_done":
 		Speech.speak("商品已经扫码，开始付款。", "shop-checkout")
 		show_toast("扫码完成，总价 %s 元。" % int(engine.state.total), 2.0)
@@ -449,6 +469,7 @@ func _confirm_payment() -> void:
 		return
 	SfxMap.play(&"success")
 	FeedbackKit.haptic(12)
+	counter.play_coins()
 	if int(engine.state.get("change", 0)) > 0:
 		show_toast("该找 %s 元，从钱盒里自己凑一凑。" % int(engine.state.change), 2.2)
 	_save("完成付款")
@@ -463,6 +484,7 @@ func _give_change(value: int) -> void:
 		show_toast(str(result.get("message", "这枚硬币放不进去")))
 		return
 	SfxMap.play(&"tap")
+	counter.play_coins()
 	_save("放入找零硬币")
 	_render(false)
 
@@ -488,6 +510,7 @@ func _confirm_change() -> void:
 		return
 	SfxMap.play(&"success")
 	FeedbackKit.haptic(10)
+	counter.play_coins()
 	_save("找零交给顾客")
 	_render(false)
 
@@ -501,6 +524,7 @@ func _bag_order() -> void:
 		return
 	SfxMap.play(&"success")
 	FeedbackKit.haptic(12)
+	counter.play_bag()
 	_render(false)
 
 

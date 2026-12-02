@@ -68,6 +68,8 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if TabletopLayout.input_blocked(self):
+		return
 	_clock += delta
 	if engine == null or engine.level_title().is_empty():
 		return
@@ -335,6 +337,17 @@ func _draw_water(layout: Dictionary) -> void:
 				var progress := fmod(_clock * (0.42 + 0.08 * float(bubble_index)) + float(index + direction) * 0.19, 1.0)
 				var bubble := Vector2.ZERO.lerp(endpoint, progress)
 				draw_circle(bubble, maxf(1.5, cell * 0.018), Color(1, 1, 1, 0.72))
+			var arrow_progress := fmod(_clock * 0.58 + float(index * 3 + direction) * 0.13, 1.0)
+			if arrow_progress > 0.16:
+				var arrow_center := Vector2.ZERO.lerp(endpoint, arrow_progress)
+				var direction_vector := endpoint.normalized()
+				var tangent := direction_vector.orthogonal()
+				var size := maxf(2.5, cell * 0.045)
+				draw_colored_polygon(PackedVector2Array([
+					arrow_center + direction_vector * size,
+					arrow_center - direction_vector * size * 0.65 + tangent * size * 0.75,
+					arrow_center - direction_vector * size * 0.65 - tangent * size * 0.75,
+				]), Color(0.91, 1.0, 1.0, 0.62))
 		if engine.is_wet(int(piece.x), int(piece.y)):
 			draw_circle(Vector2.ZERO, cell * 0.060, Color("#57aaa9"))
 			draw_circle(Vector2.ZERO, cell * 0.035, Color("#dcffff"))

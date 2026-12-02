@@ -44,6 +44,16 @@ var jump_data: Dictionary = {}
 var rope_candy_data: Dictionary = {}
 var water_bath_data: Dictionary = {}
 var garden_guard_data: Dictionary = {}
+var elemental_grotto_data: Dictionary = {}
+var bumper_bay_data: Dictionary = {}
+var reef_grow_data: Dictionary = {}
+var spin_dojo_data: Dictionary = {}
+var orbit_race_data: Dictionary = {}
+var one_door_data: Dictionary = {}
+var brawl_box_data: Dictionary = {}
+var cloud_slalom_data: Dictionary = {}
+var turkey_sprint_data: Dictionary = {}
+var egg_escape_data: Dictionary = {}
 var content_version: int = 1
 var chapters: Dictionary = {}
 var puzzles: Dictionary = {}
@@ -113,6 +123,16 @@ func _load_json_files() -> void:
 	rope_candy_data = _json_dictionary("rope_candy.json")
 	water_bath_data = _json_dictionary("water_bath.json")
 	garden_guard_data = _json_dictionary("garden_guard.json")
+	elemental_grotto_data = _json_dictionary("elemental_grotto.json")
+	bumper_bay_data = _json_dictionary("bumper_bay.json")
+	reef_grow_data = _json_dictionary("reef_grow.json")
+	spin_dojo_data = _json_dictionary("spin_dojo.json")
+	orbit_race_data = _json_dictionary("orbit_race.json")
+	one_door_data = _json_dictionary("one_door.json")
+	brawl_box_data = _json_dictionary("brawl_box.json")
+	cloud_slalom_data = _json_dictionary("cloud_slalom.json")
+	turkey_sprint_data = _json_dictionary("turkey_sprint.json")
+	egg_escape_data = _json_dictionary("egg_escape.json")
 	chapters = _json_dictionary("chapters.json")
 	puzzles = _json_dictionary("puzzles.json")
 	tuning = _json_dictionary("tuning.json")
@@ -498,8 +518,8 @@ func content_issues() -> Array[String]:
 
 func _validate_content() -> void:
 	_content_issues.clear()
-	if games.size() != 47:
-		_content_issues.append("游戏目录应为 47 项，实际 %s 项" % games.size())
+	if games.size() != 57:
+		_content_issues.append("游戏目录应为 57 项，实际 %s 项" % games.size())
 	for game_id in ["math", "pinyin", "patterns", "animals"]:
 		if questions(game_id, 5).is_empty() and questions(game_id, 6).is_empty():
 			_content_issues.append("%s 题库为空或年龄映射异常" % game_id)
@@ -558,6 +578,24 @@ func _validate_content() -> void:
 		_content_issues.append("砖块小城堡关卡应为 24 关，实际 %s 关" % breakout_levels().size())
 	if air_hockey_arenas().size() != 18:
 		_content_issues.append("冰球碰碰台场地应为 18 个，实际 %s 个" % air_hockey_arenas().size())
+	var new_catalog_checks := {
+		"elemental_grotto": [elemental_grotto_data, "levels", 6],
+		"one_door": [one_door_data, "levels", 6],
+		"egg_escape": [egg_escape_data, "levels", 6],
+		"bumper_bay": [bumper_bay_data, "arenas", 3],
+		"spin_dojo": [spin_dojo_data, "arenas", 3],
+		"brawl_box": [brawl_box_data, "waves", 9],
+		"reef_grow": [reef_grow_data, "stages", 6],
+		"orbit_race": [orbit_race_data, "stages", 6],
+		"cloud_slalom": [cloud_slalom_data, "stages", 6],
+		"turkey_sprint": [turkey_sprint_data, "stages", 6],
+	}
+	for game_id in new_catalog_checks:
+		var check: Array = new_catalog_checks[game_id]
+		var catalog_value: Dictionary = check[0]
+		var values: Variant = catalog_value.get(str(check[1]), [])
+		if not values is Array or values.size() < int(check[2]):
+			_content_issues.append("%s 固定内容不足 %s 项" % [game_id, int(check[2])])
 	_append_rule_issues("坦克小卫士", TankRules.validate_catalog(tank_data))
 	_append_rule_issues("仓库推推乐", SokobanRules.validate_catalog(sokoban_data))
 	_append_rule_issues("电路小工坊", CircuitRules.validate_catalog(circuit_data))
@@ -573,6 +611,13 @@ func _validate_content() -> void:
 	_append_rule_issues("冰球碰碰台", AirHockeyRules.validate_catalog(air_hockey_data))
 	_append_rule_issues("小鳄鱼爱洗澡", WaterBathRules.validate_catalog(water_bath_data))
 	_append_rule_issues("蟠桃园小卫士", GardenGuardRules.validate_catalog(garden_guard_data))
+	_append_rule_issues("碰碰海湾", BumperBayRules.validate_catalog(bumper_bay_data))
+	_append_rule_issues("旋转小武场", SpinDojoRules.validate_catalog(spin_dojo_data))
+	_append_rule_issues("纸箱小人擂台", BrawlBoxRules.validate_catalog(brawl_box_data))
+	_append_rule_issues("珊瑚湾长大记", ReefGrowRules.validate_catalog(reef_grow_data))
+	_append_rule_issues("星轨转转赛", OrbitRaceRules.validate_catalog(orbit_race_data))
+	_append_rule_issues("云层穿越机", CloudSlalomRules.validate_catalog(cloud_slalom_data))
+	_append_rule_issues("火鸡快跑", TurkeySprintRules.validate_catalog(turkey_sprint_data))
 	for level in tangram_levels:
 		if not level is Dictionary or not level.get("targetPieces") is Array or level.targetPieces.size() != 7:
 			_content_issues.append("七巧板关卡碎片配置异常")

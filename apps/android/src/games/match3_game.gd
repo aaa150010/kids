@@ -18,6 +18,7 @@ var _content: Dictionary = {}
 var _save_clock := 0.0
 var _tick_accum := 0.0
 var _result_visible := false
+var _result_delay := 0.0
 
 
 func _ready() -> void:
@@ -119,6 +120,13 @@ func _process(delta: float) -> void:
 		_refresh()
 		return
 	var phase := str(engine.state.get("phase", ""))
+	if phase == "finished":
+		if _result_delay > 0.0:
+			_result_delay = maxf(0.0, _result_delay - delta)
+			field.queue_redraw()
+			return
+		_show_result()
+		return
 	if phase == "playing":
 		_tick_accum = minf(_tick_accum + delta, 0.25)
 		var steps := 0
@@ -134,7 +142,7 @@ func _process(delta: float) -> void:
 			_save("彩糖花园自动保存")
 		if str(engine.state.get("phase", "")) == "finished":
 			_save("彩糖花园完成", false)
-			_show_result()
+			_result_delay = 0.62
 	_refresh()
 
 
@@ -169,6 +177,7 @@ func _on_cell_pressed(index: int) -> void:
 		return
 	if field != null and is_instance_valid(field):
 		field.consume_events(result.get("events", []))
+	_consume_rule_events()
 	SfxMap.play(&"select" if bool(result.get("changed", false)) else &"error")
 	_save("彩糖花园操作保存")
 	_refresh()
@@ -182,6 +191,7 @@ func _show_hint() -> void:
 		show_toast(str(result.get("message", "暂时没有可交换组合")))
 		return
 	show_toast(str(result.get("message", "看看发光的糖果")))
+	_consume_rule_events()
 	_save("彩糖花园提示")
 	_refresh()
 
@@ -190,6 +200,7 @@ func _shuffle() -> void:
 	if is_input_blocked():
 		return
 	engine.shuffle_board()
+	_consume_rule_events()
 	SfxMap.play(&"tap")
 	_save("彩糖花园洗牌")
 	_refresh()
@@ -239,6 +250,14 @@ func _best_score() -> int:
 		return 0
 	var entry: Variant = games.get(game_id, {})
 	return maxi(0, int(entry.get("bestScore", 0))) if entry is Dictionary else 0
+
+
+func _consume_rule_events() -> void:
+	if not is_instance_valid(field):
+		return
+	var events: Array = engine.drain_events()
+	if not events.is_empty():
+		field.consume_events(events)
 
 
 func _save(note: String, resume: bool = true) -> void:
