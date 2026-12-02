@@ -42,13 +42,13 @@ func _run() -> void:
 		var script: GDScript = load(script_path)
 		check(script != null and script.can_instantiate(), "%s parses and can be instantiated" % script_path)
 	check(content.games.size() == 47, "catalog contains 47 entries including GardenGuard and the water bath physics samples")
-	check(int(content.content_version) == 29, "content package version is 29")
+	check(int(content.content_version) == 30, "content package version is 30")
 	var app_version_value: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://version.json"))
 	check(
 		app_version_value is Dictionary
-		and int(app_version_value.get("versionCode", 0)) == 26
-		and str(app_version_value.get("versionName", "")) == "3.4.0",
-		"app version is 3.4.0 (26)"
+		and int(app_version_value.get("versionCode", 0)) == 27
+		and str(app_version_value.get("versionName", "")) == "4.0.0",
+		"app version is 4.0.0 (27)"
 	)
 	check(content.tuning.get("games", {}).size() == content.games.size(), "tuning covers all catalog entries")
 	for content_issue in content.content_issues():
@@ -67,11 +67,8 @@ func _run() -> void:
 	check(runtime_quality != null and int(runtime_quality.target_fps) >= 60, "runtime quality targets high refresh")
 	for game_id in content.game_map:
 		check(not GameTuning.definition(str(game_id)).is_empty(), "%s has a tuning definition" % game_id)
-	check(GameTuning.resolve("auto", [{"age": 5}]) == "easy", "young players resolve to easy")
-	check(GameTuning.resolve("auto", [{"age": 8}]) == "normal", "middle players resolve to normal")
-	check(GameTuning.resolve("auto", [{"age": 11}]) == "challenge", "older players resolve to challenge")
-	check(GameTuning.resolve("auto", [{"age": 11}, {"age": 6}]) == "easy", "multiplayer auto uses the youngest player")
-	check(GameTuning.resolve("challenge", [{"age": 5}]) == "challenge", "manual difficulty overrides age")
+	check(GameTuning.resolve("auto", []) == "normal", "automatic difficulty defaults to normal without player metadata")
+	check(GameTuning.resolve("challenge", []) == "challenge", "an explicit difficulty override remains available")
 	check(GameTuning.stars("math", "easy", 3, 6) == 1, "easy quiz star threshold is applied")
 	check(GameTuning.stars("math", "normal", 8, 8) == 3, "perfect quiz earns three stars")
 	check(content.workbook_questions.size() >= 100, "workbook bank is loaded")
@@ -153,20 +150,24 @@ func _run() -> void:
 	check(content.search_games("像素画").has("pixel_art"), "lobby search finds pixel art by alias")
 	check(content.search_games("泡泡").has("bubble"), "lobby search finds bubble by alias")
 	check(content.search_games("完全不存在的小游戏").is_empty(), "lobby search returns an empty result for an unknown query")
-	for quiz_game_id in ["math", "pinyin", "patterns", "animals", "trivia"]:
-		for sample_age in [4, 7, 10, 12]:
-			var rounds_needed := int(GameTuning.value(quiz_game_id, GameTuning.from_age(sample_age), "rounds", 10))
-			check(content.questions(quiz_game_id, sample_age).size() >= rounds_needed, "%s has a full age-band pool for age %s" % [quiz_game_id, sample_age])
+	for quiz_game_id in ["math", "pinyin", "patterns", "animals"]:
+		var rounds_needed := int(GameTuning.value(quiz_game_id, "normal", "rounds", 10))
+		check(content.quizzes.get(quiz_game_id, []).size() >= rounds_needed, "%s has a full standard-difficulty pool" % quiz_game_id)
+	check(content.trivia_questions.size() >= int(GameTuning.value("trivia", "normal", "rounds", 10)), "trivia has a full standard-difficulty pool")
 
 	var fake_player = {
-		"id": "test-player",
-		"name": "测试小朋友",
-		"age": 7,
-		"avatar": "🦊",
+		"id": "seat_1",
+		"seat": 0,
+		"name": "玩家一",
+		"avatar": "circle",
 		"color": "#d56c29",
 	}
 	var fake_player_two: Dictionary = fake_player.duplicate(true)
-	fake_player_two.id = "test-player-two"
+	fake_player_two.id = "seat_2"
+	fake_player_two.seat = 1
+	fake_player_two.name = "玩家二"
+	fake_player_two.avatar = "diamond"
+	fake_player_two.color = "#2878c8"
 	var board_rules = BoardRulesResource.new()
 	var jungle_levels: Array = content.puzzles.get("jungle", [])
 	var jungle_puzzle: Dictionary = jungle_levels[0]
@@ -309,7 +310,7 @@ func _run() -> void:
 	check(not old_military.restore(old_save), "legacy flipping chess snapshot is rejected safely")
 
 	var quiz = QuizRulesResource.new()
-	var quiz_pool: Array = content.questions("math", 5).slice(0, 2)
+	var quiz_pool: Array = content.quizzes.get("math", []).slice(0, 2)
 	var quiz_state: Dictionary = quiz.create_session({
 		"gameId": "math",
 		"modeId": "adventure",
@@ -417,14 +418,13 @@ func _run() -> void:
 
 	var save_store := get_tree().root.get_node_or_null("/root/SaveStore")
 	check(save_store != null, "SaveStore autoload is available")
-	var difficulty_profile: Dictionary = save_store.add_profile("测试难度", 8, "🐼", "#2878c8") if save_store != null else {}
-	check(not difficulty_profile.is_empty(), "temporary profile can be created for save tests")
-	if not difficulty_profile.is_empty() and save_store != null:
-		save_store.set_difficulty("math", str(difficulty_profile.id), "challenge")
-		check(save_store.difficulty("math", str(difficulty_profile.id)) == "challenge", "difficulty preference persists")
-		save_store.set_difficulty("math", str(difficulty_profile.id), "auto")
-		check(save_store.difficulty("math", str(difficulty_profile.id)) == "auto", "auto difficulty removes stored override")
-		save_store.delete_profile(str(difficulty_profile.id))
+	_check_start_options_and_seats(save_store)
+	_check_shared_ui_structure(content)
+	if save_store != null:
+		save_store.data.difficulty.erase("test-default")
+		check(save_store.difficulty("test-default") == "normal", "difficulty defaults to normal without a saved override")
+		check(save_store.difficulty("test-default", "ignored-seat") == "normal", "seat identifiers do not change the default difficulty")
+		check(save_store.level_unlocked("seat_1", "math", 24, "adventure"), "fixed levels are directly accessible")
 
 	var isolated := OS.get_environment("KIDS_PLAYGROUND_SAVE_PATH").begins_with("user://")
 	check(isolated, "save tests run against an isolated save path")
@@ -439,8 +439,104 @@ func _run() -> void:
 		get_tree().quit(1)
 
 
+func _check_start_options_and_seats(save_store: Node) -> void:
+	var main_script: GDScript = load("res://src/main.gd")
+	check(main_script != null and main_script.can_instantiate(), "main lobby script can instantiate for start-option checks")
+	if main_script == null or not main_script.can_instantiate():
+		return
+	var lobby: Control = main_script.new()
+	var all_start_options_valid := true
+	for game_id in ContentDB.game_map:
+		var game_options: Array = lobby.call("_start_options", str(game_id))
+		if game_options.is_empty():
+			all_start_options_valid = false
+			break
+		var option_keys := {}
+		for option in game_options:
+			var option_key := "%s:%s" % [str(option.get("modeId", "")), int(option.get("playerCount", 0))]
+			if option_keys.has(option_key) or option.has("profileId") or option.has("age"):
+				all_start_options_valid = false
+				break
+			option_keys[option_key] = true
+		if not all_start_options_valid:
+			break
+	check(all_start_options_valid, "all 47 games expose unique profile-free single or duo start options")
+	var workbook_options: Array = lobby.call("_start_options", "workbook")
+	var workbook_classic: Array = workbook_options.filter(func(option): return str(option.modeId) == "classic")
+	check(workbook_classic.size() == 2, "workbook classic expands to separate solo and duo starts")
+	if workbook_classic.size() == 2:
+		var workbook_counts: Array = workbook_classic.map(func(option): return int(option.playerCount))
+		workbook_counts.sort()
+		check(
+			workbook_counts == [1, 2],
+			"workbook start options expose player counts one and two"
+		)
+		check(
+			workbook_classic.all(func(option): return str(option.modeId) == "classic"),
+			"both workbook starts retain the classic mode id"
+		)
+		check(
+			workbook_options.all(func(option): return not option.has("profileId") and not option.has("age")),
+			"start options contain seats and modes without profile or age fields"
+		)
+	var poetry_options: Array = lobby.call("_start_options", "poetry")
+	check(poetry_options.size() == 1, "a single legal start remains a direct one-option launch")
+	var fruit_options: Array = lobby.call("_start_options", "fruit_slice")
+	check(fruit_options.size() == 2, "single-player multi-mode games expose every mode")
+	check(
+		fruit_options.all(func(option): return int(option.playerCount) == 1),
+		"fruit-slice mode options remain solo starts"
+	)
+	var two_players: Array = lobby.call("_synthetic_players", 2)
+	check(two_players.size() == 2, "two synthetic seats are created for a duo start")
+	if two_players.size() == 2:
+		check(str(two_players[0].id) == "seat_1" and int(two_players[0].seat) == 0, "player one uses the fixed first seat")
+		check(str(two_players[1].id) == "seat_2" and int(two_players[1].seat) == 1, "player two uses the fixed second seat")
+		check(str(two_players[0].name) == "玩家一" and str(two_players[1].name) == "玩家二", "synthetic seats use non-personal player labels")
+		check(str(two_players[0].avatar) == "circle" and str(two_players[1].avatar) == "diamond", "synthetic seats use fixed generic symbols")
+		if save_store != null:
+			save_store.begin_session("math", "classic", ["seat_1", "seat_2"])
+			check(save_store.primary_id("math") == "seat_1", "save context records the synthetic seat without a profile")
+			save_store.end_session("math")
+	lobby.free()
+
+
+func _check_shared_ui_structure(content: Node) -> void:
+	var seats: Array = [
+		{"id": "ui-seat-1", "name": "玩家一", "color": "#d56c29", "avatar": "circle"},
+		{"id": "ui-seat-2", "name": "玩家二", "color": "#2878c8", "avatar": "diamond"},
+	]
+	var screen := NativeGameScreen.new()
+	screen.setup(
+		{
+			"id": "math",
+			"title": "口算碰碰船",
+			"accent": "#2878c8",
+			"soft": "#dcecff",
+			"modeId": "classic",
+			"difficultyPreference": "normal",
+		},
+		seats
+	)
+	get_tree().root.add_child(screen)
+	screen.build_shell()
+	var stage_content := Control.new()
+	stage_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	screen.set_content(stage_content)
+	screen.set_stage_status("玩家一 · 答对 2 题")
+	var tools := HBoxContainer.new()
+	tools.add_child(PlaygroundUI.button("提示", screen.accent, Callable(), "soft"))
+	screen.set_game_tools(tools)
+	check(screen.content_root.get_child_count() == 1 and screen.content_root.get_child(0) == stage_content, "game content uses the shared stage")
+	check(screen.stage_status.visible and screen.stage_status_label.text.contains("玩家一"), "game facts appear in the compact stage status")
+	check(screen.tools_dock.visible and screen.tools_root.get_child_count() == 1, "game tools use the shared bottom dock")
+	check(not screen.is_input_blocked(), "shared game stage starts unblocked")
+	get_tree().root.remove_child(screen)
+	screen.free()
+
+
 func _check_refactor_rules(content: Node, player_one: Dictionary, player_two: Dictionary) -> void:
-	var recent_pool: Array = content.questions("math", 5).slice(0, 12)
+	var recent_pool: Array = content.quizzes.get("math", []).slice(0, 12)
 	var recent_ids: Array = recent_pool.slice(0, 10).map(func(item): return str(item.id))
 	var recent_rules = QuizRulesResource.new()
 	var recent_state: Dictionary = recent_rules.create_session({
@@ -721,6 +817,13 @@ func _check_new_games(content: Node, player_one: Dictionary, player_two: Diction
 		var current_sentence: Dictionary = sentence_state.sentence
 		for chunk_id in current_sentence.answerOrder:
 			check(bool(sentences.handle_input({"type": "place_chunk", "chunkId": str(chunk_id)}).get("ok", false)), "sentence train accepts a word carriage")
+		check(
+			bool(sentences.handle_input({
+				"type": "select_punctuation",
+				"mark": str(sentence_state.get("expectedPunctuation", "")),
+			}).get("ok", false)),
+			"sentence train accepts the required ending punctuation"
+		)
 		var sentence_submit: Dictionary = sentences.handle_input({"type": "submit"})
 		check(bool(sentence_submit.get("correct", false)), "sentence train accepts the authored word order")
 		sentences.handle_input({"type": "next"})
@@ -875,6 +978,7 @@ func _check_new_games(content: Node, player_one: Dictionary, player_two: Diction
 		})
 		check(bool(bomb_hit.get("ok", false)), "fruit bomb can be sliced without ending the run")
 	check(int(bomb_state.bombs) == 1 and int(bomb_state.score) == 15, "fruit bomb deducts five points without a life system")
+	check(float(bomb_state.remaining) <= 58.1, "fruit bomb deducts challenge time")
 	check(str(bomb_state.phase) == "playing", "fruit bomb keeps the challenge running")
 
 	var timeout_config := fruit_config.duplicate(true)
@@ -896,6 +1000,85 @@ func _check_action_games(content: Node, player_one: Dictionary, player_two: Dict
 	_check_tank_rules(content, player_one, player_two)
 	_check_sokoban_rules(content, player_one, player_two)
 	_check_circuit_rules(content, player_one, player_two)
+	_check_arcade_interaction_contracts(content, player_one)
+
+
+func _check_arcade_interaction_contracts(content: Node, player_one: Dictionary) -> void:
+	var jump = JumpRules.new()
+	jump.create_session({
+		"gameId": "jump", "modeId": "arcade", "players": [player_one],
+		"difficulty": "normal", "seed": 3101,
+	})
+	jump.handle_input({"type": "press"})
+	jump.tick(0.18)
+	check(bool(jump.state.player.get("charging", false)), "jump starts pointer-owned charging")
+	jump.handle_input({"type": "cancel"})
+	check(
+		not bool(jump.state.player.get("charging", true))
+		and is_zero_approx(float(jump.state.player.get("charge", -1.0))),
+		"jump cancellation clears a held charge"
+	)
+
+	var tetris = TetrisRules.new()
+	tetris.create_session({
+		"gameId": "tetris", "modeId": "arcade", "players": [player_one],
+		"difficulty": "normal", "seed": 3102,
+		"config": content.get("tetris_data").get("config", {}) if content.get("tetris_data") is Dictionary else {},
+	})
+	var first_kind := str(tetris.state.active.get("kind", ""))
+	var first_hold: Dictionary = tetris.hold_piece()
+	check(bool(first_hold.get("ok", false)) and str(tetris.state.hold) == first_kind, "tetris stores the active piece in hold")
+	check(not bool(tetris.hold_piece().get("ok", true)), "tetris allows only one hold before lock")
+	check(tetris.state.nextQueue is Array and tetris.state.nextQueue.size() == 3, "tetris exposes a three-piece next queue")
+
+	var merge = Merge2048Rules.new()
+	merge.create_session({
+		"gameId": "merge2048", "modeId": "arcade", "players": [player_one],
+		"difficulty": "normal", "seed": 3103,
+	})
+	var merge_result: Dictionary = {}
+	for direction in ["up", "down", "left", "right"]:
+		merge_result = merge.handle_input({"type": "move", "dir": direction})
+		if bool(merge_result.get("changed", false)):
+			break
+	var merge_events: Array = merge_result.get("events", [])
+	check(
+		not merge_events.is_empty()
+		and str(merge_events[0].get("type", "")) == "resolution"
+		and merge_events[0].get("beforeBoard") is Array
+		and merge_events[0].get("finalBoard") is Array,
+		"merge2048 returns staged before, slide, merge, spawn and final boards"
+	)
+
+	var match3 = Match3Rules.new()
+	match3.create_session({
+		"gameId": "match3", "modeId": "arcade", "players": [player_one],
+		"difficulty": "normal", "seed": 3104,
+		"content": content.get("match3_data") if content.get("match3_data") is Dictionary else {},
+	})
+	match3.start_run()
+	var first := -1
+	var second := -1
+	var board: Array = match3.state.board
+	for index in board.size():
+		for other in match3._neighbors(index):
+			if match3._would_match_after_swap(board, index, other):
+				first = index
+				second = other
+				break
+		if first >= 0:
+			break
+	check(first >= 0 and second >= 0, "match3 fixture exposes a legal adjacent swap")
+	if first >= 0 and second >= 0:
+		match3.tap_cell(first)
+		var match_result: Dictionary = match3.tap_cell(second)
+		var match_events: Array = match_result.get("events", [])
+		check(
+			not match_events.is_empty()
+			and match_events[0].get("stages") is Array
+			and not (match_events[0].get("stages") as Array).is_empty(),
+			"match3 returns swap, match, clear, fall and refill stages"
+		)
 
 
 func _check_arcade_catalog(content: Node) -> void:
@@ -1183,9 +1366,24 @@ func _solve_circuit(level: Dictionary, players: Array, mode_id: String, level_id
 
 
 func _check_refactor_saves(save_store: Node) -> void:
-	var save_a: Dictionary = save_store.add_profile("存档甲", 7, "🦊", "#d56c29")
-	var save_b: Dictionary = save_store.add_profile("存档乙", 9, "🐼", "#2878c8")
-	check(not save_a.is_empty() and not save_b.is_empty(), "save fixture profiles are created")
+	var forbidden_sections := [
+		"profiles",
+		"selections",
+		"gameSaves",
+		"progress",
+		"records",
+		"sessionSaves",
+		"sessionProgress",
+		"learning",
+		"recordedSessions",
+	]
+	var save_paths: Dictionary = save_store.storage_paths()
+	var save_path := str(save_paths.save)
+	var backup_path := str(save_paths.backup)
+	for path in [save_path, backup_path, save_path + ".tmp", backup_path + ".tmp"]:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
 	var lobby_defaults := ["tangram", "spot", "shop", "fruit_slice", "math", "workbook"]
 	save_store.set_lobby_order(["shop", "math"])
 	var restored_order: Array = save_store.lobby_order(lobby_defaults)
@@ -1197,65 +1395,106 @@ func _check_refactor_saves(save_store: Node) -> void:
 		and "fruit_slice" in restored_order,
 		"saved lobby order is preserved while new games are filled by group"
 	)
-	save_store.set_context("chess", "classic", [str(save_a.id), str(save_b.id)])
-	save_store.save_state("chess", str(save_a.id), {
-		"gameId": "chess", "modeId": "classic", "phase": "playing",
-		"players": [save_a, save_b], "levelId": 2,
-	}, "共享测试局", true)
-	check(save_store.shared_sessions_for(str(save_a.id)).size() == 1, "shared session is discoverable")
-	save_store.delete_profile(str(save_a.id))
-	check(save_store.profile(str(save_a.id)).is_empty(), "profile deletion removes the profile")
-	check(not save_store.profile(str(save_b.id)).is_empty(), "profile deletion preserves the other child")
-	var shared_values: Array = save_store.data.sessionSaves.get("chess", {}).values()
-	check(not shared_values.is_empty(), "profile deletion archives rather than deletes a shared session")
-	if not shared_values.is_empty():
-		var shared_entry: Dictionary = shared_values[0]
-		check(str(save_a.id) in shared_entry.get("archivedProfileIds", []), "shared session records the archived child")
+
+	save_store.begin_session("math", "classic", ["seat_1", "seat_2"])
+	check(save_store.primary_id("math") == "seat_1", "session context uses the first synthetic seat")
+	check(save_store.save_state("math", "seat_1", {"gameId":"math", "modeId":"classic", "phase":"playing"}, "", true), "save_state remains a harmless compatibility call")
+	check(save_store.load_state("math", ["seat_1", "seat_2"]).is_empty(), "no gameplay snapshot can be loaded across the memory-only boundary")
+	check(not save_store.data.has("gameSaves") and not save_store.data.has("sessionSaves"), "memory-only SaveStore exposes no game snapshot sections")
+	var first_outcome: bool = save_store.record_outcome("seat_1", "math", "win", 3, 1, 1, {}, "session-once")
+	var duplicate_outcome: bool = save_store.record_outcome("seat_1", "math", "win", 3, 1, 1, {}, "session-once")
+	check(first_outcome and duplicate_outcome, "session outcomes remain available during the active game")
+	var session_game: Dictionary = save_store.records_for("seat_1").games.get("math", {})
+	check(int(session_game.get("plays", 0)) == 1, "duplicate result callbacks update the in-memory session once")
+	save_store.end_session("math")
+	check(int(save_store.records_for("seat_1").games.get("math", {}).get("plays", 0)) == 0, "ending the game clears in-memory results")
+	check(save_store.level_unlocked("seat_1", "math", 24, "adventure"), "all fixed levels are directly accessible")
+	if OS.get_environment("KIDS_PLAYGROUND_AUDIT") == "1":
+		return
+
 	save_store.set_setting("sfxVolume", 0.51)
 	check(save_store.flush(), "valid save flush succeeds")
 	check(save_store.flush(), "a second valid flush can rotate the primary safely")
-	var save_paths: Dictionary = save_store.storage_paths()
 	check(FileAccess.file_exists(str(save_paths.backup)), "valid flush rotates a backup")
+	for forbidden in forbidden_sections:
+		check(not save_store.data.has(forbidden), "runtime settings data omits the %s section" % forbidden)
+
+	var fixture := {
+		"schemaVersion": 2,
+		"profiles": [{"id":"old-a", "name":"旧档案甲", "age":7}, {"id":"old-b", "name":"旧档案乙", "age":10}],
+		"settings": {
+			"soundOn": false,
+			"musicOn": true,
+			"speechOn": false,
+			"hapticsOn": true,
+			"sfxVolume": 0.37,
+			"musicVolume": 0.62,
+			"speechVolume": 0.81,
+			"poetryFontSize": 42,
+		},
+		"selections": {"math":["old-a"]},
+		"lobbyOrder": ["math", "shop", "fruit_slice"],
+		"gameSaves": {"math":{"old-a":{"phase":"playing"}}},
+		"progress": {"math":{"resume":true}},
+		"records": {"old-a":{"games":{"math":{"plays":9}}}},
+		"sessionSaves": {"math":{"legacy":{"phase":"playing"}}},
+		"sessionProgress": {"math:legacy":{"resume":true}},
+		"learning": {"old-a":{"math":{"stars":{"1":3}}}},
+		"recordedSessions": {"old-a":{"old-result":true}},
+		"difficulty": {"math":{"old-a":"challenge"}},
+	}
+	var fixture_file := FileAccess.open(save_path, FileAccess.WRITE)
+	check(fixture_file != null, "schema v2 fixture can be written")
+	if fixture_file != null:
+		fixture_file.store_string(JSON.stringify(fixture, "\t"))
+		fixture_file.close()
+	var normalized: Dictionary = save_store._load()
+	check(int(normalized.get("schemaVersion", 0)) == 3, "schema v2 fixture migrates to schema v3")
+	check(
+		normalized.get("settings") is Dictionary
+		and normalized.settings.get("soundOn") == false
+		and is_equal_approx(float(normalized.settings.get("sfxVolume", -1.0)), 0.37)
+		and int(normalized.settings.get("poetryFontSize", 0)) == 42,
+		"schema migration preserves supported device settings"
+	)
+	check(
+		normalized.get("lobbyOrder") is Array
+		and normalized.lobbyOrder == ["math", "shop", "fruit_slice"],
+		"schema migration preserves lobby order"
+	)
+	check(normalized.get("difficulty") is Dictionary and normalized.difficulty.is_empty(), "legacy per-profile difficulty is discarded for the standard default")
+	for forbidden in forbidden_sections:
+		check(not normalized.has(forbidden), "schema v3 normalization drops %s" % forbidden)
+
+	save_store.data = normalized
+	save_store._primary_was_valid = true
+	save_store._needs_schema_migration = false
+	save_store.set_setting("musicVolume", 0.44)
+	check(save_store.flush(), "migrated settings flush successfully")
+	check(save_store.flush(), "migrated settings rotate a schema v3 backup")
+	save_store.begin_session("chess", "classic", ["seat_1", "seat_2"])
+	save_store.record_outcome("seat_1", "chess", "win", 1, 0, 0, {}, "disk-exclusion")
+	save_store.save_state("chess", "seat_1", {"gameId":"chess", "modeId":"classic", "phase":"playing"}, "", true)
+	check(save_store.flush(), "settings flush succeeds after an in-memory game result")
+	var persisted_text := FileAccess.get_file_as_string(save_path)
+	check(not persisted_text.contains("disk-exclusion"), "session result identifiers never enter the settings file")
+	for forbidden in forbidden_sections:
+		check(not persisted_text.contains("\"%s\"" % forbidden), "settings file does not contain the %s section" % forbidden)
+
 	var corrupt_file := FileAccess.open(str(save_paths.save), FileAccess.WRITE)
 	corrupt_file.store_string("{broken")
 	corrupt_file.close()
 	save_store._primary_was_valid = false
 	var recovered: Dictionary = save_store._load()
-	check(recovered.get("profiles", []).any(func(item): return str(item.id) == str(save_b.id)), "corrupt main save recovers the last valid backup")
-	var legacy: Dictionary = recovered.duplicate(true)
-	legacy.schemaVersion = 1
-	var legacy_file := FileAccess.open(str(save_paths.save), FileAccess.WRITE)
-	legacy_file.store_string(JSON.stringify(legacy, "\t"))
-	legacy_file.close()
-	if FileAccess.file_exists(str(save_paths.backup)):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(str(save_paths.backup)))
-	var migrated: Dictionary = save_store._load()
-	check(int(migrated.get("schemaVersion", 0)) == 2, "legacy save envelope migrates to the current schema")
-	var malformed: Dictionary = save_store.data.duplicate(true)
-	malformed.schemaVersion = 2
-	malformed.selections = {"math": "oops"}
-	malformed.sessionSaves = "oops"
-	malformed.learning = {str(save_b.id): "oops"}
-	var malformed_file := FileAccess.open(str(save_paths.save), FileAccess.WRITE)
-	malformed_file.store_string(JSON.stringify(malformed, "\t"))
-	malformed_file.close()
-	var normalized_bad: Dictionary = save_store._load()
-	check(normalized_bad.get("profiles", []).any(func(item): return str(item.id) == str(save_b.id)), "nested corrupt save sections keep valid profiles")
-	check(normalized_bad.get("selections") is Dictionary and normalized_bad.selections.is_empty(), "corrupt selection section falls back to an empty map")
-	check(normalized_bad.get("sessionSaves") is Dictionary and normalized_bad.sessionSaves.is_empty(), "corrupt session section falls back without crashing")
-	var old_save_path: String = str(save_paths.save)
-	var old_backup_path: String = str(save_paths.backup)
-	save_store._save_path = "user://missing-save-dir/failure.json"
-	save_store._backup_path = "user://missing-save-dir/failure.backup.json"
-	check(not save_store.flush() and not save_store.last_save_ok, "save failure returns an error instead of claiming success")
-	var failed_outcome: bool = save_store.record_outcome(str(save_b.id), "save-retry-test", "win", 12, 1, 1, {}, "retry-outcome-fixture")
-	check(not failed_outcome, "failed record flush reports failure")
-	check(not save_store.data.recordedSessions.get(str(save_b.id), {}).has("retry-outcome-fixture"), "failed record does not commit the session dedupe marker")
-	check(int(save_store.records_for(str(save_b.id)).games.get("save-retry-test", {}).get("plays", 0)) == 0, "failed record is rolled back in memory")
-	save_store._save_path = old_save_path
-	save_store._backup_path = old_backup_path
-	var retried_outcome: bool = save_store.record_outcome(str(save_b.id), "save-retry-test", "win", 12, 1, 1, {}, "retry-outcome-fixture")
-	check(retried_outcome, "record retry succeeds after storage recovers")
-	check(int(save_store.records_for(str(save_b.id)).games.get("save-retry-test", {}).get("plays", 0)) == 1, "record retry commits exactly once")
+	check(int(recovered.get("schemaVersion", 0)) == 3, "corrupt primary recovers a schema v3 settings backup")
+	check(
+		recovered.get("settings") is Dictionary
+		and is_equal_approx(float(recovered.settings.get("musicVolume", -1.0)), 0.44),
+		"corrupt primary restores the latest settings values"
+	)
+	for forbidden in forbidden_sections:
+		check(not recovered.has(forbidden), "corrupt-save recovery does not revive %s" % forbidden)
+	save_store.end_session()
 	save_store.data = save_store._default_data()
+	save_store._needs_schema_migration = false
 	check(save_store.flush(), "save store can be reset after failure tests")

@@ -4,7 +4,7 @@ extends NativeGameScreen
 const PAGE_SIZE := 18
 const CATEGORY_NAMES := {"all":"全部", "idiom":"成语故事", "myth":"神话故事", "folk":"民间故事", "fable":"寓言故事", "history":"历史典故", "fairy":"中外童话"}
 const CATEGORY_ICONS := {"all":"故事书架", "idiom":"成语故事", "myth":"神话故事", "folk":"民间故事", "fable":"寓言故事", "history":"历史典故", "fairy":"中外童话"}
-const FILTER_NAMES := ["全库故事", "适龄推荐", "我的收藏", "最近读过"]
+const FILTER_NAMES := ["全库故事", "入门短篇", "我的收藏", "最近读过"]
 var session := StorySession.new()
 var _audio_active := false
 var _cards_root: VBoxContainer
@@ -236,8 +236,8 @@ func _select_stories() -> Array:
 		if session.state.category != "all" and str(story.category) != session.state.category: continue
 		var story_id := str(story.id)
 		match str(session.state.filter):
-			"age":
-				if int(players[0].age) < int(story.get("minAge", 4)): continue
+			"recommended":
+				if int(story.get("minAge", 4)) > 7: continue
 			"favorites":
 				if not (story_id in session.state.favorites): continue
 			"recent":
@@ -690,7 +690,7 @@ func _audio_status() -> String:
 	if not Speech.has_chinese_voice():
 		return "平板没有检测到中文系统语音，请先在系统设置中安装中文 TTS。"
 	if _audio_active:
-		return "正在使用平板自带中文语音朗读 · 音色由系统决定 · 切后台会暂停并自动保存"
+		return "正在使用平板自带中文语音朗读 · 音色由系统决定 · 切后台会暂停"
 	return "使用平板自带中文语音，无需下载或联网 · 音色由系统设置决定"
 
 

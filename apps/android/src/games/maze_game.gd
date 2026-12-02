@@ -12,23 +12,16 @@ const BAND_LABELS := {
 	"normal": "绕路探险",
 	"challenge": "勇敢寻宝",
 }
-const BAND_AGES := {
-	"easy": "推荐 6–7 岁",
-	"normal": "推荐 7–9 岁",
-	"challenge": "推荐 10–12 岁",
-}
-
 var engine = RULES.new()
 var field = null
-var game_header: Control
 var status: Label
 var game_tools: Control
+var assist_button: Button
 var view := "map"
 var soft_accent := Color(FALLBACK_SOFT)
 var _levels_cache: Array = []
 var _catalog_issues: Array[String] = []
 var _result_visible := false
-var _save_clock := 0.0
 var _last_patrol_resets := 0
 
 
@@ -46,36 +39,10 @@ func _ready() -> void:
 	if mode_id not in ["adventure", "classic"]:
 		mode_id = "adventure" if players.size() <= 1 else "classic"
 	_load_catalog()
-	SaveStore.set_context(game_id, mode_id, players.map(func(player): return str(player.id)))
 	build_shell()
 	pause_changed.connect(_on_pause_changed)
 	set_process(true)
-	var stored := SaveStore.load_state(game_id, players.map(func(player): return str(player.id)))
-	var had_stored := not stored.is_empty()
-	if had_stored:
-		stored.modeId = mode_id
-		if engine.restore(stored):
-			players = engine.state.players.duplicate(true)
-			level_id = int(engine.state.get("levelId", 1))
-			view = str(engine.state.get("view", "board"))
-			_last_patrol_resets = int(engine.state.get("patrolResets", 0))
-			if str(engine.state.get("phase", "")) == "finished" and not bool(stored.get("resume", true)):
-				_show_map()
-				return
-			if view == "map":
-				_show_map()
-				return
-			_build_board()
-			_refresh()
-			if str(engine.state.get("phase", "")) == "finished":
-				_show_result()
-			return
 	engine.state = {}
-	var recovery_level := int(stored.get("levelId", 0)) if had_stored else 0
-	if recovery_level >= 1 and not _find_level(recovery_level).is_empty():
-		if _start_level(recovery_level, false):
-			show_toast("上次的迷宫记录不完整，已从第 %s 关开头重新摆放。" % recovery_level, 3.2)
-			return
 	_show_map()
 
 
@@ -95,10 +62,6 @@ func _process(delta: float) -> void:
 			Speech.speak(message, "maze-feedback")
 			_save("巡逻小灯送回检查点")
 		_refresh()
-	_save_clock += maxf(0.0, delta)
-	if _save_clock >= 2.0:
-		_save_clock = 0.0
-		_save("巡逻继续，保存当前位置", true)
 
 
 func _load_catalog() -> void:
@@ -141,19 +104,11 @@ func _find_level(number: int) -> Dictionary:
 
 
 func _unlocked(number: int) -> bool:
-	if mode_id == "classic":
-		return true
-	if players.is_empty():
-		return false
-	return SaveStore.level_unlocked(str(players[0].id), game_id, number, mode_id)
+	return number >= 1 and not _find_level(number).is_empty()
 
 
 func _stars_for(number: int) -> int:
-	var stars := 0
-	for player in players:
-		var learning := SaveStore.learning(str(player.id), game_id, mode_id)
-		stars = maxi(stars, int(learning.get("stars", {}).get(str(number), 0)))
-	return clampi(stars, 0, 3)
+	return 0
 
 
 func _can_resume_level(number: int) -> bool:
@@ -170,20 +125,11 @@ func _show_map() -> void:
 	_on_pause_changed(false)
 	view = "map"
 	_result_visible = false
+	set_game_tools(null)
+	set_stage_status("")
 	PlaygroundUI.clear(content_root)
 	field = null
 	var levels := _mode_levels()
-	var heading := HBoxContainer.new()
-	heading.add_theme_constant_override("separation", 12)
-	var copy := VBoxContainer.new()
-	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	copy.add_theme_constant_override("separation", 2)
-	copy.add_child(PlaygroundUI.label("今天从哪张藏宝图出发？", 30, accent, 700, true))
-	copy.add_child(PlaygroundUI.label(_map_subtitle(), 18, PlaygroundUI.INK_SOFT, 500, true))
-	heading.add_child(copy)
-	heading.add_child(PlaygroundUI.chip("一起探路 · 不计输赢" if mode_id == "classic" else "单人探险", accent))
-	heading.add_child(PlaygroundUI.semantic_icon_button("rules", "怎么玩", accent, show_help, "soft"))
-	content_root.add_child(heading)
 	if not _catalog_issues.is_empty():
 		var warning := PlaygroundUI.panel(PlaygroundUI.mix(accent, Color.WHITE, 0.92), 16, PlaygroundUI.mix(accent, Color.WHITE, 0.48), 1)
 		warning.add_child(PlaygroundUI.label("迷宫内容有 %s 处需要检查，只显示完整可玩的关卡。" % _catalog_issues.size(), 16, PlaygroundUI.INK_SOFT, 600, true))
@@ -208,9 +154,8 @@ func _show_map() -> void:
 		entries.append({
 			"id": number,
 			"title": str(raw.get("title", "迷宫")),
-			"subtitle": "%s · %s · 星徽 %s · 巡逻 %s" % [
+			"subtitle": "%s · 星徽 %s · 巡逻 %s" % [
 				str(BAND_LABELS.get(str(raw.get("band", "")), "探险")),
-				str(BAND_AGES.get(str(raw.get("band", "")), "")),
 				star_count.size(),
 				patrol_count.size(),
 			],
@@ -221,7 +166,7 @@ func _show_map() -> void:
 	var browser := GameBrowser.new()
 	browser.configure(entries, {
 		"title": "探险地图册",
-		"subtitle": "每条路线都藏着小钥匙、星徽和会按时巡逻的小灯；迷路也不会丢进度。",
+		"subtitle": _map_subtitle(),
 		"accent": accent,
 	})
 	browser.entry_selected.connect(func(number: Variant): _choose_level(int(number)))
@@ -265,7 +210,7 @@ func _choose_level(number: int) -> void:
 
 func _start_level(number: int, announce: bool = true) -> bool:
 	if players.is_empty():
-		show_toast("先选择小朋友，再来探险。")
+		show_toast("先选择玩法和人数，再来探险。")
 		return false
 	var entry := _find_level(number)
 	if entry.is_empty():
@@ -273,7 +218,6 @@ func _start_level(number: int, announce: bool = true) -> bool:
 		return false
 	level_id = number
 	_result_visible = false
-	_save_clock = 0.0
 	engine.create_session({
 		"gameId": game_id,
 		"modeId": mode_id,
@@ -305,31 +249,6 @@ func _start_level(number: int, announce: bool = true) -> bool:
 func _build_board() -> void:
 	view = "board"
 	PlaygroundUI.clear(content_root)
-	game_header = HBoxContainer.new()
-	game_header.add_theme_constant_override("separation", 10)
-	var title_box: VBoxContainer
-	if mode_id == "classic" and players.size() >= 2:
-		game_header.add_child(_player_badge(0))
-		var middle := CenterContainer.new()
-		middle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		title_box = VBoxContainer.new()
-		title_box.add_theme_constant_override("separation", 1)
-		title_box.add_child(PlaygroundUI.label("第 %s 张 · %s" % [level_id, engine.state.get("levelTitle", "迷宫")], 20, accent, 700, true))
-		title_box.add_child(PlaygroundUI.label("轮流走一格，共用藏宝进度，不比较输赢", 13, PlaygroundUI.INK_SOFT, 500, true))
-		middle.add_child(title_box)
-		game_header.add_child(middle)
-		game_header.add_child(_player_badge(1))
-	else:
-		title_box = VBoxContainer.new()
-		title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		title_box.add_theme_constant_override("separation", 1)
-		title_box.add_child(PlaygroundUI.label("第 %s 张 · %s" % [level_id, engine.state.get("levelTitle", "迷宫")], 25, accent, 700, true))
-		title_box.add_child(PlaygroundUI.label("点方向键、点相邻格或滑动，小探险家走一格。", 16, PlaygroundUI.INK_SOFT, 500, true))
-		game_header.add_child(title_box)
-		game_header.add_child(PlaygroundUI.chip(str(BAND_LABELS.get(engine.state.get("levelBand", "easy"), "探险")), accent))
-	game_header.add_child(PlaygroundUI.semantic_icon_button("rules", "怎么玩", accent, show_help, "soft", 17))
-	content_root.add_child(game_header)
-
 	field = FIELD.new()
 	field.configure(engine.level_definition, accent, soft_accent)
 	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -340,12 +259,15 @@ func _build_board() -> void:
 	status = PlaygroundUI.label("", 18, accent, 600, true)
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status.custom_minimum_size = Vector2(0, 38)
-	content_root.add_child(status)
 
 	game_tools = HFlowContainer.new()
 	game_tools.alignment = FlowContainer.ALIGNMENT_CENTER
 	game_tools.add_theme_constant_override("h_separation", 10)
 	game_tools.add_theme_constant_override("v_separation", 6)
+	if mode_id == "classic" and players.size() >= 2:
+		assist_button = PlaygroundUI.semantic_icon_button("search", "伙伴指路", accent, _partner_assist, "primary", 18)
+		assist_button.custom_minimum_size = Vector2(154, 48)
+		game_tools.add_child(assist_button)
 	var hint_button := PlaygroundUI.semantic_icon_button("hint", "路牌提示", accent, _hint, "soft", 18)
 	hint_button.custom_minimum_size = Vector2(154, 48)
 	game_tools.add_child(hint_button)
@@ -355,36 +277,9 @@ func _build_board() -> void:
 	var map_button := PlaygroundUI.semantic_icon_button("game", "探险地图", accent, _show_map, "ghost", 18)
 	map_button.custom_minimum_size = Vector2(150, 48)
 	game_tools.add_child(map_button)
-	content_root.add_child(game_tools)
+	set_game_tools(game_tools)
 	field.set_state(engine.state)
 	field.set_interaction_enabled(str(engine.state.get("phase", "")) == "playing")
-	_on_immersive_changed(immersive)
-
-
-func _player_badge(index: int) -> Control:
-	var player: Dictionary = players[index] if index < players.size() else {}
-	var tint := PlaygroundUI.color(str(player.get("color", accent.to_html(false))))
-	var panel := PlaygroundUI.panel(PlaygroundUI.mix(tint, Color.WHITE, 0.88), 16, PlaygroundUI.mix(tint, Color.WHITE, 0.44), 1)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 7)
-	row.add_child(ArtLibrary.profile_picture(player, Vector2(32, 34)))
-	var copy := VBoxContainer.new()
-	copy.add_theme_constant_override("separation", 0)
-	copy.add_child(PlaygroundUI.label(str(player.get("name", "小朋友")), 15, PlaygroundUI.INK, 700, true))
-	var current := engine.current_player_index() == index if engine.is_cooperative() else false
-	copy.add_child(PlaygroundUI.label("轮到这一位" if current else "一起探路", 11, PlaygroundUI.INK_SOFT, 500))
-	row.add_child(copy)
-	panel.add_child(row)
-	return panel
-
-
-func _on_immersive_changed(value: bool) -> void:
-	if game_header != null and is_instance_valid(game_header):
-		game_header.visible = not value
-	if status != null and is_instance_valid(status):
-		status.show()
-	if game_tools != null and is_instance_valid(game_tools):
-		game_tools.show()
 
 
 func _on_pause_changed(paused_value: bool) -> void:
@@ -413,6 +308,11 @@ func _status_text() -> String:
 	]
 	if int(engine.state.get("patrolResets", 0)) > 0:
 		text += " · 被巡逻发现 %s 次" % int(engine.state.get("patrolResets", 0))
+	if engine.is_cooperative():
+		text += " · 伙伴指引 %s / %s" % [
+			int(engine.state.get("partnerAssistsUsed", 0)),
+			int(engine.state.get("partnerAssistMax", 2)),
+		]
 	return text
 
 
@@ -423,8 +323,17 @@ func _refresh() -> void:
 	field.set_state(engine.state)
 	field.set_interaction_enabled(str(engine.state.get("phase", "")) == "playing")
 	if status != null and is_instance_valid(status):
-		status.text = _status_text()
+		status.text = "第 %s 张 · %s ｜ %s" % [
+			level_id,
+			str(engine.state.get("levelTitle", "迷宫")),
+			_status_text(),
+		]
+		set_stage_status(status.text)
 		status.add_theme_color_override("font_color", Color("#b65a43") if int(engine.state.get("patrolResets", 0)) > _last_patrol_resets else accent)
+	if assist_button != null and is_instance_valid(assist_button):
+		var partner_complete := bool(engine.state.get("partnerGoalComplete", false))
+		assist_button.text = "伙伴已确认" if partner_complete else "伙伴指路"
+		assist_button.disabled = partner_complete or not engine.partner_assist_available()
 	if str(engine.state.get("phase", "")) == "finished" and not _result_visible:
 		call_deferred("_show_result")
 
@@ -520,13 +429,38 @@ func _hint() -> void:
 	], "第 %s 次看路牌" % int(result.get("hints", 0)))
 
 
+func _partner_assist() -> void:
+	if is_input_blocked() or _result_visible or engine.state.is_empty():
+		return
+	var result := engine.handle_input({"type": "assist"})
+	if not bool(result.get("ok", false)):
+		SfxMap.play(&"error")
+		show_toast(str(result.get("message", "伙伴现在还不能指路")))
+		return
+	SfxMap.play(&"select")
+	FeedbackKit.haptic(7)
+	var message := str(result.get("message", "伙伴找到了一条安全路线。"))
+	show_toast(message, 2.4)
+	Speech.speak(message, "maze-feedback")
+	if str(result.get("event", "")) == "finished":
+		SfxMap.play(&"success")
+		FeedbackKit.haptic(14)
+		_refresh()
+		_show_result()
+		return
+	if assist_button != null and is_instance_valid(assist_button):
+		assist_button.text = "伙伴已确认"
+		assist_button.disabled = bool(result.get("goalComplete", false))
+	_refresh()
+
+
 func _confirm_restart() -> void:
 	if view != "board" or engine.state.is_empty():
 		_close_pause_tools()
 		show_toast("先选一张藏宝图，再重新开始。")
 		return
 	var copy := PlaygroundUI.label(
-		"这张藏宝图会回到起点，钥匙、星徽、检查点和步数都会重新摆放。其他关卡和其他进度会保留。",
+		"这张藏宝图会回到起点，钥匙、星徽、检查点和步数都会重新摆放。",
 		19,
 		PlaygroundUI.INK_SOFT,
 		500,
@@ -581,14 +515,15 @@ func show_help() -> void:
 		"点右侧方向键、点小探险家旁边的格子，或在地图上滑动，每次走一格。",
 		"先找小钥匙，再走到同色小门；门打开后会一直保持打开。",
 		"经过小旗会记住检查点。巡逻小灯按固定路线走，被它碰到就回到检查点，钥匙和星徽不会丢。",
-		"收齐钥匙和要求的星徽，再走到终点。自动保存会留住当前位置和巡逻位置。",
+		"双人探路时，伙伴可以点一次“伙伴指路”，用作者路线标明下一格，再一起到达终点。",
+		"收齐钥匙和要求的星徽，再走到终点。离开本局后，下一次会从新的探险开始。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 12)
 	for index in lines.size():
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
-		row.add_child(ArtLibrary.semantic_picture(["next", "lock", "save", "star"][index], "ui", Vector2(42, 42)))
+		row.add_child(ArtLibrary.semantic_picture(["next", "lock", "save", "search", "star"][index], "ui", Vector2(42, 42)))
 		var copy_label := PlaygroundUI.label(str(lines[index]), 19, PlaygroundUI.INK, 600, true)
 		copy_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(copy_label)
@@ -610,9 +545,9 @@ func begin_lesson(force: bool = false) -> void:
 	lesson_texts = [
 		"先看整张迷宫，找到小钥匙、对应的小门和沿路星徽。",
 		"每次走一格；经过小旗会记住检查点，巡逻小灯只按固定路线来回走。",
-		"收齐钥匙和星徽再到终点；每一步、每次巡逻和检查点都会自动保存。",
+		"双人模式完成一次伙伴指路，再收齐钥匙和星徽走到终点。",
 	]
-	_lesson_icons = ["game", "save", "star"]
+	_lesson_icons = ["game", "save", "search"]
 	_show_lesson_page(0)
 
 
@@ -621,7 +556,7 @@ func _show_rules() -> void:
 		"迷宫是固定网格，没有倒计时，也没有会自己找路的角色。",
 		"小钥匙按 keyId 打开对应小门；门开后保持打开，钥匙也留在背包。",
 		"巡逻小灯只沿作者写好的路线按周期移动，不追逐、不寻路。被碰到会回到最近检查点，不会丢钥匙或星徽。",
-		"单人过关至少一星记赢；双人轮流走一格，只记一起玩过，不比较输赢。",
+		"双人轮流走一格；伙伴可以完成一次安全指引，用作者路线标出下一格。指引是终点前的固定合作目标。",
 		"三星：不看提示、没被巡逻送回，并在标准步数内完成。",
 	]
 	var body := VBoxContainer.new()
@@ -651,45 +586,8 @@ func _record_completion_if_needed() -> bool:
 		return false
 	if bool(engine.state.get("reported", false)):
 		return false
-	var summary: Dictionary = engine.result()
-	var stars := int(summary.get("stars", engine.stars()))
-	var total := engine.star_total()
-	var session_key := str(engine.state.get("sessionId", "maze"))
-	var all_recorded := true
-	if mode_id == "adventure":
-		if players.is_empty():
-			return false
-		var player_id := str(players[0].id)
-		SaveStore.complete_level(player_id, game_id, level_id, stars, mode_id)
-		if not SaveStore.record_outcome(
-			player_id,
-			game_id,
-			"win",
-			stars,
-			total,
-			total,
-			{"logic": {"correct": total, "answered": total}},
-			session_key
-		):
-			all_recorded = false
-	else:
-		for player in players:
-			var player_id := str(player.id)
-			SaveStore.complete_level(player_id, game_id, level_id, stars, mode_id)
-			if not SaveStore.record_outcome(
-				player_id,
-				game_id,
-				"played",
-				stars,
-				total,
-				total,
-				{"logic": {"correct": total, "answered": total}},
-				session_key
-			):
-				all_recorded = false
-	if all_recorded:
-		engine.state.reported = true
-	return all_recorded
+	engine.state.reported = true
+	return true
 
 
 func _show_result() -> void:
@@ -698,8 +596,7 @@ func _show_result() -> void:
 	var summary: Dictionary = engine.result()
 	if summary.is_empty():
 		return
-	if _record_completion_if_needed():
-		_save("收齐星徽，走出迷宫", false)
+	_record_completion_if_needed()
 	if _result_visible:
 		return
 	_result_visible = true
@@ -720,6 +617,8 @@ func _show_result() -> void:
 		int(summary.get("hints", 0)),
 		int(summary.get("patrolResets", 0)),
 	]
+	if mode_id == "classic":
+		stats += " · 伙伴指引 %s" % int(summary.get("partnerAssistsUsed", 0))
 	var stats_label := PlaygroundUI.label(stats, 17, PlaygroundUI.INK_SOFT, 500, true)
 	stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.add_child(stats_label)
@@ -744,7 +643,7 @@ func _show_result() -> void:
 		{"text": "再探一次", "icon": "restart", "kind": "soft", "callback": func(): Speech.stop_owner("maze-result"); _close_top_modal(); _start_level(level_id, false)},
 	]
 	var next_number := level_id + 1
-	if not _find_level(next_number).is_empty() and (mode_id == "classic" or _unlocked(next_number)):
+	if not _find_level(next_number).is_empty():
 		actions.append({"text": "下一张", "icon": "next", "kind": "primary", "callback": _go_next_level})
 	else:
 		actions.append({
@@ -754,10 +653,9 @@ func _show_result() -> void:
 			"callback": func():
 				Speech.stop_owner("maze-result")
 				_close_all_game_dialogs()
-				SaveStore.flush()
 				back_requested.emit(),
 		})
-	open_modal("走出迷宫", body, actions, SaveStore.save_status_text(), false)
+	open_modal("走出迷宫", body, actions, "本局完成", false)
 	SfxMap.play(&"win")
 	FeedbackKit.haptic(14)
 	var spoken := str(engine.level_definition.get("explanation", "收齐星徽，走到终点，迷宫就探完啦。"))
@@ -776,23 +674,8 @@ func _go_next_level() -> void:
 	if _find_level(next_number).is_empty():
 		_show_map()
 		return
-	if mode_id == "adventure" and not _unlocked(next_number):
-		_show_map()
-		return
 	_start_level(next_number, true)
 
 
-func _save(note: String = "实时自动保存迷宫进度", resume: bool = true) -> void:
-	if engine.state.is_empty() or players.is_empty():
-		return
-	_record_completion_if_needed()
-	engine.state.view = view
-	engine.state._goalReady = engine.goal_ready()
-	var phase := str(engine.state.get("phase", ""))
-	SaveStore.save_state(
-		game_id,
-		str(players[0].id),
-		engine.snapshot(),
-		note,
-		resume and phase == "playing" and view in ["board", "map"]
-	)
+func _save(note: String = "迷宫局内状态", resume: bool = true) -> void:
+	pass

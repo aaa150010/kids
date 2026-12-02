@@ -4,10 +4,6 @@ extends NativeGameScreen
 var engine := BoardRules.new()
 var surface: BoardSurface
 var status: Label
-var detail: Label
-var player_labels: Array[Label] = []
-var player_panels: Array[PanelContainer] = []
-var game_header: Control
 var game_tools: Control
 var view := "board"
 var replay_index := 0
@@ -18,32 +14,14 @@ var _last_immersive_turn := -1
 
 func _ready() -> void:
 	build_shell()
-	var stored := SaveStore.load_state(game_id,players.map(func(player): return str(player.id)))
-	stored.gameId = game_id
-	stored.modeId = mode_id
-	if stored.get("players") is Array and engine.restore(stored):
-		players = engine.state.players.duplicate(true)
-		difficulty = str(engine.state.get("difficulty",difficulty))
-		level_id = int(engine.state.get("levelId",1))
-		view = str(engine.state.get("view","board"))
-		if engine.state.phase == "finished" and not bool(stored.get("resume",true)):
-			engine.state = {}
-			if mode_id == "puzzle":
-				_show_map()
-				return
-			_create()
-	elif mode_id == "puzzle":
+	if mode_id == "puzzle":
 		_show_map()
 		return
-	else:
-		_create()
-	if view == "map" and mode_id == "puzzle":
-		_show_map()
-	else:
-		_build_board()
-		_refresh()
-		if engine.state.phase == "finished":
-			_show_result()
+	_create()
+	_build_board()
+	_refresh()
+	if engine.state.phase == "finished":
+		_show_result()
 	call_deferred("begin_lesson")
 
 func _create(number: int = 1) -> void:
@@ -58,20 +36,15 @@ func _create(number: int = 1) -> void:
 	engine.create_session({"gameId":game_id,"modeId":mode_id,"difficulty":difficulty,"hintsMax":int(GameTuning.value(game_id,difficulty,"hints",2)),"undosMax":int(GameTuning.value(game_id,difficulty,"undos",3)),"hintSeconds":int(GameTuning.value(game_id,difficulty,"hintSeconds",18)),"players":players.duplicate(true),"levelId":number,"seed":int(chapter.get("seed",Time.get_ticks_usec())) if mode_id == "puzzle" else Time.get_ticks_usec(),"puzzle":puzzle,"view":"board"})
 	session_id = str(engine.state.sessionId)
 	view = "board"
-	_save("开始第 %s 关" % number if mode_id == "puzzle" else "新的棋局")
 
 func _show_map() -> void:
 	view = "map"
+	set_game_tools(null)
+	set_stage_status("")
 	PlaygroundUI.clear(content_root)
-	content_root.add_child(PlaygroundUI.label("选择一个小挑战",30,accent,700))
 	content_root.add_child(level_map(_choose_level))
-	if not engine.state.is_empty():
-		engine.state.view = "map"
-		_save("正在选择关卡")
 
 func _choose_level(number: int) -> void:
-	if not SaveStore.level_unlocked(str(players[0].id),game_id,number,mode_id):
-		return
 	guard_level_switch(number, func(): _start_level(number), func():
 		view = "board"
 		_build_board()
@@ -87,18 +60,6 @@ func _start_level(number: int) -> void:
 
 func _build_board() -> void:
 	PlaygroundUI.clear(content_root)
-	player_labels.clear()
-	player_panels.clear()
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 10)
-	header.add_child(_player_chip(0))
-	var middle := CenterContainer.new()
-	middle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	middle.add_child(PlaygroundUI.chip("自由五子 · 无禁手" if game_id == "gomoku" else "鼠吃象 · 狮虎跳河", accent))
-	header.add_child(middle)
-	header.add_child(_player_chip(1))
-	content_root.add_child(header)
-	game_header = header
 	surface = BoardSurface.new()
 	surface.game_id = game_id
 	surface.accent = accent
@@ -110,10 +71,6 @@ func _build_board() -> void:
 	content_root.add_child(surface)
 	status = PlaygroundUI.label("",22,accent,700,true)
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	content_root.add_child(status)
-	detail = PlaygroundUI.label("",16,PlaygroundUI.INK_SOFT,500,true)
-	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	content_root.add_child(detail)
 	var tools := HFlowContainer.new()
 	tools.alignment = FlowContainer.ALIGNMENT_CENTER
 	tools.add_theme_constant_override("h_separation",12)
@@ -125,54 +82,17 @@ func _build_board() -> void:
 	if game_id == "gomoku":
 		tools.add_child(PlaygroundUI.button("显示手数",accent,func(): surface.show_numbers = not surface.show_numbers; surface.queue_redraw(),"soft"))
 	tools.add_child(PlaygroundUI.button("重新开始",accent,_confirm_restart,"ghost"))
-	content_root.add_child(tools)
 	game_tools = tools
+	set_game_tools(tools)
 	_on_immersive_changed(immersive)
-
-func _player_chip(side: int) -> Control:
-	var panel := PlaygroundUI.panel(PlaygroundUI.mix(accent,Color.WHITE,0.88),18,PlaygroundUI.mix(accent,Color.WHITE,0.4),2)
-	panel.custom_minimum_size = Vector2(230,60)
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation",10)
-	panel.add_child(row)
-	if side < players.size():
-		row.add_child(ArtLibrary.profile_picture(players[side], Vector2(46, 48)))
-	else:
-		row.add_child(ArtLibrary.semantic_picture("trophy", "ui", Vector2(46, 48)))
-	var copy := VBoxContainer.new()
-	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	copy.add_theme_constant_override("separation",1)
-	var name := str(players[side].name) if side < players.size() else "本关目标"
-	copy.add_child(PlaygroundUI.label(name,18,PlaygroundUI.INK,700,true))
-	var text := PlaygroundUI.label("",14,PlaygroundUI.INK_SOFT,500,true)
-	copy.add_child(text)
-	row.add_child(copy)
-	player_labels.append(text)
-	player_panels.append(panel)
-	return panel
-
-
-func _extra_topbar_actions(row: HBoxContainer) -> void:
-	var rules := PlaygroundUI.button("规则", accent, show_game_rules, "soft")
-	rules.custom_minimum_size = Vector2(70,48)
-	rules.add_theme_font_size_override("font_size", 17)
-	row.add_child(rules)
-
 
 func show_game_rules() -> void:
 	_show_rules()
 
 
 func _on_immersive_changed(value: bool) -> void:
-	if game_header != null and is_instance_valid(game_header):
-		game_header.visible = not value
-	if status != null and is_instance_valid(status):
-		status.visible = not value
-	if detail != null and is_instance_valid(detail):
-		detail.visible = not value
 	if game_tools != null and is_instance_valid(game_tools):
-		game_tools.visible = not value
+		game_tools.show()
 	if value:
 		_last_immersive_turn = int(engine.state.get("turn", 0)) if not engine.state.is_empty() else -1
 
@@ -209,41 +129,40 @@ func _refresh(animate: bool = false) -> void:
 		if not who.is_empty():
 			hint = "%s · 轮到你" % who
 		show_toast(hint, 1.1)
-	for side in 2:
-		var current: bool = int(engine.state.turn) == side and str(engine.state.phase) == "playing"
-		player_panels[side].add_theme_stylebox_override("panel",PlaygroundUI.style(PlaygroundUI.mix(accent,Color.WHITE,0.85 if current else 0.94),22,accent if current else PlaygroundUI.LINE,3 if current else 1))
-		if side < players.size():
-			var prefix := "现在轮到你" if current else "等一等，慢慢想"
-			if str(engine.state.phase) == "finished":
-				prefix = "本局结束"
-			player_labels[side].text = prefix
-		else:
-			player_labels[side].text = "本关目标"
+	var fact := ""
 	if not selected.is_empty():
 		var captures := targets.filter(func(target): return not engine.piece_at(int(target)).is_empty()).size()
-		detail.text = "%s\n可走 %s 格 · 可吃 %s 枚" % [BoardRules.NAMES[selected.kind],targets.size() - captures,captures]
+		fact = "%s · 可走 %s 格 · 可吃 %s 枚" % [BoardRules.NAMES[selected.kind], targets.size() - captures, captures]
 	elif mode_id == "puzzle":
 		if bool(engine.state.get("puzzleReplyFailed", false)):
-			detail.text = "这条路没接上\n先悔棋，再换一条路线"
+			fact = "第 %s 关 · 目标 %s 步 · 已走 %s 步" % [
+				level_id,
+				int(engine.state.puzzle.get("targetSteps", 1)),
+				int(engine.state.moveCount),
+			]
 		else:
-			detail.text = "第 %s 关\n目标 %s 步\n已走 %s 步" % [level_id,int(engine.state.puzzle.get("targetSteps",1)),int(engine.state.moveCount)]
+			fact = "第 %s 关 · 目标 %s 步 · 已走 %s 步" % [
+				level_id,
+				int(engine.state.puzzle.get("targetSteps", 1)),
+				int(engine.state.moveCount),
+			]
 	else:
-		var military_hint := "先翻开暗棋；同一人连续翻出两次同色即可定阵营。" if game_id == "military" and not bool(engine.state.get("factionAssigned", false)) else "红蓝双方轮流行动"
-		detail.text = "第 %s 手\n%s" % [int(engine.state.moveCount)+1,"空交叉点落子" if game_id == "gomoku" else military_hint]
+		fact = "第 %s 手" % (int(engine.state.moveCount) + 1)
 	if str(engine.state.phase) == "finished":
-		status.text = str(engine.state.reason)
+		status.text = fact + (" · " if not fact.is_empty() else "") + str(engine.state.reason)
 	elif bool(engine.state.get("puzzleReplyFailed", false)):
-		status.text = str(engine.state.get("puzzleReplyError", "这条路没接上，先悔棋再试。"))
+		status.text = fact + " · " + str(engine.state.get("puzzleReplyError", "这条路没接上，先悔棋再试。"))
 	elif game_id == "gomoku":
-		status.text = "点空交叉点落子，按住可以预览"
+		status.text = fact + " · 点空交叉点落子"
 	elif not selected.is_empty():
-		status.text = "点亮起的位置移动"
+		status.text = fact + " · 点亮起的落点移动"
 	elif game_id == "military" and not bool(engine.state.get("factionAssigned", false)):
-		status.text = "先翻两次同色定阵营，再选自己的亮棋"
+		status.text = fact + " · 先翻两次同色定阵营"
 	elif game_id == "military":
-		status.text = "先翻暗棋，或选自己的亮棋"
+		status.text = fact + " · 翻暗棋或选自己的亮棋"
 	else:
-		status.text = "先选自己的动物，再点发光格子"
+		status.text = fact + " · 先选自己的动物，再点发光格子"
+	set_stage_status(status.text)
 
 func _cell(position: int) -> void:
 	if paused or view != "board" or engine.state.phase != "playing" or (mode_id == "puzzle" and int(engine.state.turn) == 1):
@@ -393,7 +312,7 @@ func _request_undo() -> void:
 	if str(engine.state.history.back().type) == "flip":
 		show_toast("暗棋已经翻开，这次不能撤回哦")
 		return
-	var message := "撤回刚才这一步和自动应手，再想一想。" if mode_id == "puzzle" else "撤回最近的一步，再想一想。" if players.size() == 1 else "请另一位小朋友确认，是否同意撤回最近一步？"
+	var message := "撤回刚才这一步和自动应手，再想一想。" if mode_id == "puzzle" else "撤回最近的一步，再想一想。" if players.size() == 1 else "请玩家二确认，是否同意撤回最近一步？"
 	open_modal("悔棋确认",PlaygroundUI.label(message,21,PlaygroundUI.INK,500,true),[
 		{"text":"继续下棋","kind":"soft","callback":func(): _close_top_modal()},
 		{"text":"同意撤回","kind":"primary","callback":_confirm_undo},
@@ -416,13 +335,6 @@ func _show_result() -> void:
 			stars = 2
 			if int(state.undos) == 0 and int(state.get("mistakes", 0)) == 0 and int(state.moveCount) <= int(state.get("puzzle",{}).get("targetSteps",9999)):
 				stars = 3
-		if mode_id == "puzzle" and int(state.winner) == 0:
-			SaveStore.complete_level(str(players[0].id),game_id,level_id,stars,mode_id)
-		var winner_player := engine.player_for_side(int(state.winner))
-		for side in players.size():
-			var outcome := "draw" if int(state.winner) < 0 else "win" if side == winner_player else "loss"
-			SaveStore.record_outcome(str(players[side].id),game_id,outcome,stars if mode_id == "puzzle" else 1 if outcome == "win" else 0,0,0,{"strategy":{"correct":1 if outcome == "win" else 0,"answered":1}},str(state.get("sessionId","legacy-"+game_id+str(state.moveCount))))
-		_save("本局完成",false)
 	var content := VBoxContainer.new()
 	var trophy := ArtLibrary.semantic_picture("trophy", "ui", Vector2(100, 100))
 	trophy.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -468,13 +380,10 @@ func _replay_refresh() -> void:
 	replay_label.text = "第 %s / %s 手 · 只看回放，不改变当前局面" % [replay_index,engine.state.history.size()]
 
 func _save(note: String, resume: bool = true) -> void:
-	if engine.state.is_empty():
-		return
-	engine.state.view = view
-	SaveStore.save_state(game_id,str(players[0].id),engine.snapshot(),note,resume and (engine.state.phase == "playing" or view == "map"))
+	pass
 
 func _confirm_restart() -> void:
-	open_modal("重新开始？",PlaygroundUI.label("当前棋局重新开始，已经完成的关卡和其他游戏会保留。",20,PlaygroundUI.INK_SOFT,500,true),[
+	open_modal("重新开始？",PlaygroundUI.label("当前棋局会从头开始，其他关卡不受影响。",20,PlaygroundUI.INK_SOFT,500,true),[
 		{"text":"继续这局","kind":"soft","callback":func(): _close_top_modal()},
 		{"text":"重新开始","kind":"primary","callback":func(): _close_top_modal(); toggle_pause(false); _create(level_id); _refresh()},
 	])

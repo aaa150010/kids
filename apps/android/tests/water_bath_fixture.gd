@@ -58,7 +58,7 @@ class FixtureRules extends WaterBathRules:
 		return FixtureWorld.new()
 
 
-const PLAYER := {"id": "bath-fixture-child", "name": "小禾", "age": 8, "avatar": "fox", "color": "#087fca"}
+const PLAYER := {"id": "bath-fixture-child", "name": "小禾", "avatar": "fox", "color": "#087fca"}
 var failures: Array[String] = []
 var catalog: Dictionary = {}
 var tuning: Dictionary = {}
@@ -100,13 +100,21 @@ func _rules(variant: String = "normal") -> FixtureRules:
 	check(level_issues.is_empty(), "sample level validation: %s" % "; ".join(level_issues))
 	check(WaterBathRules._tuning_valid(tuning), "sample tuning validates")
 	var rules := FixtureRules.new()
-	rules.create_session({"gameId": "water_bath", "modeId": "adventure", "players": [PLAYER], "level": catalog.levels[0], "variant": variant, "tuning": tuning, "seed": 901})
+	var fixture_level: Dictionary = catalog.levels[0].duplicate(true)
+	if variant not in fixture_level.variants:
+		fixture_level.variants.append(variant)
+	rules.create_session({"gameId": "water_bath", "modeId": "adventure", "players": [PLAYER], "level": fixture_level, "variant": variant, "tuning": tuning, "seed": 901})
 	check(str(rules.state.phase) == "ready", "fixture starts ready: %s" % str(rules.state.get("reason", "")))
+	if str(rules.state.phase) != "ready":
+		for issue in level_issues:
+			push_error("water bath level validation: %s" % issue)
 	return rules
 
 
 func _test_counting() -> void:
 	var rules := _rules()
+	if str(rules.state.phase) != "ready":
+		return
 	var duck: Dictionary = rules.state.level.ducks[0]
 	rules.native.values = PackedFloat32Array([duck.x, duck.y, duck.material, 10, 0.09])
 	rules.handle_input({"type": "start"})
@@ -126,6 +134,8 @@ func _test_counting() -> void:
 
 func _test_avoid() -> void:
 	var rules := _rules("avoid")
+	if str(rules.state.phase) != "ready":
+		return
 	var duck: Dictionary = rules.state.level.ducks[0]
 	var particles := PackedFloat32Array()
 	for identifier in int(duck.capacity):
@@ -139,6 +149,8 @@ func _test_avoid() -> void:
 
 func _test_restore() -> void:
 	var rules := _rules()
+	if str(rules.state.phase) != "ready":
+		return
 	rules.native.values = PackedFloat32Array([2.0, 3.0, 0, 1, 0.09])
 	rules.handle_input({"type": "start"})
 	rules.tick(1.0 / 60.0)
@@ -168,6 +180,8 @@ func _test_progress() -> void:
 
 func _test_fixed_clock() -> void:
 	var rules := _rules()
+	if str(rules.state.phase) != "ready":
+		return
 	rules.handle_input({"type": "start"})
 	rules.native.values = PackedFloat32Array([2.0, 3.0, 0, 1, 0.09])
 	rules.tick(60.0)

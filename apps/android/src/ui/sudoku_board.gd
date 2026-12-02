@@ -95,6 +95,23 @@ func _draw() -> void:
 			_text(str(digit), rect.get_center(), cell * 0.54, tint, given)
 			if digit == same_digit and index != selected_index:
 				draw_arc(rect.get_center(), cell * 0.36, 0, TAU, 28, Color(1.0, 0.80, 0.28, 0.8), 2.0, true)
+		else:
+			var notes: Array = rules.notes_for(index)
+			if not notes.is_empty():
+				var note_columns := rules.box_cols() if dimension >= 9 else 2
+				var note_rows := ceili(float(dimension) / float(note_columns))
+				var note_size := maxf(9.0, cell * 0.20)
+				for note_index in notes.size():
+					var note_digit := int(notes[note_index])
+					var note_col := (note_digit - 1) % note_columns
+					var note_row := int((note_digit - 1) / note_columns)
+					if note_row >= note_rows:
+						continue
+					var note_center := rect.position + Vector2(
+						cell * (float(note_col) + 0.5) / float(note_columns),
+						cell * (float(note_row) + 0.5) / float(note_rows)
+					)
+					_text(str(note_digit), note_center, note_size, PlaygroundUI.mix(accent, PlaygroundUI.INK, 0.45))
 		if index in conflict_cells and int(str(rules.state.get("values", ""))[index]) == same_digit:
 			draw_rect(rect.grow(-2.0), Color("#d75c45"), false, maxf(2.0, cell * 0.045), true)
 	var box_rows := rules.box_rows()

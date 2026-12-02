@@ -1,7 +1,7 @@
 class_name KitchenRules
 extends GameSession
 
-const KITCHEN_VERSION := 3
+const KITCHEN_VERSION := 4
 const ORDER_TARGETS := [3, 4, 5]
 
 
@@ -117,7 +117,7 @@ func restore(value: Dictionary) -> bool:
 		if current_step != done_steps.size() or current_step >= steps.size():
 			return false
 	elif phase == "feedback":
-		if done_steps.is_empty() or current_step != done_steps.size() - 1:
+		if done_steps.is_empty() or current_step != done_steps.size() or current_step > steps.size():
 			return false
 	elif phase == "finished":
 		if done_steps.size() != steps.size() or current_step < steps.size():
@@ -281,7 +281,7 @@ func handle_input(action: Dictionary) -> Dictionary:
 			state.phase = "finished"
 			state.stars = _stars(int(state.get("mistakes", 0)))
 	else:
-		state.phase = "cooking"
+		state.phase = "feedback"
 	return {
 		"ok": true,
 		"correct": true,
@@ -366,8 +366,7 @@ func _next() -> Dictionary:
 	if str(state.get("phase", "")) != "feedback":
 		return {"ok": false}
 	var steps: Array = state.get("stepsData", [])
-	var next_index := int(state.get("currentStepIndex", 0)) + 1
-	state.currentStepIndex = next_index
+	var next_index := int(state.get("currentStepIndex", 0))
 	state.feedback = {}
 	if state.players.size() > 1:
 		state.currentPlayer = (int(state.get("currentPlayer", 0)) + 1) % state.players.size()
@@ -654,7 +653,6 @@ static func verify_level(level: Dictionary, ingredients: Array, tools: Array) ->
 	var players := [{
 		"id": "kitchen-check",
 		"name": "小厨师",
-		"age": 8,
 		"avatar": "🦊",
 		"color": "#a35a2d",
 	}]
@@ -662,7 +660,6 @@ static func verify_level(level: Dictionary, ingredients: Array, tools: Array) ->
 		players.append({
 			"id": "kitchen-check-two",
 			"name": "厨房伙伴",
-			"age": 9,
 			"avatar": "🐼",
 			"color": "#5f806e",
 		})
@@ -690,6 +687,10 @@ static func verify_level(level: Dictionary, ingredients: Array, tools: Array) ->
 		var acted: Dictionary = sim.handle_input(action)
 		if not bool(acted.get("ok", false)) or not bool(acted.get("correct", false)):
 			return {"ok": false, "message": "固定菜谱中有一  步没有按顺序完成"}
+		if str(sim.state.get("phase", "")) == "feedback":
+			var next_result: Dictionary = sim.handle_input({"type": "next"})
+			if not bool(next_result.get("ok", false)):
+				return {"ok": false, "message": "固定菜谱讲解后无法继续"}
 	if not str(sim.state.get("phase", "")) in ["finished", "cooking"]:
 		return {"ok": false, "message": "固定菜谱完成后仍未结束"}
 	var summary: Dictionary = sim.result()

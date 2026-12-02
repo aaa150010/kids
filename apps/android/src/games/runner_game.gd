@@ -76,16 +76,17 @@ func _build_screen() -> void:
 	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	field.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content_root.add_child(field)
-	var tools := HBoxContainer.new()
-	tools.alignment = BoxContainer.ALIGNMENT_CENTER
-	tools.add_theme_constant_override("separation", 12)
+	var tools := HFlowContainer.new()
+	tools.alignment = FlowContainer.ALIGNMENT_CENTER
+	tools.add_theme_constant_override("h_separation", 12)
+	tools.add_theme_constant_override("v_separation", 6)
 	var jump_button := PlaygroundUI.button("跳起来", accent, _do_jump, "primary")
 	jump_button.custom_minimum_size = Vector2(180, 56)
 	tools.add_child(jump_button)
 	var slide_button := PlaygroundUI.button("滑过去", accent, _do_slide, "soft")
 	slide_button.custom_minimum_size = Vector2(180, 56)
 	tools.add_child(slide_button)
-	content_root.add_child(tools)
+	set_game_tools(tools)
 
 
 func _process(delta: float) -> void:
@@ -169,7 +170,7 @@ func _show_result() -> void:
 	body.add_theme_constant_override("separation", 12)
 	body.add_child(PlaygroundUI.label("得分 %s" % score, 42, accent, 700))
 	body.add_child(PlaygroundUI.label(
-		"跑出 %s 段路 · 收集 %s 枚金币 · 最高分 %s" % [
+		"跑出 %s 段路 · 收集 %s 枚金币 · 本局最高 %s" % [
 			int(summary.get("distance", 0)),
 			int(summary.get("coins", 0)),
 			maxi(_best_score, score),
@@ -183,7 +184,7 @@ func _show_result() -> void:
 	open_modal("森林小飞跑 · 本局结束", body, [
 		{"text": "再来一局", "icon": "restart", "kind": "soft", "callback": func(): _close_top_modal(); restart_requested.emit()},
 		{"text": "回游戏大厅", "icon": "home", "kind": "primary", "callback": func(): _close_top_modal(); back_requested.emit()},
-	], "本局已自动保存", false)
+	], "退出后本局成绩不会保留", false)
 	Speech.speak("本局跑出 %s 段路，收集 %s 枚金币，得分 %s。" % [int(summary.get("distance", 0)), int(summary.get("coins", 0)), score], "runner-result")
 	AudioFX.play("win")
 
@@ -192,7 +193,7 @@ func show_help() -> void:
 	var lines := [
 		"轻点画面或“跳起来”按钮越过矮木桩，向下滑或点“滑过去”钻过树枝。",
 		"自动向前跑，越跑越快；金币会增加分数，撞到障碍会少一颗心。",
-		"三颗心用完本局结束，最高分会保存在儿童档案里。",
+		"三颗心用完本局结束。落地前按跳跃或滑铲会被记住，落地后会立即接上。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)

@@ -75,9 +75,6 @@ func _build_screen() -> void:
 	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	field.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content_root.add_child(field)
-	var hint := PlaygroundUI.label("拖动云朵飞机移动，飞机会自动开火；红色弹丸要躲开。", 17, PlaygroundUI.INK_SOFT, 600, true)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	content_root.add_child(hint)
 
 
 func _process(delta: float) -> void:
@@ -150,7 +147,7 @@ func _show_result() -> void:
 	body.add_theme_constant_override("separation", 12)
 	body.add_child(PlaygroundUI.label("得分 %s" % score, 42, accent, 700))
 	body.add_child(PlaygroundUI.label(
-		"击落 %s 架 · 到达第 %s 波 · 最高分 %s" % [
+		"击落 %s 架 · 到达第 %s 波 · 本局最高 %s" % [
 			int(summary.get("kills", 0)),
 			int(summary.get("wave", 0)),
 			maxi(_best_score, score),
@@ -160,11 +157,11 @@ func _show_result() -> void:
 		600,
 		true
 	))
-	body.add_child(PlaygroundUI.label("云朵飞机会在下一局重新出发，最高分会保存在本机档案里。", 17, PlaygroundUI.INK_SOFT, 500, true))
+	body.add_child(PlaygroundUI.label("云朵飞机会在下一局重新出发。退出游戏后不会保留本局成绩。", 17, PlaygroundUI.INK_SOFT, 500, true))
 	open_modal("云朵飞行队 · 本局结束", body, [
 		{"text": "再来一局", "icon": "restart", "kind": "soft", "callback": func(): _close_top_modal(); restart_requested.emit()},
 		{"text": "回游戏大厅", "icon": "home", "kind": "primary", "callback": func(): _close_top_modal(); back_requested.emit()},
-	], "本局已自动保存", false)
+	], "退出后本局成绩不会保留", false)
 	Speech.speak("本局得分 %s，击落 %s 架敌机，到达第 %s 波。" % [score, int(summary.get("kills", 0)), int(summary.get("wave", 0))], "shooter-result")
 	AudioFX.play("win")
 
@@ -173,7 +170,7 @@ func show_help() -> void:
 	var lines := [
 		"拖动屏幕控制云朵飞机移动，飞机会自动向上开火。",
 		"红色弹丸和云朵敌机都会扣一颗心；金色和心形补给可以增强火力或回复生命。",
-		"每清完一波敌机，下一波会更快；最高分会保存在儿童档案里。",
+		"每清完一波敌机，下一波会更快；本局得分只在当前这局显示。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)

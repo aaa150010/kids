@@ -162,8 +162,7 @@ func _show_result() -> void:
 		true
 	))
 	if str(engine.state.get("modeId", "")) == "challenge":
-		var record_text := ("新纪录！最高纪录 %s 分" % best) if score > previous_best else ("最高纪录 %s 分" % best)
-		content.add_child(PlaygroundUI.label(record_text, 19, accent, 700, true))
+		content.add_child(PlaygroundUI.label("本局最高 %s 分" % best, 19, accent, 700, true))
 	if int(engine.state.get("bombs", 0)) > 0:
 		content.add_child(PlaygroundUI.label(
 			"遇到 %s 颗炸弹，切到只扣 5 分，不会马上结束，下次躲开它。" % int(engine.state.bombs),
@@ -176,7 +175,7 @@ func _show_result() -> void:
 	open_modal(title, content, [
 		{"text": "再切一局", "icon": "restart", "kind": "soft", "callback": func(): Speech.stop_owner("fruit-slice-result"); _close_top_modal(); restart_requested.emit()},
 		{"text": "回游戏大厅", "icon": "home", "kind": "primary", "callback": func(): Speech.stop_owner("fruit-slice-result"); _close_top_modal(); back_requested.emit()},
-	], "本局已自动保存", false)
+	], "退出后本局成绩不会保留", false)
 	var spoken := "本局得分 %s。切开 %s 个水果，最高连击 %s。" % [
 		score, int(engine.state.sliced), int(engine.state.maxCombo)
 	]
@@ -194,7 +193,7 @@ func begin_lesson(force: bool = false) -> void:
 	lesson_texts = [
 		"水果会从左右下角和底部不同位置抛出，弧线会穿过屏幕中上部。按住手指划过水果即可切开。",
 		"同屏水果会连续补充，连续切中会亮起连击环。金色水果拖出金色光轨，分数更多。",
-		"年龄难度会调整同屏数量、水果大小、飞行速度和炸弹比例；最后几秒会进入不刷炸弹的收尾冲刺。",
+		"难度会调整同屏数量、水果大小、飞行速度和炸弹比例；最后几秒会进入不刷炸弹的收尾冲刺。",
 	]
 	_lesson_icons = ["play", "star", "pause"]
 	_show_lesson_page(0)

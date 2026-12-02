@@ -40,7 +40,7 @@ func create_session(context: Dictionary) -> Dictionary:
 		"selected": -1, "mistakes": 0, "hints": 0, "reported": false,
 		"undos": 0, "hintsMax": maxi(0, int(context.get("hintsMax", 3))),
 		"undosMax": maxi(0, int(context.get("undosMax", 3))),
-		"lastNumber": 0, "hintCell": -1, "hintPreview": {}, "undo": [],
+		"lastNumber": 0, "hintCell": -1, "hintPreview": {}, "undo": [], "notes": {},
 	}, true)
 	return state
 
@@ -95,6 +95,22 @@ func restore(value: Dictionary) -> bool:
 		state.undo = []
 	if not state.get("hintPreview") is Dictionary:
 		state.hintPreview = {}
+	var notes_value: Variant = state.get("notes", {})
+	var clean_notes: Dictionary = {}
+	if notes_value is Dictionary:
+		for key in notes_value.keys():
+			var position := _strict_int(key)
+			var note_values: Variant = notes_value[key]
+			if position < 0 or position >= dimension * dimension or not note_values is Array:
+				continue
+			var clean_digits: Array = []
+			for raw_digit in note_values:
+				var note_digit := _strict_int(raw_digit)
+				if note_digit >= 1 and note_digit <= dimension and not note_digit in clean_digits:
+					clean_digits.append(note_digit)
+			if not clean_digits.is_empty():
+				clean_notes[str(position)] = clean_digits
+	state.notes = clean_notes
 	return true
 
 
@@ -141,6 +157,7 @@ func set_number(digit: int) -> Dictionary:
 	state.lastNumber = digit
 	state.hintCell = -1
 	state.hintPreview = {}
+	state.notes.erase(str(position))
 	if digit > 0 and conflicts(position, digit):
 		state.mistakes = int(state.mistakes) + 1
 		_push_undo(before)
@@ -301,6 +318,7 @@ func _cell_snapshot() -> Dictionary:
 		"hints": int(state.get("hints", 0)),
 		"lastNumber": int(state.get("lastNumber", 0)),
 		"hintCell": int(state.get("hintCell", -1)),
+		"notes": state.get("notes", {}).duplicate(true),
 	}
 
 
@@ -312,6 +330,8 @@ func _restore_cell_snapshot(value: Dictionary) -> void:
 	state.lastNumber = int(value.get("lastNumber", 0))
 	state.hintCell = int(value.get("hintCell", -1))
 	state.hintPreview = {}
+	var notes_value: Variant = value.get("notes", {})
+	state.notes = notes_value.duplicate(true) if notes_value is Dictionary else {}
 
 
 func _push_undo(value: Dictionary) -> void:
@@ -326,5 +346,51 @@ func clear_cell() -> Dictionary:
 	if position < 0 or is_given(position):
 		return {"ok": false, "message": "先选一个自己填的格子"}
 	return set_number(0)
+
+
+func toggle_candidate(digit: int) -> Dictionary:
+	if str(state.get("phase", "")) != "playing":
+		return {"ok": false, "message": "这一局已经完成啦"}
+	var position := int(state.get("selected", -1))
+	if position < 0 or is_given(position):
+		return {"ok": false, "message": "先选一个空格，再写候选数"}
+	if digit < 1 or digit > size():
+		return {"ok": false}
+	if str(state.get("values", ""))[position] != "0":
+		return {"ok": false, "message": "这一格已经填了数字，先擦掉再记候选数"}
+	if conflicts(position, digit):
+		return {"ok": false, "message": "%s 已经出现在这一行、列或小宫里，不是可用候选。" % digit}
+	var notes: Dictionary = state.get("notes", {}).duplicate(true)
+	var key := str(position)
+	var values: Array = notes.get(key, []).duplicate()
+	if digit in values:
+		values.erase(digit)
+	else:
+		values.append(digit)
+		values.sort()
+	if values.is_empty():
+		notes.erase(key)
+	else:
+		notes[key] = values
+	state.notes = notes
+	return {"ok": true, "added": digit in values, "position": position, "digit": digit, "candidates": values}
+
+
+func notes_for(position: int) -> Array:
+	var notes: Variant = state.get("notes", {})
+	if not notes is Dictionary:
+		return []
+	var values: Variant = notes.get(str(position), [])
+	return values.duplicate() if values is Array else []
+
+
+func _strict_int(value: Variant) -> int:
+	if value is int:
+		return int(value)
+	if value is float and is_finite(float(value)) and is_equal_approx(float(value), float(int(value))):
+		return int(value)
+	if value is String and value.is_valid_int():
+		return int(value)
+	return -1
 
 

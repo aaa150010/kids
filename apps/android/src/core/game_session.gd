@@ -48,12 +48,9 @@ func restore(value: Dictionary) -> bool:
 		if not player is Dictionary:
 			return false
 		var player_id := str(player.get("id", ""))
-		if player_id.is_empty() or seen_ids.has(player_id) or str(player.get("name", "")).strip_edges().is_empty():
+		if player_id.is_empty() or seen_ids.has(player_id):
 			return false
 		seen_ids[player_id] = true
-		var age_value: Variant = player.get("age", 0)
-		if not (age_value is int or age_value is float) or int(age_value) not in range(6, 13):
-			return false
 	state = value.duplicate(true)
 	state.snapshotVersion = 2
 	random = SessionRng.new(int(state.get("seed",1)), int(str(state.get("rngState","0"))))

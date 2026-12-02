@@ -65,7 +65,9 @@ func _start_new_run() -> void:
 
 func _build_screen() -> void:
 	var layout := VBoxContainer.new()
-	layout.add_theme_constant_override("separation", 8)
+	layout.add_theme_constant_override("separation", 4)
+	layout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	layout.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	hud = ArcadeHud.new()
 	hud.configure(FALLBACK_TITLE, accent, soft_accent)
 	hud.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -188,7 +190,7 @@ func _show_result() -> void:
 		true
 	))
 	content.add_child(PlaygroundUI.label(
-		("新纪录！最高分 %s" % best) if score > _previous_best else ("最高分 %s" % best),
+		"本局最高分 %s" % best,
 		18,
 		PlaygroundUI.INK_SOFT,
 		500,
@@ -197,8 +199,8 @@ func _show_result() -> void:
 	open_modal("地鼠回家啦", content, [
 		{"text": "再敲一轮", "icon": "restart", "kind": "soft", "callback": func(): Speech.stop_owner("mole-result"); _close_top_modal(); restart_requested.emit()},
 		{"text": "回游戏大厅", "icon": "home", "kind": "primary", "callback": func(): Speech.stop_owner("mole-result"); _close_top_modal(); back_requested.emit()},
-	], "本局已自动保存", false)
-	Speech.speak("草帽地鼠结束啦，得分 %s，最高分 %s。" % [score, best], "mole-result")
+	], "退出后本局成绩不会保留", false)
+	Speech.speak("草帽地鼠结束啦，本局得分 %s。" % score, "mole-result")
 	AudioFX.play("win")
 	FeedbackKit.haptic(14)
 

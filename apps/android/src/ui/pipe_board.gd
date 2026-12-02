@@ -154,6 +154,8 @@ func _gui_input(event: InputEvent) -> void:
 		if event.index != _touch_index and not event.pressed:
 			return
 		if event.pressed:
+			if _touch_index >= 0:
+				return
 			_touch_index = event.index
 			_pressing = true
 			_press_point = event.position
@@ -170,6 +172,8 @@ func _gui_input(event: InputEvent) -> void:
 		if Time.get_ticks_msec() - _last_touch_msec < 500:
 			return
 		if event.pressed:
+			if _touch_index >= 0:
+				return
 			_pressing = true
 			_press_point = event.position
 		else:

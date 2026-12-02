@@ -7,7 +7,7 @@ const FALLBACK_TITLE := "小小厨房"
 const FALLBACK_ACCENT := "#9b653d"
 const FALLBACK_SOFT := "#f4e7da"
 const BAND_LABELS := {"easy": "轻松", "normal": "标准", "challenge": "挑战"}
-const BAND_AGES := {"easy": "推荐 6–7 岁", "normal": "推荐 7–9 岁", "challenge": "推荐 10–12 岁"}
+const BAND_NOTES := {"easy": "短菜谱", "normal": "标准工序", "challenge": "多道装盘"}
 
 var engine = RULES_SCRIPT.new()
 var field: KitchenField
@@ -15,7 +15,7 @@ var feedback_panel: PanelContainer
 var feedback_title: Label
 var feedback_text: Label
 var next_button: Button
-var cooking_actions: HBoxContainer
+var cooking_actions: HFlowContainer
 var soft_accent := Color(FALLBACK_SOFT)
 var view := "map"
 var _levels_cache: Array = []
@@ -41,34 +41,9 @@ func _ready() -> void:
 		players = players.slice(0, 2)
 	mode_id = "adventure" if players.size() <= 1 else "classic"
 	_load_data()
-	SaveStore.set_context(game_id, mode_id, players.map(func(player): return str(player.id)))
 	build_shell()
 	pause_changed.connect(_on_pause_changed)
-	var stored := SaveStore.load_state(game_id, players.map(func(player): return str(player.id)))
-	var had_stored := not stored.is_empty()
-	stored.modeId = mode_id
-	if had_stored and engine.restore(stored):
-		players = engine.state.players.duplicate(true)
-		level_id = int(engine.state.get("levelNumber", engine.state.get("levelId", 1)))
-		view = str(engine.state.get("view", "kitchen"))
-		_result_visible = false
-		if str(engine.state.get("phase", "")) == "finished" and not bool(stored.get("resume", true)):
-			_show_map()
-			return
-		if view == "map":
-			_show_map()
-			return
-		_build_game()
-		_render(false)
-		if str(engine.state.get("phase", "")) == "finished":
-			call_deferred("_show_result")
-		return
 	engine.state = {}
-	var recovery_level := int(stored.get("levelId", 0)) if had_stored else 0
-	if recovery_level >= 1 and recovery_level <= _mode_levels().size():
-		if _start_level(recovery_level, false):
-			show_toast("上次的厨房记录不完整，已从这张订单开头重新准备。", 3.0)
-			return
 	_show_map()
 
 
@@ -127,19 +102,11 @@ func _level_for(number: int) -> Dictionary:
 
 
 func _level_unlocked(number: int) -> bool:
-	if mode_id == "classic":
-		return true
-	if players.is_empty():
-		return false
-	return SaveStore.level_unlocked(str(players[0].id), game_id, number, mode_id)
+	return number >= 1 and number <= _mode_levels().size()
 
 
 func _stars_for(number: int) -> int:
-	var stars := 0
-	for player in players:
-		var lesson := SaveStore.learning(str(player.id), game_id, mode_id)
-		stars = maxi(stars, int(lesson.get("stars", {}).get(str(number), 0)))
-	return clampi(stars, 0, 3)
+	return 0
 
 
 func _can_resume_level(number: int) -> bool:
@@ -156,21 +123,9 @@ func _show_map() -> void:
 	Speech.stop()
 	view = "map"
 	_result_visible = false
+	set_game_tools(null)
+	set_stage_status("")
 	PlaygroundUI.clear(content_root)
-	var heading := HBoxContainer.new()
-	heading.add_theme_constant_override("separation", 12)
-	var copy := VBoxContainer.new()
-	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	copy.add_theme_constant_override("separation", 2)
-	copy.add_child(PlaygroundUI.label("今天做哪一张小订单？", 30, accent, 700, true))
-	var subtitle := "一个人按菜谱拿食材、加工、装盘，每一步都留下解释。"
-	if mode_id == "classic":
-		subtitle = "两位小厨师轮流完成一步，共享订单和分数；没有输赢。"
-	copy.add_child(PlaygroundUI.label(subtitle, 18, PlaygroundUI.INK_SOFT, 500, true))
-	heading.add_child(copy)
-	heading.add_child(PlaygroundUI.chip("18 张单人订单" if mode_id == "adventure" else "6 张合作订单", accent))
-	heading.add_child(PlaygroundUI.semantic_icon_button("rules", "怎么玩", accent, show_help, "soft"))
-	content_root.add_child(heading)
 	if not _catalog_issues.is_empty():
 		var warning := PlaygroundUI.panel(PlaygroundUI.mix(soft_accent, Color.WHITE, 0.26), 16, PlaygroundUI.mix(accent, Color.WHITE, 0.45), 1)
 		warning.add_child(PlaygroundUI.label("厨房菜谱有 %s 处需要检查，暂时只显示可玩的订单。" % _catalog_issues.size(), 16, PlaygroundUI.INK_SOFT, 600, true))
@@ -188,7 +143,7 @@ func _show_map() -> void:
 			entries.append({
 				"id": number,
 				"title": str(level.get("dish", "今日小菜")),
-				"subtitle": "%s · %s · %s 步" % [str(BAND_LABELS.get(str(level.get("band", "")), "练习")), str(BAND_AGES.get(str(level.get("band", "")), "")), level.get("steps", []).size()],
+				"subtitle": "%s · %s · %s 步" % [str(BAND_LABELS.get(str(level.get("band", "")), "练习")), str(BAND_NOTES.get(str(level.get("band", "")), "")), level.get("steps", []).size()],
 				"locked": not _level_unlocked(number),
 				"stars": _stars_for(number),
 				"in_progress": _can_resume_level(number),
@@ -197,7 +152,7 @@ func _show_map() -> void:
 		browser.configure(entries, {
 			"accent": accent,
 			"title": "选择一张厨房订单",
-			"subtitle": "先看菜谱的下一步，再点食材、加工动作或小盘子。",
+			"subtitle": "按菜谱拿食材、加工、装盘。两位小厨师会轮流完成一顿饭。",
 		})
 		browser.entry_selected.connect(func(number: Variant): _choose_level(int(number)))
 		content_root.add_child(browser)
@@ -220,9 +175,23 @@ func _choose_level(number: int) -> void:
 		_save("继续上一张厨房订单")
 		return
 	if str(engine.state.get("phase", "")) in ["cooking", "feedback"]:
-		guard_level_switch(number, func(): _start_level(number, true), func(): _resume_level(number))
+		_confirm_switch_level(number)
 		return
 	_start_level(number, true)
+
+
+func _confirm_switch_level(number: int) -> void:
+	var copy := PlaygroundUI.label(
+		"当前菜谱还没有完成。继续这一单，或结束当前烹饪并从头开始第 %s 单。" % number,
+		19,
+		PlaygroundUI.INK_SOFT,
+		500,
+		true
+	)
+	open_modal("这一单还没完成", copy, [
+		{"text": "继续本单", "kind": "primary", "callback": func(): _close_top_modal()},
+		{"text": "换一单", "kind": "soft", "callback": func(): _close_top_modal(); _start_level(number, true)},
+	], "当前烹饪状态只在本次游玩中保留")
 
 
 func _resume_level(number: int) -> void:
@@ -237,7 +206,7 @@ func _resume_level(number: int) -> void:
 
 func _start_level(number: int, announce: bool = true) -> bool:
 	if players.is_empty():
-		show_toast("先选择小朋友，再来做菜。")
+		show_toast("先选择一个单人或双人玩法，再来做菜。")
 		return false
 	var level := _level_for(number)
 	if level.is_empty():
@@ -295,12 +264,13 @@ func _build_game() -> void:
 	field.action_requested.connect(_on_field_action)
 	field.set_paused(paused)
 	content_root.add_child(field)
-	cooking_actions = HBoxContainer.new()
-	cooking_actions.alignment = BoxContainer.ALIGNMENT_CENTER
-	cooking_actions.add_theme_constant_override("separation", 10)
+	cooking_actions = HFlowContainer.new()
+	cooking_actions.alignment = FlowContainer.ALIGNMENT_CENTER
+	cooking_actions.add_theme_constant_override("h_separation", 10)
+	cooking_actions.add_theme_constant_override("v_separation", 6)
 	cooking_actions.add_child(PlaygroundUI.semantic_icon_button("listen", "听这一步", accent, _listen_current_step, "soft"))
 	cooking_actions.add_child(PlaygroundUI.semantic_icon_button("hint", "看提示", accent, _show_hint, "soft"))
-	content_root.add_child(cooking_actions)
+	set_game_tools(cooking_actions)
 	feedback_panel = PlaygroundUI.panel(PlaygroundUI.mix(soft_accent, Color.WHITE, 0.20), 22, PlaygroundUI.mix(accent, Color.WHITE, 0.36), 2)
 	feedback_panel.custom_minimum_size.y = 156
 	var feedback_column := VBoxContainer.new()
@@ -334,8 +304,10 @@ func _render(_animated: bool = true) -> void:
 		return
 	var feedback_data: Dictionary = engine.state.get("feedback", {})
 	var feedback := not feedback_data.is_empty()
+	var step_index := int(engine.state.get("currentStepIndex", 0))
+	var step_total := int(engine.state.get("stepsData", []).size())
 	feedback_panel.visible = feedback
-	cooking_actions.visible = str(engine.state.get("phase", "")) != "finished"
+	cooking_actions.visible = not feedback
 	if feedback:
 		feedback_title.text = "这一小步做好了，接着做下一步"
 		var held := engine.held_item()
@@ -347,7 +319,15 @@ func _render(_animated: bool = true) -> void:
 			str(feedback_data.get("title", "按菜谱完成一步")),
 			str(feedback_data.get("explanation", "")),
 		]
-		next_button.visible = false
+		next_button.visible = true
+		next_button.text = "查看成绩" if step_index >= step_total else "下一步"
+		var level_data: Dictionary = engine.state.get("levelData", {})
+		set_stage_status("第 %s 张 · %s ｜ 已完成 %s / %s 步" % [
+			level_id,
+			str(level_data.get("dish", "厨房订单")),
+			mini(step_index + 1, step_total),
+			step_total,
+		])
 	else:
 		var step := engine.current_step()
 		if not step.is_empty():
@@ -356,6 +336,14 @@ func _render(_animated: bool = true) -> void:
 			if not held.is_empty():
 				hold_copy = " · 工作台：%s" % str(held.get("name", "食材"))
 			field.show_notice("下一步：%s%s" % [str(step.get("label", "看菜谱")), hold_copy], 2.0)
+			var level_data: Dictionary = engine.state.get("levelData", {})
+			set_stage_status("第 %s 张 · %s ｜ 第 %s / %s 步 · %s" % [
+				level_id,
+				str(level_data.get("dish", "厨房订单")),
+				mini(step_index + 1, step_total),
+				step_total,
+				str(step.get("label", "看菜谱")),
+			])
 	field.queue_redraw()
 
 
@@ -461,50 +449,16 @@ func _speak_feedback() -> void:
 	Speech.speak("%s。%s" % [str(feedback.get("title", "做好一步")), str(feedback.get("explanation", ""))], "kitchen-feedback")
 
 
-func _save(note: String = "实时自动保存厨房进度", resume: bool = true) -> void:
-	if engine.state.is_empty() or players.is_empty():
-		return
-	_record_completion_if_needed()
-	engine.state.view = view
-	SaveStore.save_state(
-		game_id,
-		str(players[0].id),
-		engine.snapshot(),
-		note,
-		resume and (view == "map" or str(engine.state.get("phase", "")) in ["cooking", "feedback"])
-	)
+func _save(_note: String = "实时自动保存厨房进度", _resume: bool = true) -> void:
+	if not engine.state.is_empty():
+		engine.state.view = view
 
 
 func _record_completion_if_needed() -> bool:
 	if engine.state.is_empty() or str(engine.state.get("phase", "")) != "finished":
 		return false
-	if bool(engine.state.get("reported", false)):
-		return false
-	var summary := engine.result()
-	var stars := int(summary.get("stars", 0))
-	var outcome := "win" if mode_id == "adventure" and stars > 0 else "played"
-	var all_recorded := true
-	for player in players:
-		var player_id := str(player.get("id", ""))
-		if player_id.is_empty():
-			continue
-		if mode_id == "adventure":
-			SaveStore.complete_level(player_id, game_id, level_id, stars, mode_id)
-		var recorded := SaveStore.record_outcome(
-			player_id,
-			game_id,
-			outcome,
-			int(summary.get("score", 0)),
-			int(summary.get("correct", 0)),
-			int(summary.get("answered", 0)),
-			{"logic": {"correct": int(summary.get("correct", 0)), "answered": int(summary.get("answered", 0))}},
-			str(engine.state.get("sessionId", "kitchen"))
-		)
-		if not recorded:
-			all_recorded = false
-	if all_recorded:
-		engine.state.reported = true
-	return all_recorded
+	engine.state.reported = true
+	return true
 
 
 func _show_result() -> void:
@@ -513,8 +467,7 @@ func _show_result() -> void:
 	var summary := engine.result()
 	if summary.is_empty():
 		return
-	if _record_completion_if_needed():
-		_save("厨房成绩已保存", false)
+	_record_completion_if_needed()
 	if _result_visible:
 		return
 	_result_visible = true
@@ -562,7 +515,7 @@ func _show_result() -> void:
 	var spoken := "小小厨房出餐啦，完成 %s 步，得到 %s 颗星。" % [int(summary.get("answered", 0)), int(summary.get("stars", 0))]
 	if mode_id == "classic" and players.size() >= 2:
 		spoken = "%s和%s一起完成了这张厨房订单，成品共享。" % [
-			str(players[0].get("name", "小朋友")),
+			str(players[0].get("name", "玩家")),
 			str(players[1].get("name", "小伙伴")),
 		]
 	Speech.speak(spoken, "kitchen-result")
@@ -596,7 +549,7 @@ func show_help() -> void:
 	var lines := [
 		"上方菜谱会亮出下一步；先看它需要哪种食材、加工动作还是装盘。",
 		"从食材架点正确食材，到加工台点正确动作，做好后点小盘子装盘。",
-		"拿到的食材会留在工作台，做完一步会接着进入下一步；两位小朋友合作时每完成一步就换人。",
+		"拿到的食材会留在工作台，做完一步后阅读解释并手动继续；两位玩家合作时每完成一步就换人。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 12)

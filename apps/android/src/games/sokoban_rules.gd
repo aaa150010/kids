@@ -39,9 +39,9 @@ func create_session(context: Dictionary) -> Dictionary:
 		validation = {"ok": false, "message": "这一关的仓库类型和当前游戏模式不一致"}
 	var players_value: Variant = context.get("players", [])
 	if mode_id == "classic" and (not players_value is Array or players_value.size() < 2):
-		validation = {"ok": false, "message": "双人仓库需要两位小朋友"}
+		validation = {"ok": false, "message": "双人仓库需要两位玩家"}
 	if mode_id == "adventure" and players_value is Array and players_value.size() > 1:
-		validation = {"ok": false, "message": "单人仓库只能选择一位小朋友"}
+		validation = {"ok": false, "message": "单人仓库只能选择一位玩家"}
 	level_definition = level.duplicate(true)
 	if not bool(validation.get("ok", false)):
 		state.merge({
@@ -612,8 +612,8 @@ func current_player_index() -> int:
 func _player_name(seat: int) -> String:
 	var players_value: Variant = state.get("players", [])
 	if players_value is Array and seat >= 0 and seat < players_value.size() and players_value[seat] is Dictionary:
-		return str(players_value[seat].get("name", "小朋友"))
-	return "小朋友"
+		return str(players_value[seat].get("name", "玩家"))
+	return "玩家"
 
 
 func is_cooperative() -> bool:

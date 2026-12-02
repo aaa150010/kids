@@ -84,7 +84,9 @@ func _new_session() -> void:
 
 func _build_ui() -> void:
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 8)
+	root.add_theme_constant_override("separation", 4)
+	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	hud = ArcadeHud.new()
 	hud.configure(FALLBACK_TITLE, accent, soft_accent)
 	hud.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -102,8 +104,8 @@ func _build_ui() -> void:
 	tools.add_child(PlaygroundUI.semantic_icon_button("hint", "提示", accent, _show_hint, "soft", 17))
 	tools.add_child(PlaygroundUI.semantic_icon_button("shuffle", "洗牌", accent, _shuffle, "soft", 17))
 	tools.add_child(PlaygroundUI.semantic_icon_button("restart", "重开", accent, _confirm_restart, "ghost", 17))
-	root.add_child(tools)
 	set_content(root)
+	set_game_tools(tools)
 	_refresh()
 
 
@@ -209,12 +211,12 @@ func _show_result() -> void:
 			int(engine.state.get("hints", 0)),
 		], 20, PlaygroundUI.INK, 600, true))
 	content.add_child(PlaygroundUI.label(
-		("新纪录！最高 %s 分" if score > previous else "最高纪录 %s 分") % best,
+		"本局最高 %s 分" % best,
 		18, accent, 700, true))
 	open_modal("图案连连看收工", content, [
 		{"text": "再玩一局", "icon": "restart", "kind": "soft", "callback": func(): _close_top_modal(); restart_requested.emit()},
 		{"text": "回游戏大厅", "icon": "home", "kind": "primary", "callback": func(): _close_top_modal(); back_requested.emit()},
-	], "本局已自动保存", false)
+	], "退出后本局成绩不会保留", false)
 	AudioFX.play("win")
 	Speech.speak("本局得分 %s，连成 %s 对图案。" % [score, int(engine.state.get("pairs", 0))], "link-result")
 

@@ -130,12 +130,13 @@ static func jungle_piece(kind: String) -> Texture2D:
 	return result
 
 
-static func profile_picture(profile: Dictionary, minimum: Vector2 = Vector2(42, 42)) -> Control:
-	var token := str(profile.get("avatar", "🦊"))
-	var name := str(AVATAR_NAMES.get(token, profile.get("name", "小朋友")))
-	var tint := _safe_color(str(profile.get("color", "#d56c29")))
+static func seat_picture(seat: Dictionary, minimum: Vector2 = Vector2(42, 42)) -> Control:
+	var token := str(seat.get("avatar", "circle"))
+	var name := str(AVATAR_NAMES.get(token, seat.get("name", "玩家")))
+	var kind := "shape" if token in ["circle", "diamond"] else "animal"
+	var tint := _safe_color(str(seat.get("color", "#d56c29")))
 	var glyph := OriginalGlyph.new()
-	glyph.configure(name, token, "animal", tint, false, minimum)
+	glyph.configure(name, token, kind, tint, false, minimum)
 	return glyph
 
 

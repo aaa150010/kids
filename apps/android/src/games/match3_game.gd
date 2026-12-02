@@ -86,7 +86,9 @@ func _new_session() -> void:
 
 func _build_ui() -> void:
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 8)
+	root.add_theme_constant_override("separation", 4)
+	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	hud = ArcadeHud.new()
 	hud.configure(FALLBACK_TITLE, accent, soft_accent)
 	hud.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -104,14 +106,17 @@ func _build_ui() -> void:
 	tools.add_child(PlaygroundUI.semantic_icon_button("hint", "提示", accent, _show_hint, "soft", 17))
 	tools.add_child(PlaygroundUI.semantic_icon_button("shuffle", "洗牌", accent, _shuffle, "soft", 17))
 	tools.add_child(PlaygroundUI.semantic_icon_button("restart", "重开", accent, _confirm_restart, "ghost", 17))
-	root.add_child(tools)
 	set_content(root)
+	set_game_tools(tools)
 	_refresh()
 
 
 func _process(delta: float) -> void:
 	super._process(delta)
 	if paused or not is_instance_valid(field) or is_input_blocked():
+		return
+	if field.is_resolving():
+		_refresh()
 		return
 	var phase := str(engine.state.get("phase", ""))
 	if phase == "playing":
@@ -143,7 +148,11 @@ func _refresh() -> void:
 
 
 func _on_cell_pressed(index: int) -> void:
-	if is_input_blocked() or _result_visible:
+	if (
+		is_input_blocked()
+		or _result_visible
+		or (field != null and is_instance_valid(field) and field.is_resolving())
+	):
 		return
 	var phase := str(engine.state.get("phase", ""))
 	if phase == "ready":
@@ -158,6 +167,8 @@ func _on_cell_pressed(index: int) -> void:
 	if not bool(result.get("ok", false)):
 		show_toast(str(result.get("message", "这个操作现在不能用")))
 		return
+	if field != null and is_instance_valid(field):
+		field.consume_events(result.get("events", []))
 	SfxMap.play(&"select" if bool(result.get("changed", false)) else &"error")
 	_save("彩糖花园操作保存")
 	_refresh()
@@ -207,12 +218,12 @@ func _show_result() -> void:
 			int(engine.state.get("shuffles", 0)),
 		], 20, PlaygroundUI.INK, 600, true))
 	content.add_child(PlaygroundUI.label(
-		("新纪录！最高 %s 分" if score > previous else "最高纪录 %s 分") % best,
+		"本局最高 %s 分" % best,
 		18, accent, 700, true))
 	open_modal("彩糖花园收工", content, [
 		{"text": "再玩一局", "icon": "restart", "kind": "soft", "callback": func(): _close_top_modal(); restart_requested.emit()},
 		{"text": "回游戏大厅", "icon": "home", "kind": "primary", "callback": func(): _close_top_modal(); back_requested.emit()},
-	], "本局已自动保存", false)
+	], "退出后本局成绩不会保留", false)
 	AudioFX.play("win")
 	Speech.speak("本局得分 %s，消除 %s 颗糖果。" % [score, int(engine.state.get("matches", 0))], "match3-result")
 

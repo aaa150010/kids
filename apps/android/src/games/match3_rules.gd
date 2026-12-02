@@ -168,18 +168,31 @@ func _try_swap(first: int, second: int) -> Dictionary:
 	var value := int(board[first])
 	board[first] = int(board[second])
 	board[second] = value
+	var swapped_board := board.duplicate()
 	var matches := _matches(board)
 	if matches.is_empty():
 		state.board = original
 		state.selected = -1
 		state.hintCells = []
-		return {"ok": true, "changed": true, "swapped": false, "message": "这样交换没有连成三颗"}
+		return {
+			"ok": true,
+			"changed": true,
+			"swapped": false,
+			"message": "这样交换没有连成三颗",
+			"events": [{
+				"type": "invalid_swap",
+				"beforeBoard": original.duplicate(),
+				"swappedBoard": swapped_board,
+				"finalBoard": original.duplicate(),
+			}],
+		}
 	state.board = board
 	state.moves = int(state.get("moves", 0)) + 1
 	state.selected = -1
 	state.hintCells = []
 	var chain := 0
 	var cascade_events: Array = []
+	var stages: Array = []
 	while not matches.is_empty():
 		chain += 1
 		state.combo = chain
@@ -192,10 +205,20 @@ func _try_swap(first: int, second: int) -> Dictionary:
 			cascade_events.append({"type": "special", "count": matches.size(), "chain": chain})
 		state.score = int(state.get("score", 0)) + gained
 		state.waveScore = int(state.get("waveScore", 0)) + gained
+		var matched_board := board.duplicate()
 		for index in matches:
 			if index >= 0 and index < board.size():
 				board[index] = 0
+		var cleared_board := board.duplicate()
 		board = _collapse_and_refill(board)
+		stages.append({
+			"chain": chain,
+			"matches": matches.duplicate(),
+			"gained": gained,
+			"matchedBoard": matched_board,
+			"clearedBoard": cleared_board,
+			"refilledBoard": board.duplicate(),
+		})
 		matches = _matches(board)
 	if chain >= 2:
 		state.cascades = int(state.get("cascades", 0)) + 1
@@ -218,6 +241,15 @@ func _try_swap(first: int, second: int) -> Dictionary:
 		"chain": chain,
 		"score": int(state.score),
 		"combo": int(state.combo),
+		"events": [{
+			"type": "resolution",
+			"first": first,
+			"second": second,
+			"beforeBoard": original.duplicate(),
+			"swappedBoard": swapped_board,
+			"stages": stages,
+			"finalBoard": state.get("board", []).duplicate(),
+		}],
 	}
 
 

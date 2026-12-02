@@ -58,24 +58,15 @@ static func normalize(value: Variant) -> String:
 	return key if key in LEVELS else "auto"
 
 
-static func from_age(age: int) -> String:
-	return "easy" if age <= 7 else "challenge" if age >= 10 else "normal"
-
-
-static func resolve(preference: Variant, players: Array) -> String:
+static func resolve(preference: Variant, _players: Array = []) -> String:
 	var normalized := normalize(preference)
 	if normalized != "auto":
 		return normalized
-	if players.is_empty():
-		return "normal"
-	var youngest := 12
-	for player in players:
-		youngest = mini(youngest, int(player.get("age", 12)))
-	return from_age(youngest)
+	return "normal"
 
 
 static func label(level: String) -> String:
-	return {"easy":"轻松", "normal":"标准", "challenge":"挑战", "auto":"自动"}.get(level, "自动")
+	return {"easy":"轻松", "normal":"标准", "challenge":"挑战", "auto":"标准"}.get(level, "标准")
 
 
 static func definition(game_id: String) -> Dictionary:

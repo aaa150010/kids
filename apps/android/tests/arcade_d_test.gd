@@ -7,7 +7,7 @@ var failures: Array[String] = []
 
 
 func _initialize() -> void:
-	var player := {"id":"arcade-d-child","name":"小飞手","age":8,"avatar":"🦊","color":"#456fa3"}
+	var player := {"id":"arcade-d-child","name":"小飞手","avatar":"🦊","color":"#456fa3"}
 	var shooter_data: Variant = _json("shooter.json")
 	var runner_data: Variant = _json("runner.json")
 	check(shooter_data is Dictionary, "shooter content loads")

@@ -68,7 +68,9 @@ func _start_run() -> void:
 
 func _build_ui() -> void:
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 8)
+	root.add_theme_constant_override("separation", 4)
+	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	hud = ArcadeHud.new()
 	hud.configure(FALLBACK_TITLE, accent, soft_accent)
 	hud.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -77,6 +79,7 @@ func _build_ui() -> void:
 	field.bind(engine)
 	field.charge_pressed.connect(_on_press)
 	field.charge_released.connect(_on_release)
+	field.charge_cancelled.connect(_on_charge_cancelled)
 	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	field.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(field)
@@ -132,6 +135,13 @@ func _on_release() -> void:
 	_refresh()
 
 
+func _on_charge_cancelled() -> void:
+	if engine.state.is_empty():
+		return
+	engine.handle_input({"type": "cancel"})
+	_refresh()
+
+
 func _on_pause_changed(value: bool) -> void:
 	if value:
 		_save("跳跳小方块暂停保存")
@@ -157,11 +167,11 @@ func _show_result() -> void:
 	content.add_theme_constant_override("separation", 10)
 	content.add_child(PlaygroundUI.label("得分 %s" % score, 40, accent, 700))
 	content.add_child(PlaygroundUI.label("跳了 %s 次 · 完美落点 %s 次" % [int(summary.get("jumps", 0)), int(summary.get("perfects", 0))], 20, PlaygroundUI.INK, 600, true))
-	content.add_child(PlaygroundUI.label(("新纪录！最高 %s 分" if score > previous else "最高纪录 %s 分") % maxi(previous, score), 18, accent, 700, true))
+	content.add_child(PlaygroundUI.label("本局最高 %s 分" % maxi(previous, score), 18, accent, 700, true))
 	open_modal("跳跳小方块收工", content, [
 		{"text": "再玩一局", "icon": "restart", "kind": "soft", "callback": func(): _close_top_modal(); restart_requested.emit()},
 		{"text": "回游戏大厅", "icon": "home", "kind": "primary", "callback": func(): _close_top_modal(); back_requested.emit()},
-	], "本局已自动保存", false)
+	], "退出后本局成绩不会保留", false)
 	AudioFX.play("win")
 	Speech.speak("跳跳小方块本局得分 %s，完美落点 %s 次。" % [score, int(summary.get("perfects", 0))], "jump-result")
 
@@ -174,7 +184,7 @@ func begin_lesson(force: bool = false) -> void:
 	lesson_texts = [
 		"按住屏幕给方块蓄力，松手后它就会跳出去。",
 		"蓄力越久跳得越远，落在平台中心会得到完美落点奖励。",
-		"掉到花园外面就结束这一局，最高分会留在本机。",
+		"掉到花园外面就结束这一局。后台切换或弹窗会取消正在蓄力的跳跃。",
 	]
 	_lesson_icons = ["play", "next", "check"]
 	call("_show_lesson_page", 0)

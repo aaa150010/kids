@@ -194,6 +194,7 @@ func _draw() -> void:
 	_draw_stars()
 	_draw_patrols()
 	_draw_player()
+	_draw_partner_goal()
 	_draw_dpad()
 	_draw_hint()
 
@@ -329,6 +330,18 @@ func _draw_player() -> void:
 	draw_circle(center + Vector2(-rect.size.x * 0.07, -rect.size.y * 0.08), maxf(1.4, rect.size.x * 0.026), Color("#503c2d"))
 	draw_circle(center + Vector2(rect.size.x * 0.07, -rect.size.y * 0.08), maxf(1.4, rect.size.x * 0.026), Color("#503c2d"))
 	draw_line(center + Vector2(-rect.size.x * 0.05, rect.size.y * 0.02), center + Vector2(rect.size.x * 0.05, rect.size.y * 0.02), Color("#7b4f3a"), maxf(1.2, rect.size.x * 0.022), true)
+
+
+func _draw_partner_goal() -> void:
+	if str(state.get("modeId", "")) != "classic":
+		return
+	var used := int(state.get("partnerAssistsUsed", 0))
+	var maximum := maxi(1, int(state.get("partnerAssistMax", 2)))
+	var complete := bool(state.get("partnerGoalComplete", false))
+	var rect := Rect2(_map_rect.position + Vector2(14, 12), Vector2(150, 32))
+	var tint := Color("#4e8f5b") if complete else Color("#f0c85c")
+	draw_style_box(PlaygroundUI.style(Color(1, 1, 1, 0.92), 13, tint, 2), rect)
+	_text("伙伴指引 %s/%s%s" % [used, maximum, " · 完成" if complete else ""], rect.get_center(), 13, accent.darkened(0.18))
 
 
 func _draw_dpad() -> void:

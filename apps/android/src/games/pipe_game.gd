@@ -6,11 +6,10 @@ const FALLBACK_TITLE := "水管工坊"
 const FALLBACK_ACCENT := "#2b7d76"
 const FALLBACK_SOFT := "#dcefec"
 const BAND_LABELS := {"easy": "轻松花圃", "normal": "标准花园", "challenge": "挑战庭院"}
-const BAND_AGES := {"easy": "推荐 6–7 岁", "normal": "推荐 7–9 岁", "challenge": "推荐 10–12 岁"}
+const BAND_NOTES := {"easy": "短支路", "normal": "完整花园", "challenge": "多路供水"}
 
 var engine := PipeRules.new()
 var board: PipeBoard
-var game_header: Control
 var game_tools: Control
 var status: Label
 var view := "map"
@@ -33,31 +32,9 @@ func _ready() -> void:
 	if mode_id not in ["adventure", "classic"]:
 		mode_id = "adventure" if players.size() <= 1 else "classic"
 	levels_loaded()
-	SaveStore.set_context(game_id, mode_id, players.map(func(player): return str(player.id)))
 	build_shell()
-	var stored := SaveStore.load_state(game_id, players.map(func(player): return str(player.id)))
-	var had_stored := not stored.is_empty()
-	stored.modeId = mode_id
-	if stored.get("players") is Array and engine.restore(stored):
-		players = engine.state.players.duplicate(true)
-		level_id = int(engine.state.get("levelId", 1))
-		view = str(engine.state.get("view", "board"))
-		if engine.state.phase == "finished" and not bool(stored.get("resume", true)):
-			_show_map()
-		elif view == "map":
-			_show_map()
-		else:
-			_build_board()
-			_refresh()
-			call_deferred("begin_lesson")
-	else:
-		engine.state = {}
-		var recovery_level := int(stored.get("levelId", 0)) if had_stored else 0
-		if recovery_level >= 1 and recovery_level <= levels_loaded().size():
-			if _start_level(recovery_level, int(stored.get("retries", 0))):
-				show_toast("上次的水管存档不完整，已从第 %s 关开头重新开始。" % recovery_level, 3.0)
-		else:
-			_show_map()
+	engine.state = {}
+	_show_map()
 
 
 func preview_ready() -> void:
@@ -86,6 +63,8 @@ func _level_for(number: int) -> Dictionary:
 func _show_map() -> void:
 	view = "map"
 	_result_visible = false
+	set_game_tools(null)
+	set_stage_status("")
 	Speech.stop()
 	PlaygroundUI.clear(content_root)
 	var levels := levels_loaded()
@@ -98,99 +77,41 @@ func _show_map() -> void:
 		empty.add_child(empty_box)
 		content_root.add_child(empty)
 		return
-	var heading := HBoxContainer.new()
-	heading.add_theme_constant_override("separation", 12)
-	var title := PlaygroundUI.label("今天去哪个花园？", 30, accent, 700, true)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	heading.add_child(title)
-	heading.add_child(PlaygroundUI.chip("36 座小花园", accent))
-	heading.add_child(PlaygroundUI.semantic_icon_button("rules", "怎么玩", accent, show_help, "soft"))
-	content_root.add_child(heading)
-	var mode_copy := "一个人顺着水流，把每座花圃都浇开花。" if mode_id == "adventure" else "两个人轮流转动同一套水管，一起把花园浇开花，不比较输赢。"
-	if players.size() == 2:
-		mode_copy = "%s 和 %s 一起合作。每次转动后换另一位小伙伴。" % [
-			str(players[0].get("name", "小朋友")),
-			str(players[1].get("name", "小伙伴")),
-		]
-	content_root.add_child(PlaygroundUI.label(mode_copy, 18, PlaygroundUI.INK_SOFT, 500, true))
-	var scroll := SmoothScrollContainer.create()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	var groups := VBoxContainer.new()
-	groups.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	groups.add_theme_constant_override("separation", 18)
-	for band in ["easy", "normal", "challenge"]:
-		groups.add_child(_map_group(band, levels))
-	scroll.add_child(groups)
-	content_root.add_child(scroll)
+	var entries: Array = []
+	for index in levels.size():
+		var level: Dictionary = levels[index]
+		var number := index + 1
+		var band := str(level.get("band", ""))
+		entries.append({
+			"id": number,
+			"title": str(level.get("title", "花园")),
+			"subtitle": "%s · %s" % [
+				str(BAND_LABELS.get(band, "花园")),
+				str(BAND_NOTES.get(band, "供水路线")),
+			],
+			"locked": not _level_unlocked(number),
+			"stars": _level_stars(number),
+			"in_progress": _can_resume_level(number),
+		})
+	var browser := GameBrowser.new()
+	browser.configure(entries, {
+		"accent": accent,
+		"title": "花园水管图",
+		"subtitle": "一条条转动水管，把水流送到每朵花。两个人会轮流检查路线。",
+	})
+	browser.entry_selected.connect(func(number: Variant): _choose_level(int(number)))
+	content_root.add_child(browser)
 	if not engine.state.is_empty():
 		engine.state.view = "map"
 		_save("正在选择花园")
 
 
-func _map_group(band: String, levels: Array) -> Control:
-	var section := VBoxContainer.new()
-	section.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	section.add_theme_constant_override("separation", 10)
-	var label_row := HBoxContainer.new()
-	label_row.add_theme_constant_override("separation", 10)
-	var dot := ColorRect.new()
-	dot.color = PlaygroundUI.mix(accent, Color.WHITE, 0.28 if band == "challenge" else 0.48)
-	dot.custom_minimum_size = Vector2(12, 12)
-	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	label_row.add_child(dot)
-	label_row.add_child(PlaygroundUI.label(str(BAND_LABELS.get(band, band)), 21, accent, 700))
-	label_row.add_child(PlaygroundUI.label(str(BAND_AGES.get(band, "")), 15, PlaygroundUI.INK_SOFT, 500))
-	section.add_child(label_row)
-	var grid := GridContainer.new()
-	var viewport_width := get_viewport_rect().size.x
-	grid.columns = 3 if viewport_width <= 1180.0 else 4 if viewport_width < 1500.0 else 6
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 12)
-	for index in levels.size():
-		var level: Dictionary = levels[index]
-		if str(level.get("band", "")) != band:
-			continue
-		var number := index + 1
-		var unlocked := _level_unlocked(number)
-		var stars := _level_stars(number)
-		var resumable := _can_resume_level(number)
-		var state_text := "先完成前一关" if not unlocked else "可以开始"
-		if unlocked and resumable:
-			state_text = "继续这一关"
-		elif unlocked and stars > 0:
-			state_text = "已获 %s / 3 星" % stars
-		var button := PlaygroundUI.semantic_icon_button(
-			"play" if unlocked else "lock",
-			"第 %s 关\n%s\n%s" % [number, str(level.get("title", "花园")), state_text],
-			accent,
-			_choose_level.bind(number),
-			"soft" if unlocked else "ghost",
-			17
-		)
-		button.custom_minimum_size = Vector2(0, 112)
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.disabled = not unlocked
-		grid.add_child(button)
-	section.add_child(grid)
-	return section
-
-
 func _level_unlocked(number: int) -> bool:
-	if mode_id == "classic":
-		return true
-	if players.is_empty():
-		return false
-	return SaveStore.level_unlocked(str(players[0].id), game_id, number, mode_id)
+	return number >= 1 and number <= levels_loaded().size()
 
 
 func _level_stars(number: int) -> int:
-	var stars := 0
-	for player in players:
-		stars = maxi(stars, int(SaveStore.learning(str(player.id), game_id, mode_id).stars.get(str(number), 0)))
-	return clampi(stars, 0, 3)
+	return 0
 
 
 func _can_resume_level(number: int) -> bool:
@@ -255,22 +176,6 @@ func _start_level(number: int, retries: int = 0) -> bool:
 func _build_board() -> void:
 	view = "board"
 	PlaygroundUI.clear(content_root)
-	game_header = HBoxContainer.new()
-	game_header.add_theme_constant_override("separation", 10)
-	if players.size() >= 2:
-		game_header.add_child(_player_pill(players[0], true))
-		var middle := CenterContainer.new()
-		middle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		middle.add_child(PlaygroundUI.chip("第 %s 关 · %s" % [level_id, engine.level_title()], accent))
-		game_header.add_child(middle)
-		game_header.add_child(_player_pill(players[1], false))
-	else:
-		game_header.add_child(PlaygroundUI.chip("第 %s 关 · %s" % [level_id, engine.level_title()], accent))
-		var spacer := Control.new()
-		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		game_header.add_child(spacer)
-		game_header.add_child(PlaygroundUI.chip("单人引水", accent))
-	content_root.add_child(game_header)
 	board = PipeBoard.new()
 	board.accent = accent
 	board.soft = soft_accent
@@ -281,7 +186,6 @@ func _build_board() -> void:
 	status = PlaygroundUI.label("", 19, PlaygroundUI.INK, 600, true)
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status.custom_minimum_size.y = 44
-	content_root.add_child(status)
 	game_tools = HFlowContainer.new()
 	game_tools.alignment = FlowContainer.ALIGNMENT_CENTER
 	game_tools.add_theme_constant_override("h_separation", 10)
@@ -295,18 +199,8 @@ func _build_board() -> void:
 	var map_button := PlaygroundUI.semantic_icon_button("game", "关卡地图", accent, _show_map, "ghost", 17)
 	map_button.custom_minimum_size = Vector2(142, 48)
 	game_tools.add_child(map_button)
-	content_root.add_child(game_tools)
+	set_game_tools(game_tools)
 	board.bind(engine)
-	_on_immersive_changed(immersive)
-
-
-func _on_immersive_changed(_value: bool) -> void:
-	if game_header != null and is_instance_valid(game_header):
-		game_header.hide()
-	if game_tools != null and is_instance_valid(game_tools):
-		game_tools.show()
-	if status != null and is_instance_valid(status):
-		status.show()
 
 
 func _rotate_pipe(index: int) -> void:
@@ -368,21 +262,16 @@ func _refresh() -> void:
 		]
 	if engine.is_cooperative():
 		water_line = "轮到 %s · %s" % [_player_name(engine.current_player_index()), water_line]
-	status.text = water_line
+	status.text = "第 %s 关 · %s ｜ %s" % [level_id, engine.level_title(), water_line]
+	set_stage_status(status.text)
 	if str(engine.state.get("phase", "")) == "finished" and not _result_visible:
 		call_deferred("_show_result")
 
 
 func _player_name(index: int) -> String:
 	if index >= 0 and index < players.size():
-		return str(players[index].get("name", "小朋友"))
-	return "小朋友"
-
-
-func _extra_topbar_actions(row: HBoxContainer) -> void:
-	var rules := PlaygroundUI.button("规则", accent, show_game_rules, "soft")
-	rules.custom_minimum_size = Vector2(72, 48)
-	row.add_child(rules)
+		return str(players[index].get("name", "玩家"))
+	return "玩家"
 
 
 func show_game_rules() -> void:
@@ -567,13 +456,13 @@ func _show_result() -> void:
 			"kind": "primary",
 			"callback": func(): Speech.stop_owner("pipes-result"); _close_all_game_dialogs(); back_requested.emit(),
 		})
-	open_modal("水管工坊完成", body, actions, "本局已自动保存")
+	open_modal("水管工坊完成", body, actions, "成绩只保留在本局")
 	SfxMap.play(&"win")
 	FeedbackKit.haptic(14)
 	var spoken := "全部花圃都喝到水了。"
 	if mode_id == "classic" and players.size() >= 2:
 		spoken = "%s和%s一起把全部花圃都浇开花啦。" % [
-			str(players[0].get("name", "小朋友")),
+			str(players[0].get("name", "玩家")),
 			str(players[1].get("name", "小伙伴")),
 		]
 	Speech.speak(spoken, "pipes-result")
@@ -582,35 +471,10 @@ func _show_result() -> void:
 func _record_completion_if_needed() -> bool:
 	if engine.state.is_empty() or str(engine.state.get("phase", "")) != "finished":
 		return false
-	if bool(engine.state.get("reported", false)):
-		return false
 	engine.state.reported = true
-	var stars := int(engine.state.get("stars", engine.stars()))
-	for index in players.size():
-		var player_id := str(players[index].id)
-		SaveStore.complete_level(player_id, game_id, level_id, stars, mode_id)
-		SaveStore.record_outcome(
-			player_id,
-			game_id,
-			"win" if mode_id == "adventure" else "played",
-			stars,
-			engine.goal_count(),
-			engine.goal_count(),
-			{"logic": {"correct": engine.goal_count(), "answered": engine.goal_count()}},
-			str(engine.state.get("sessionId", "pipes"))
-		)
 	return true
 
 
-func _save(note: String = "实时自动保存水管进度", resume: bool = true) -> void:
-	if engine.state.is_empty() or players.is_empty():
-		return
-	_record_completion_if_needed()
-	engine.state.view = view
-	SaveStore.save_state(
-		game_id,
-		str(players[0].id),
-		engine.snapshot(),
-		note,
-		resume and str(engine.state.get("phase", "")) == "playing" and view in ["board", "map"]
-	)
+func _save(_note: String = "实时自动保存水管进度", _resume: bool = true) -> void:
+	if not engine.state.is_empty():
+		engine.state.view = view

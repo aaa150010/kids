@@ -8,7 +8,7 @@ const FALLBACK_TITLE := "蟠桃园小卫士"
 const FALLBACK_ACCENT := "#71516b"
 const FALLBACK_SOFT := "#f2e2e9"
 const BAND_LABELS := {"easy": "轻松", "normal": "标准", "challenge": "挑战"}
-const BAND_AGES := {"easy": "推荐 6–7 岁", "normal": "推荐 8–9 岁", "challenge": "推荐 10–12 岁"}
+const BAND_NOTES := {"easy": "入门守园", "normal": "标准守园", "challenge": "高手守园"}
 
 var engine = RULES_SCRIPT.new()
 var field
@@ -91,18 +91,9 @@ func _show_map() -> void:
 	_map_visible = true
 	_result_visible = false
 	field = null
+	set_game_tools(null)
+	set_stage_status("")
 	PlaygroundUI.clear(content_root)
-	var heading := HBoxContainer.new()
-	heading.add_theme_constant_override("separation", 12)
-	var copy := VBoxContainer.new()
-	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	copy.add_theme_constant_override("separation", 2)
-	copy.add_child(PlaygroundUI.label("蟠桃园守园图", 30, accent, 700, true))
-	copy.add_child(PlaygroundUI.label("先收仙露，再点灵植卡和草坪。灵植会自己战斗，石狮子负责最后一道防线。", 18, PlaygroundUI.INK_SOFT, 500, true))
-	heading.add_child(copy)
-	heading.add_child(PlaygroundUI.chip("%s 片桃园" % _level_count(), accent))
-	heading.add_child(PlaygroundUI.semantic_icon_button("rules", "怎么玩", accent, show_help, "soft"))
-	content_root.add_child(heading)
 	if not _catalog_issues.is_empty():
 		var warning := PlaygroundUI.panel(PlaygroundUI.mix(soft_accent, Color.WHITE, 0.25), 16, PlaygroundUI.mix(accent, Color.WHITE, 0.45), 1)
 		warning.add_child(PlaygroundUI.label(
@@ -133,7 +124,7 @@ func _show_map() -> void:
 			"title": str(entry.get("title", "桃园")),
 			"subtitle": "%s · %s · %s 种灵植" % [
 				str(BAND_LABELS.get(str(entry.get("band", "normal")), "标准")),
-				str(BAND_AGES.get(str(entry.get("band", "normal")), "")),
+				str(BAND_NOTES.get(str(entry.get("band", "normal")), "")),
 				str(entry.get("plants", []).size()) if entry.get("plants") is Array else "0",
 			],
 			"locked": not _level_unlocked(number),
@@ -148,8 +139,8 @@ func _show_map() -> void:
 	var browser := GameBrowser.new()
 	browser.configure(entries, {
 		"accent": accent,
-		"title": "选一片桃园",
-		"subtitle": "守住全部波次就能拿到星星；漏进小妖时，石狮子会帮你一次。",
+		"title": "蟠桃园守园图",
+		"subtitle": "收仙露、拖灵植，守住五条桃园路线。",
 	})
 	browser.entry_selected.connect(func(number: Variant): _choose_level(int(number)))
 	content_root.add_child(browser)
@@ -215,7 +206,7 @@ func _start_level(number: int) -> bool:
 		show_toast("桃园数据还没有准备好，暂时不能开园。")
 		return false
 	if players.is_empty():
-		show_toast("先选择小朋友，再来守桃园。")
+		show_toast("桃园关卡还没有准备好，请返回大厅重新选择玩法。")
 		return false
 	var entry := _level_for(number)
 	if entry.is_empty():
@@ -451,7 +442,7 @@ func _show_result() -> void:
 		"守园结束",
 		content,
 		actions,
-		"本局已自动保存",
+		"退出后本局成绩不会保留",
 		false
 	)
 	Speech.speak(
@@ -489,7 +480,7 @@ func _show_rules() -> void:
 		"攻击：青豆芽、冰豆苗和双生豆会自动寻找同一行的小妖；坚果根只负责挡路。",
 		"救急：火椒侠烧掉一整行，仙桃爆炸开周围九格。种下后短暂冒火花才生效。",
 		"防线：小妖走到最左侧时，石狮子会清空这一行一次；已经出动过的行再被突破就失守。",
-		"自动保存：收仙露、种灵植、铲除和每一波战斗都会实时保存；暂停、切后台和回大厅前会补存。",
+		"仙露、灵植、铲除和波次都在当前一局中继续；暂停或切到后台会冻结这一局。",
 	]
 	for index in lines.size():
 		var row := HBoxContainer.new()

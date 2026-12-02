@@ -182,7 +182,6 @@ static func layout_metrics(viewport_size: Vector2) -> Dictionary:
 		"columns": 2 if mode == "compact" else 3 if mode == "standard" else 4,
 		"margin": 16.0 if mode == "compact" else 20.0 if mode == "standard" else 24.0,
 		"gap": 18.0 if mode == "compact" else 24.0,
-		"topbar": 60.0 if mode == "compact" else 64.0,
 		"card_min_width": 300.0,
 		"compact_cards": mode == "compact",
 	}

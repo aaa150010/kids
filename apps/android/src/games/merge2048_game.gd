@@ -11,6 +11,7 @@ var hud: ArcadeHud
 var _save_clock := 0.0
 var _finished := false
 var _best_score := 0
+var _pending_result := false
 
 
 func _ready() -> void:
@@ -78,15 +79,16 @@ func _build_screen() -> void:
 	field.bind(engine)
 	field.action_requested.connect(_on_field_action)
 	content_root.add_child(field)
-	var controls := HBoxContainer.new()
-	controls.alignment = BoxContainer.ALIGNMENT_CENTER
-	controls.add_theme_constant_override("separation", 8)
+	var controls := HFlowContainer.new()
+	controls.alignment = FlowContainer.ALIGNMENT_CENTER
+	controls.add_theme_constant_override("h_separation", 8)
+	controls.add_theme_constant_override("v_separation", 6)
 	controls.add_child(_button("向上", func(): _do_action({"type": "move", "dir": "up"})))
 	controls.add_child(_button("向下", func(): _do_action({"type": "move", "dir": "down"})))
 	controls.add_child(_button("向左", func(): _do_action({"type": "move", "dir": "left"})))
 	controls.add_child(_button("向右", func(): _do_action({"type": "move", "dir": "right"})))
 	controls.add_child(_button("撤销", func(): _do_action({"type": "undo"})))
-	content_root.add_child(controls)
+	set_game_tools(controls)
 
 
 func _button(text: String, callback: Callable) -> Button:
@@ -100,6 +102,14 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if paused or not is_instance_valid(field) or is_input_blocked():
 		return
+	if str(engine.state.get("phase", "")) == "result":
+		if field.is_resolving():
+			return
+		if _pending_result:
+			_pending_result = false
+			_save("数字合并岛本局结束", false)
+			_show_result()
+		return
 	if str(engine.state.get("phase", "")) == "playing":
 		engine.tick(delta)
 		field.queue_redraw()
@@ -109,8 +119,7 @@ func _process(delta: float) -> void:
 			_save("数字合并岛自动保存")
 		_refresh()
 		if str(engine.state.get("phase", "")) == "result":
-			_save("数字合并岛本局结束", false)
-			_show_result()
+			_pending_result = true
 
 
 func _on_field_action(action: Dictionary) -> void:
@@ -118,19 +127,25 @@ func _on_field_action(action: Dictionary) -> void:
 
 
 func _do_action(action: Dictionary) -> void:
-	if _finished or is_input_blocked() or str(engine.state.get("phase", "")) != "playing":
+	if (
+		_finished
+		or is_input_blocked()
+		or (field != null and is_instance_valid(field) and field.is_resolving())
+		or str(engine.state.get("phase", "")) != "playing"
+	):
 		return
 	var result := engine.handle_input(action)
 	if not bool(result.get("ok", false)):
 		show_toast(str(result.get("message", "现在不能这样操作")))
 		return
 	if bool(result.get("changed", false)):
+		if field != null and is_instance_valid(field):
+			field.consume_events(result.get("events", []))
 		SfxMap.play(&"move" if str(action.get("type", "")) == "move" else &"tap")
 		_save("数字合并岛操作保存")
 		_refresh()
 	if str(engine.state.get("phase", "")) == "result":
-		_save("数字合并岛本局结束", false)
-		_show_result()
+		_pending_result = true
 
 
 func _refresh() -> void:
@@ -165,7 +180,7 @@ func _show_result() -> void:
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 12)
 	body.add_child(PlaygroundUI.label("本局得分 %s" % score, 42, accent, 700))
-	body.add_child(PlaygroundUI.label("最高数字 %s · 移动 %s 次 · 最高分 %s" % [
+	body.add_child(PlaygroundUI.label("最高数字 %s · 移动 %s 次 · 本局最高 %s" % [
 		int(engine.state.get("bestTile", 0)),
 		int(engine.state.get("moves", 0)),
 		maxi(_best_score, score),
@@ -174,7 +189,7 @@ func _show_result() -> void:
 	open_modal("数字合并岛 · 本局结束", body, [
 		{"text": "再来一局", "icon": "restart", "kind": "soft", "callback": func(): _close_top_modal(); restart_requested.emit()},
 		{"text": "回游戏大厅", "icon": "home", "kind": "primary", "callback": func(): _close_top_modal(); back_requested.emit()},
-	], "本局已自动保存", false)
+	], "退出后本局成绩不会保留", false)
 	Speech.speak("本局得分 %s，最高数字 %s。" % [score, int(engine.state.get("bestTile", 0))], "merge2048-result")
 	AudioFX.play("win")
 
@@ -183,7 +198,7 @@ func show_help() -> void:
 	var lines := [
 		"用方向按钮或滑动棋盘，把相同数字推到相邻格子里。",
 		"两个相同数字会合成更大的数，每次移动会新长出一块数字。",
-		"没有空位也没有相邻相同数字时结束；最高分和最高数字会保存在儿童档案里。",
+		"没有空位也没有相邻相同数字时结束；退出后下一局会重新开始。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)

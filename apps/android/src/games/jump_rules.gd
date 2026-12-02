@@ -67,6 +67,8 @@ func handle_input(action: Dictionary) -> Dictionary:
 			return press()
 		"release":
 			return release()
+		"cancel":
+			return cancel_charge()
 	return {"ok": false, "changed": false, "message": "按住蓄力，松手起跳"}
 
 
@@ -110,6 +112,18 @@ func release() -> Dictionary:
 	state.player = player
 	state.jumps = int(state.get("jumps", 0)) + 1
 	return {"ok": true, "changed": true, "charge": charge, "power": power}
+
+
+func cancel_charge() -> Dictionary:
+	if str(state.get("phase", "")) != "playing":
+		return {"ok": false, "changed": false}
+	var player: Dictionary = state.get("player", {}).duplicate(true)
+	if not bool(player.get("charging", false)):
+		return {"ok": true, "changed": false}
+	player.charging = false
+	player.charge = 0.0
+	state.player = player
+	return {"ok": true, "changed": true, "cancelled": true}
 
 
 func tick(delta: float) -> bool:

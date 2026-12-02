@@ -16,7 +16,6 @@ func run(content, check: Callable) -> void:
 	var player := {
 		"id": "garden-fixture-child",
 		"name": "小桃",
-		"age": 8,
 		"avatar": "🦊",
 		"color": "#71516b",
 	}

@@ -2,7 +2,7 @@ class_name StorySession
 extends RefCounted
 
 const CATEGORIES := ["all", "idiom", "myth", "folk", "fable", "history", "fairy"]
-const FILTERS := ["all", "age", "favorites", "recent"]
+const FILTERS := ["all", "recommended", "favorites", "recent"]
 const SCHEMA_VERSION := 3
 var state: Dictionary = {}
 var library: Dictionary = {}
@@ -121,7 +121,7 @@ func create_session(player: Dictionary, catalog: Dictionary, learning: Dictionar
 	state = {
 		"schemaVersion": SCHEMA_VERSION, "gameId": "stories", "modeId": "classic",
 		"player": player.duplicate(true), "phase": "library", "seed": randi(),
-		"storyId": "", "category": "all", "filter": "age", "query": "", "page": 0,
+		"storyId": "", "category": "all", "filter": "all", "query": "", "page": 0,
 		"pinyin": true, "fontSize": 34, "shelfScroll": 0.0,
 		"favorites": [], "recent": [], "bookmarks": {}, "completed": [],
 	}
@@ -137,9 +137,6 @@ func restore(value: Dictionary) -> bool:
 	if schema not in [1, 2, SCHEMA_VERSION] or str(value.get("gameId", "")) != "stories":
 		return false
 	if not value.get("player") is Dictionary or str(value.player.get("id", "")) != str(state.player.id):
-		return false
-	var previous_player: Dictionary = value.player
-	if str(previous_player.get("name", "")).is_empty() or int(_number(previous_player.get("age", 0))) not in range(6, 13):
 		return false
 	for key in state.keys():
 		if value.has(key):

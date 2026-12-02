@@ -9,7 +9,7 @@ const FALLBACK_ACCENT := "#3f628f"
 const FALLBACK_SOFT := "#e4ecf5"
 const AIR_HOCKEY_VERSION := 1
 const BAND_LABELS := {"easy":"轻松", "normal":"标准", "challenge":"挑战"}
-const BAND_AGES := {"easy":"推荐 6–7 岁", "normal":"推荐 7–9 岁", "challenge":"推荐 10–12 岁"}
+const BAND_NOTES := {"easy":"入门练习", "normal":"标准挑战", "challenge":"高手挑战"}
 const FALLBACK_MODES := {
 	"practice":{"id":"practice","name":"目标练习","player_range":[1,1],"description":"12 张固定目标场，拖动球拍，把冰球送进星门"},
 	"classic":{"id":"classic","name":"双人对抗","player_range":[2,2],"description":"左右同屏轻竞技，记录双方得分与胜平负"},
@@ -157,22 +157,9 @@ func _show_map() -> void:
 	Speech.stop()
 	view = "map"
 	_result_visible = false
+	set_game_tools(null)
+	set_stage_status("")
 	PlaygroundUI.clear(content_root)
-	var heading := HBoxContainer.new()
-	heading.add_theme_constant_override("separation", 12)
-	var copy := VBoxContainer.new()
-	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	copy.add_theme_constant_override("separation", 2)
-	var title_text := "冰球目标练习场" if mode_id == "practice" else "冬日双人冰球场"
-	copy.add_child(PlaygroundUI.label(title_text, 30, accent, 700, true))
-	var subtitle := "拖动球拍，把冰球送进固定的星门；没有电脑对手，只和自己比稳。"
-	if mode_id == "classic":
-		subtitle = "两位小朋友各守一边，拖动自己的球拍，把冰球推进对面球门。"
-	copy.add_child(PlaygroundUI.label(subtitle, 18, PlaygroundUI.INK_SOFT, 500, true))
-	heading.add_child(copy)
-	heading.add_child(PlaygroundUI.chip("12 张练习台" if mode_id == "practice" else "6 张对抗台", accent))
-	heading.add_child(PlaygroundUI.semantic_icon_button("rules", "怎么玩", accent, show_help, "soft"))
-	content_root.add_child(heading)
 	if not _catalog_issues.is_empty():
 		var warning := PlaygroundUI.panel(PlaygroundUI.mix(soft_accent, Color.WHITE, 0.28), 16, PlaygroundUI.mix(accent, Color.WHITE, 0.45), 1)
 		warning.add_child(PlaygroundUI.label("冰球台有 %s 处需要检查，暂时只显示可玩的场地。" % _catalog_issues.size(), 16, PlaygroundUI.INK_SOFT, 600, true))
@@ -193,7 +180,7 @@ func _show_map() -> void:
 		entries.append({
 			"id": number,
 			"title": str(entry.get("title", "冰球台")),
-			"subtitle": "%s · %s" % [str(BAND_LABELS.get(str(entry.get("band", "")), "轻松")), str(BAND_AGES.get(str(entry.get("band", "")), ""))],
+			"subtitle": "%s · %s" % [str(BAND_LABELS.get(str(entry.get("band", "")), "轻松")), str(BAND_NOTES.get(str(entry.get("band", "")), ""))],
 			"locked": not _level_unlocked(number),
 			"stars": _star_count(number),
 			"in_progress": _can_resume_level(number),
@@ -202,7 +189,7 @@ func _show_map() -> void:
 	browser.configure(entries, {
 		"accent": accent,
 		"title": "选择一张冰球台",
-		"subtitle": "练习台按顺序解锁；双人对抗台可以自由选择。",
+		"subtitle": "拖动球拍把冰球送进星门，双人模式各守一边。",
 	})
 	browser.entry_selected.connect(func(number: Variant): _choose_level(int(number)))
 	content_root.add_child(browser)
@@ -242,7 +229,7 @@ func _resume_level(number: int) -> void:
 
 func _start_level(number: int, announce: bool = true) -> bool:
 	if players.is_empty():
-		show_toast("先选择小朋友，再来玩冰球。")
+		show_toast("冰球台还没有准备好，请返回大厅重新选择玩法。")
 		return false
 	var entry := _arena_for(number)
 	if entry.is_empty():
@@ -275,7 +262,7 @@ func _start_level(number: int, announce: bool = true) -> bool:
 		if mode_id == "classic" and players.size() >= 2:
 			Speech.speak(
 				"%s守左边，%s守右边。拖动自己的球拍，把冰球推进对面球门。" % [
-					str(players[0].get("name", "小朋友")),
+					str(players[0].get("name", "玩家一")),
 					str(players[1].get("name", "小伙伴")),
 				],
 				"air-hockey-start"
@@ -470,7 +457,7 @@ func _show_result() -> void:
 	var title_text := "目标全部点亮！"
 	if mode_id == "classic":
 		var winner := int(summary.get("winner", -1))
-		title_text = "势均力敌的平局！" if winner < 0 else "%s先到目标分！" % str(players[winner].get("name", "小朋友"))
+		title_text = "势均力敌的平局！" if winner < 0 else "%s先到目标分！" % str(players[winner].get("name", "玩家"))
 	elif not success:
 		title_text = "再练一次会更稳"
 	var title := PlaygroundUI.label(title_text, 27, accent, 700, true)
@@ -536,7 +523,7 @@ func _show_result() -> void:
 		if winner < 0:
 			spoken = "比赛结束，两边得分一样，是平局。"
 		else:
-			spoken = "%s赢下了这场冰球比赛。" % str(players[winner].get("name", "小朋友"))
+			spoken = "%s赢下了这场冰球比赛。" % str(players[winner].get("name", "玩家"))
 	Speech.speak(spoken, "air-hockey-result")
 
 
@@ -575,7 +562,7 @@ func _confirm_restart() -> void:
 		_close_pause_tools()
 		show_toast("先选一张冰球台，再重新开始。")
 		return
-	var text := PlaygroundUI.label("本场会回到最初的发球位置；其他练习台、已获得成绩和儿童档案不会受影响。", 19, PlaygroundUI.INK_SOFT, 500, true)
+	var text := PlaygroundUI.label("本场会回到最初的发球位置。所有练习台和对抗场始终开放。", 19, PlaygroundUI.INK_SOFT, 500, true)
 	open_modal("重开这一场？", text, [
 		{"text":"继续这局", "icon":"back", "kind":"soft", "callback":func(): _close_top_modal()},
 		{"text":"重新开始", "icon":"restart", "kind":"primary", "callback":_restart_from_confirm},
@@ -628,9 +615,9 @@ func show_help() -> void:
 func _show_rules() -> void:
 	var lines := [
 		"冰球碰到围栏会反弹；球拍、冰球和围栏的碰撞都由固定 120Hz 规则计算。",
-		"练习模式只有一位小朋友，没有电脑对手；每碰亮一个星门就得到一分。",
+		"练习模式只有一位玩家，没有电脑对手；每碰亮一个星门就得到一分。",
 		"星门全部点亮就过关；时间结束前没点完可以重新练习。",
-		"双人模式左边和右边各一只球拍、一座球门，两位小朋友同时拖动。",
+		"双人模式左边和右边各一只球拍、一座球门，两位玩家同时拖动。",
 		"先到目标分或时间结束时得分更多的人获胜；同分就是平局，会分别记录两边成绩。",
 	]
 	var body := VBoxContainer.new()

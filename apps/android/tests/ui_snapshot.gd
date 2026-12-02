@@ -79,12 +79,10 @@ func _run() -> void:
 		return
 	save_store.set_setting("speechOn", false)
 	save_store.set_setting("musicOn", false)
+	save_store.end_session()
 	var update_service := root.get_node_or_null("UpdateService")
 	if update_service != null:
 		update_service.checking = true
-	if save_store.profiles().size() < 2:
-		save_store.add_profile("小探险家", 7, "🦊", "#d56c29")
-		save_store.add_profile("小搭档", 9, "🐼", "#2878c8")
 	output_dir = ProjectSettings.globalize_path("res://").path_join("../../build/ui-audit")
 	DirAccess.make_dir_recursive_absolute(output_dir)
 	_seed_story_illustrations()
@@ -208,12 +206,27 @@ func _capture_lobby(capture: Dictionary) -> void:
 		await _save(viewport, capture, "lobby-search-empty")
 		scene.call("_clear_lobby_search")
 		await _frames(3)
-	scene.call("_show_profile_form", {})
-	await _frames(8)
-	_audit(scene, "profile-form")
-	await _save(viewport, capture, "profile-form")
+	scene.call("_open_game_picker", "jungle")
+	await _frames(18)
+	_audit(scene, "game-start-options")
+	await _save(viewport, capture, "game-start-options")
+	scene.call("_close_lobby_modals")
+	await _frames(4)
 	viewport.queue_free()
 	await _frames(2)
+
+
+func _synthetic_players(count: int) -> Array:
+	var seats: Array = []
+	for index in range(clampi(count, 1, 2)):
+		seats.append({
+			"id": "seat_%s" % (index + 1),
+			"seat": index,
+			"name": "玩家%s" % ["一", "二"][index],
+			"avatar": "circle" if index == 0 else "diamond",
+			"color": ["#d56c29", "#2878c8"][index],
+		})
+	return seats
 
 
 func _capture_games(capture: Dictionary) -> void:
@@ -226,14 +239,11 @@ func _capture_games(capture: Dictionary) -> void:
 			continue
 		var mode := _screenshot_mode(game_id)
 		var minimum := int(mode.get("player_range", [1, 2])[0])
-		var selected: Array = save_store.profiles().slice(0, maxi(1, minimum))
+		var selected := _synthetic_players(maxi(1, minimum))
 		var viewport := _make_viewport(capture.logical)
 		var configured: Dictionary = meta.duplicate(true)
 		configured.modeId = str(mode.id)
 		configured.difficultyPreference = "normal"
-		# 每个尺寸使用干净的一局，避免上一个视口退出时保存的暂停态串到下一次截图。
-		save_store.data.gameSaves.erase(game_id)
-		save_store.data.sessionSaves.erase(game_id)
 		var script: GDScript = load(GAME_SCRIPTS[game_id])
 		if script == null or not script.can_instantiate():
 			_fail("%s: game script cannot be instantiated" % game_id)
@@ -244,6 +254,7 @@ func _capture_games(capture: Dictionary) -> void:
 			_fail("%s: game screen is unavailable" % game_id)
 			viewport.queue_free()
 			return
+		save_store.begin_session(game_id, str(mode.id), selected.map(func(player): return str(player.id)))
 		screen.call("setup", configured, selected)
 		viewport.add_child(screen)
 		await _frames(12)
@@ -260,6 +271,7 @@ func _capture_games(capture: Dictionary) -> void:
 		if game_id == "chess":
 			_audit_chess_factions(screen)
 		if fatal_failure:
+			save_store.end_session(game_id)
 			viewport.queue_free()
 			return
 		await _sample_performance("%s-%s" % [game_id, capture.label])
@@ -277,20 +289,24 @@ func _capture_games(capture: Dictionary) -> void:
 			_audit(screen, "%s-play" % game_id)
 			await _save(viewport, capture, game_id + "-play")
 			if fatal_failure:
+				save_store.end_session(game_id)
 				viewport.queue_free()
 				return
 		if game_id == "fruit_slice":
 			await _capture_fruit_effects(viewport, capture, screen)
 			if fatal_failure:
+				save_store.end_session(game_id)
 				viewport.queue_free()
 				return
 		if game_id in TABLETOP_GAMES:
 			await _capture_board_play(viewport, capture, screen, game_id)
 			if fatal_failure:
+				save_store.end_session(game_id)
 				viewport.queue_free()
 				return
 			await _capture_rules_views(viewport, capture, screen, game_id)
 			if fatal_failure:
+				save_store.end_session(game_id)
 				viewport.queue_free()
 				return
 		if game_id == "poetry":
@@ -306,9 +322,15 @@ func _capture_games(capture: Dictionary) -> void:
 			await _save(viewport, capture, "stories-reading")
 		screen.call("toggle_pause", true)
 		await _frames(14)
+		if not bool(screen.get("paused")):
+			_fail("%s: pause action did not freeze the active game" % game_id)
+			save_store.end_session(game_id)
+			viewport.queue_free()
+			return
 		await _save(viewport, capture, game_id + "-pause")
 		viewport.queue_free()
 		await _frames(2)
+		save_store.end_session(game_id)
 
 
 func _capture_fruit_effects(viewport: SubViewport, capture: Dictionary, screen: Control) -> void:

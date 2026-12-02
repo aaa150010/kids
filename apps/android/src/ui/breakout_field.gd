@@ -164,6 +164,9 @@ func _pointer_down(identifier: int, position: Vector2) -> void:
 		return
 	var point := _pixel_to_world(position)
 	var seat := _seat_for_world_x(point.x)
+	for raw in _pointers.values():
+		if raw is Dictionary and int(raw.get("seat", -1)) == seat:
+			return
 	_pointers[identifier] = {"seat": seat, "start": position}
 	_move_seat(seat, point.x)
 	if _waiting_for_serve():

@@ -37,9 +37,9 @@ func _json(name: String) -> Variant:
 
 
 func _players(two: bool = false) -> Array:
-	var result := [{"id":"casual-a","name":"小助手","age":8,"avatar":"🦊","color":"#3e7d55"}]
+	var result := [{"id":"casual-a","name":"小助手","avatar":"🦊","color":"#3e7d55"}]
 	if two:
-		result.append({"id":"casual-b","name":"小伙伴","age":9,"avatar":"🐼","color":"#9b653d"})
+		result.append({"id":"casual-b","name":"小伙伴","avatar":"🐼","color":"#9b653d"})
 	return result
 
 
@@ -100,7 +100,9 @@ func _test_kitchen() -> void:
 			action.toolId = str(step.tool)
 		var result: Dictionary = sim.handle_input(action)
 		check(bool(result.get("ok", false)) and bool(result.get("correct", false)), "kitchen accepts authored step %s" % str(step.label))
-	check(str(sim.state.phase) == "finished", "kitchen advances continuously without a next tap after every step")
+		if str(sim.state.phase) == "feedback":
+			check(bool(sim.handle_input({"type":"next"}).get("ok", false)), "kitchen waits for the next tap after step explanation")
+	check(str(sim.state.phase) == "finished", "kitchen advances after manual explanation acknowledgement")
 	check(str(sim.state.heldStage) == "plated", "kitchen keeps the held ingredient stage through plating")
 	check(int(sim.state.orderProgress) == 1, "kitchen tracks order-chain progress")
 

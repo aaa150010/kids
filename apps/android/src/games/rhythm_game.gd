@@ -7,7 +7,7 @@ const FALLBACK_TITLE := "节奏拍拍乐"
 const FALLBACK_ACCENT := "#a77c16"
 const FALLBACK_SOFT := "#f5eccb"
 const BAND_LABELS := {"easy": "轻松", "normal": "标准", "challenge": "挑战"}
-const BAND_AGES := {"easy": "推荐 6–7 岁", "normal": "推荐 7–9 岁", "challenge": "推荐 10–12 岁"}
+const BAND_NOTES := {"easy": "慢速入门", "normal": "标准节拍", "challenge": "高速挑战"}
 
 var engine = RULES_SCRIPT.new()
 var field: RhythmField
@@ -140,21 +140,9 @@ func _show_map() -> void:
 		field.stop_beat()
 	view = "map"
 	_result_visible = false
+	set_game_tools(null)
+	set_stage_status("")
 	PlaygroundUI.clear(content_root)
-	var heading := HBoxContainer.new()
-	heading.add_theme_constant_override("separation", 12)
-	var copy := VBoxContainer.new()
-	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	copy.add_theme_constant_override("separation", 2)
-	copy.add_child(PlaygroundUI.label("今天拍哪一张谱？", 30, accent, 700, true))
-	var subtitle := "一个人跟着四轨节拍轻轻点，长按的纸条要按完整。"
-	if mode_id == "classic":
-		subtitle = "两位小乐手一起合拍，分数共享，不分输赢。"
-	copy.add_child(PlaygroundUI.label(subtitle, 18, PlaygroundUI.INK_SOFT, 500, true))
-	heading.add_child(copy)
-	heading.add_child(PlaygroundUI.chip("18 张单人谱" if mode_id == "adventure" else "6 张合拍谱", accent))
-	heading.add_child(PlaygroundUI.semantic_icon_button("rules", "怎么玩", accent, show_help, "soft"))
-	content_root.add_child(heading)
 	if not _catalog_issues.is_empty():
 		var warning := PlaygroundUI.panel(PlaygroundUI.mix(soft_accent, Color.WHITE, 0.24), 16, PlaygroundUI.mix(accent, Color.WHITE, 0.45), 1)
 		warning.add_child(PlaygroundUI.label("节奏内容有 %s 处需要检查，暂时只显示可玩的谱面。" % _catalog_issues.size(), 16, PlaygroundUI.INK_SOFT, 600, true))
@@ -172,7 +160,7 @@ func _show_map() -> void:
 			entries.append({
 				"id": number,
 				"title": str(chart.get("title", "节奏谱")),
-				"subtitle": "%s · %s · %s BPM" % [str(BAND_LABELS.get(str(chart.get("band", "")), "轻松")), str(BAND_AGES.get(str(chart.get("band", "")), "")), int(chart.get("bpm", 90))],
+				"subtitle": "%s · %s · %s BPM" % [str(BAND_LABELS.get(str(chart.get("band", "")), "轻松")), str(BAND_NOTES.get(str(chart.get("band", "")), "")), int(chart.get("bpm", 90))],
 				"locked": not _level_unlocked(number),
 				"stars": _star_count(number),
 				"in_progress": _can_resume_chart(number),
@@ -180,8 +168,8 @@ func _show_map() -> void:
 		var browser := GameBrowser.new()
 		browser.configure(entries, {
 			"accent": accent,
-			"title": "选择一张节奏谱",
-			"subtitle": "每张谱都有固定拍点和完美解，先听节拍再开始。",
+			"title": "今天拍哪一张谱？",
+			"subtitle": "跟着四轨节拍点击和长按，两位小乐手可以一起合拍。",
 		})
 		browser.entry_selected.connect(func(number: Variant): _choose_chart(int(number)))
 		content_root.add_child(browser)
@@ -221,7 +209,7 @@ func _resume_chart(number: int) -> void:
 
 func _start_chart(number: int, announce: bool = true) -> bool:
 	if players.is_empty():
-		show_toast("先选择小朋友，再来拍节奏。")
+		show_toast("节奏谱还没有准备好，请返回大厅重新选择玩法。")
 		return false
 	var chart := _chart_for(number)
 	if chart.is_empty():
@@ -474,7 +462,7 @@ func _show_result() -> void:
 	var spoken := "这一张谱拍完啦，准确度 %s%%，最高连击 %s。" % [int(round(float(summary.get("accuracy", 0.0)) * 100.0)), int(summary.get("maxCombo", 0))]
 	if mode_id == "classic" and players.size() >= 2:
 		spoken = "%s和%s一起拍完了这张谱，得分共享。" % [
-			str(players[0].get("name", "小朋友")),
+			str(players[0].get("name", "玩家一")),
 			str(players[1].get("name", "小伙伴")),
 		]
 	Speech.speak(spoken, "rhythm-result")

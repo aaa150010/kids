@@ -2,7 +2,6 @@ class_name LobbyGameCard
 extends PanelContainer
 
 signal launch_requested(game_id: String)
-signal resume_requested(game_id: String)
 signal help_requested(game_id: String)
 signal move_requested(game_id: String, direction: int)
 signal sort_drag_started(game_id: String, global_pos: Vector2)
@@ -12,9 +11,8 @@ signal sort_drag_ended(game_id: String, global_pos: Vector2)
 var game: Dictionary = {}
 var game_id := ""
 var accent := Color("#d56c29")
+var soft := Color("#ffead3")
 var sorting := false
-var can_resume := false
-var resume_meta: Dictionary = {}
 var viewport_size := Vector2(1600, 1000)
 
 var _recognizer: GestureRecognizer = null
@@ -26,12 +24,11 @@ var _last_global := Vector2.ZERO
 var _hover_bound := false
 
 
-func configure(meta: Dictionary, resume: bool, sort_mode: bool, current_viewport_size: Vector2 = Vector2(1600, 1000), resume_entry: Dictionary = {}) -> void:
+func configure(meta: Dictionary, _resume: bool, sort_mode: bool, current_viewport_size: Vector2 = Vector2(1600, 1000), _resume_entry: Dictionary = {}) -> void:
 	game = meta
 	game_id = str(meta.get("id", ""))
 	accent = PlaygroundUI.color(str(meta.get("accent", "#d56c29")))
-	can_resume = resume
-	resume_meta = resume_entry.duplicate(true)
+	soft = PlaygroundUI.color(str(meta.get("soft", "#ffead3")))
 	sorting = sort_mode
 	viewport_size = current_viewport_size
 	_build(true)
@@ -83,7 +80,6 @@ func _build(animate: bool = true) -> void:
 	if not resized.is_connected(_sync_pivot):
 		resized.connect(_sync_pivot)
 	_sync_pivot()
-	var soft := PlaygroundUI.color(str(game.get("soft", "#ffead3")))
 	var metrics := PlaygroundUI.layout_metrics(viewport_size)
 	var compact := bool(metrics.compact_cards)
 	var columns := int(metrics.columns)
@@ -92,8 +88,21 @@ func _build(animate: bool = true) -> void:
 	var estimated_grid_width: float = viewport_size.x - grid_margin * 2.0 - 8.0 - grid_gap * float(columns - 1)
 	var estimated_card_width: float = estimated_grid_width / float(columns)
 	var cover_height: float = maxf(132.0, roundf(maxf(1.0, estimated_card_width - 32.0) * 9.0 / 16.0))
-	add_theme_stylebox_override("panel", PlaygroundUI.style(soft, 24, PlaygroundUI.mix(accent, Color.WHITE, 0.58), 2, 7, Color(0, 0, 0, 0.13)))
-	custom_minimum_size = Vector2(metrics.card_min_width, 324 if compact else 342)
+	var foreground := PlaygroundUI.on_accent(accent)
+	var card_style := PlaygroundUI.style(
+		accent,
+		26,
+		PlaygroundUI.mix(accent, Color.BLACK, 0.22),
+		2,
+		9,
+		Color(0.10, 0.07, 0.04, 0.18)
+	)
+	card_style.content_margin_left = 0
+	card_style.content_margin_right = 0
+	card_style.content_margin_top = 0
+	card_style.content_margin_bottom = 0
+	add_theme_stylebox_override("panel", card_style)
+	custom_minimum_size = Vector2(metrics.card_min_width, cover_height + (154 if compact else 164))
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_FILL
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -101,16 +110,23 @@ func _build(animate: bool = true) -> void:
 	focus_mode = Control.FOCUS_ALL
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_theme_constant_override("separation", 9)
+	column.add_theme_constant_override("separation", 0)
 	add_child(column)
 	var cover_wrap := PanelContainer.new()
 	cover_wrap.custom_minimum_size.y = cover_height
+	cover_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cover_wrap.clip_contents = true
 	cover_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# 封面圆角与卡片内侧圆角保持一致
-	cover_wrap.add_theme_stylebox_override("panel", PlaygroundUI.style(PlaygroundUI.mix(accent, Color.WHITE, 0.86), 20, Color.TRANSPARENT))
+	var cover_style := PlaygroundUI.style(soft, 20, Color.TRANSPARENT)
+	cover_style.corner_radius_bottom_left = 0
+	cover_style.corner_radius_bottom_right = 0
+	cover_style.content_margin_left = 0
+	cover_style.content_margin_right = 0
+	cover_style.content_margin_top = 0
+	cover_style.content_margin_bottom = 0
+	cover_wrap.add_theme_stylebox_override("panel", cover_style)
 	var cover_canvas := Control.new()
-	cover_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cover_canvas.mouse_filter = Control.MOUSE_FILTER_PASS
 	cover_canvas.clip_contents = true
 	cover_wrap.add_child(cover_canvas)
 	_cover = TextureRect.new()
@@ -145,92 +161,65 @@ func _build(animate: bool = true) -> void:
 				_cover_fallback.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 				cover_canvas.add_child(_cover_fallback)
 	cover_canvas.add_child(_cover)
-	var cover_tint := ColorRect.new()
-	cover_tint.color = Color(accent, 0.08)
-	cover_tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	cover_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cover_canvas.add_child(cover_tint)
-	var semantic_icon := "game"
-	if str(game.get("group", "games")) == "practice":
-		semantic_icon = "practice"
-	var deco := ArtLibrary.semantic_picture(semantic_icon, "ui", Vector2(44, 44))
-	deco.position = Vector2(16, 12)
-	cover_canvas.add_child(deco)
+	var category := PlaygroundUI.chip(str(game.get("category", "小游戏")), accent)
+	category.position = Vector2(14, 12)
+	category.visible = not sorting
+	_make_noninteractive(category)
+	cover_canvas.add_child(category)
 	column.add_child(cover_wrap)
-	var tag_row := HBoxContainer.new()
-	tag_row.add_theme_constant_override("separation", 7)
-	tag_row.clip_contents = true
-	tag_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tag_row.add_child(PlaygroundUI.chip(str(game.get("category", "小游戏")), accent))
-	if can_resume:
-		tag_row.add_child(PlaygroundUI.chip(_resume_chip_text(), Color("#d98b2b")))
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tag_row.add_child(spacer)
-	var help := PlaygroundUI.semantic_icon_button("rules", "玩法", accent, func(): help_requested.emit(game_id), "soft", 16)
-	help.custom_minimum_size = Vector2(88, 48)
+	var help := PlaygroundUI.icon_asset_button("rules", accent, func(): help_requested.emit(game_id), "查看玩法")
+	help.custom_minimum_size = Vector2(48, 48)
+	help.size = Vector2(48, 48)
 	help.tooltip_text = "查看玩法"
-	tag_row.add_child(help)
-	column.add_child(tag_row)
-	var title := PlaygroundUI.label(str(game.get("title", "小游戏")), 22 if compact else 25, PlaygroundUI.INK, 700, true)
+	help.visible = not sorting
+	help.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE)
+	help.position = Vector2(-56, 10)
+	cover_canvas.add_child(help)
+	var info_margin := MarginContainer.new()
+	info_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_margin.add_theme_constant_override("margin_left", 15)
+	info_margin.add_theme_constant_override("margin_right", 15)
+	info_margin.add_theme_constant_override("margin_top", 10)
+	info_margin.add_theme_constant_override("margin_bottom", 12)
+	column.add_child(info_margin)
+	var info := VBoxContainer.new()
+	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info.add_theme_constant_override("separation", 4)
+	info_margin.add_child(info)
+	var title := PlaygroundUI.label(str(game.get("title", "小游戏")), 23 if compact else 26, foreground, 700, true)
+	title.max_lines_visible = 1
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(title)
-	var subtitle := PlaygroundUI.label(str(game.get("subtitle", "")), 13 if compact else 14, PlaygroundUI.INK_SOFT, 500, true)
-	subtitle.max_lines_visible = 1 if compact else 2
+	info.add_child(title)
+	var subtitle := PlaygroundUI.label(str(game.get("subtitle", "")), 13 if compact else 14, foreground, 500, true)
+	subtitle.max_lines_visible = 1
 	subtitle.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	subtitle.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(subtitle)
-	var feature_row := HFlowContainer.new()
-	feature_row.add_theme_constant_override("h_separation", 5)
-	feature_row.add_theme_constant_override("v_separation", 5)
-	feature_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if not compact:
-		for feature in game.get("features", []).slice(0, 2):
-			feature_row.add_child(PlaygroundUI.chip(str(feature), accent))
-		column.add_child(feature_row)
+	info.add_child(subtitle)
 	var stretch := Control.new()
 	stretch.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stretch.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(stretch)
+	info.add_child(stretch)
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 8)
 	footer.clip_contents = true
 	footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var players := PlaygroundUI.label(str(game.get("players", "1 人")), 12, PlaygroundUI.INK_SOFT, 700)
-	players.custom_minimum_size.x = 28
-	players.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	if can_resume:
-		players.text = _resume_footer_text()
-	players.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	players.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	footer.add_child(players)
-	if can_resume:
-		var fresh := PlaygroundUI.semantic_icon_button("restart", "新开", accent, func(): launch_requested.emit(game_id), "ghost", 16)
-		fresh.custom_minimum_size = Vector2(96, 48)
-		footer.add_child(fresh)
-	var start_text := "继续" if can_resume else "开始"
-	var start_action := func():
-		if can_resume:
-			resume_requested.emit(game_id)
-		else:
-			launch_requested.emit(game_id)
-	var start := PlaygroundUI.semantic_icon_button("continue" if can_resume else "play", start_text, accent, start_action, "primary", 20)
-	start.custom_minimum_size = Vector2(132, 48)
-	start.add_theme_font_size_override("font_size", 20)
+	var metadata := PlaygroundUI.label(_metadata_text(), 12, foreground, 700)
+	metadata.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	metadata.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	metadata.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	footer.add_child(metadata)
+	var start := PlaygroundUI.semantic_icon_button("play", "开始", accent, func(): launch_requested.emit(game_id), "soft", 19)
+	start.custom_minimum_size = Vector2(120, 46)
 	start.disabled = sorting
+	start.visible = not sorting
 	footer.add_child(start)
-	column.add_child(footer)
+	info.add_child(footer)
 	if sorting:
-		var sort_overlay := ColorRect.new()
-		sort_overlay.color = Color(1, 1, 1, 0.12)
-		sort_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		sort_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(sort_overlay)
-		var grip := PlaygroundUI.label("长按拖动", 15, accent, 700)
-		grip.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		var grip := PlaygroundUI.chip("长按拖动", accent)
+		grip.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE)
 		grip.position = Vector2(-118, 12)
-		grip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_make_noninteractive(grip)
 		add_child(grip)
 		var controls := HBoxContainer.new()
 		controls.set_anchors_preset(Control.PRESET_TOP_LEFT)
@@ -249,35 +238,27 @@ func _build(animate: bool = true) -> void:
 		MotionKit.fade_in(self, self, MotionKit.CARD_IN, 0.0)
 
 
-func _resume_chip_text() -> String:
-	return "进行中"
+func _metadata_text() -> String:
+	var option_count := 0
+	var modes_value: Variant = game.get("modes", [])
+	if modes_value is Array:
+		for mode_value in modes_value:
+			if not mode_value is Dictionary:
+				continue
+			var mode: Dictionary = mode_value
+			var range_value: Variant = mode.get("player_range", [1, 1])
+			if range_value is Array and range_value.size() >= 2:
+				option_count += maxi(1, int(range_value[1]) - int(range_value[0]) + 1)
+	var mode_text := "直接开始" if option_count <= 1 else "%s 种玩法" % option_count
+	return "%s · %s" % [str(game.get("players", "1 人")), mode_text]
 
 
-func _resume_footer_text() -> String:
-	var mode_id := str(resume_meta.get("modeId", "classic"))
-	var mode_name := "本局"
-	var content := _content_db()
-	if content != null:
-		var value: Variant = content.call("mode", game_id, mode_id)
-		if value is Dictionary:
-			mode_name = str(value.get("name", mode_name))
-	var level := int(resume_meta.get("levelId", 1))
-	var note := str(resume_meta.get("note", "")).strip_edges()
-	if not note.is_empty():
-		return "%s · %s" % [mode_name.left(6), note.left(7)]
-	if level > 1:
-		return "%s · %s 关" % [mode_name.left(6), level]
-	return mode_name.left(8)
-
-
-func _save_store() -> Node:
-	var tree: SceneTree = Engine.get_main_loop() as SceneTree
-	return tree.root.get_node_or_null("SaveStore") if tree != null else null
-
-
-func _content_db() -> Node:
-	var tree: SceneTree = Engine.get_main_loop() as SceneTree
-	return tree.root.get_node_or_null("ContentDB") if tree != null else null
+func _make_noninteractive(control: Control) -> void:
+	control.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for child in control.find_children("*", "Control", true, false):
+		var control_child := child as Control
+		if control_child != null:
+			control_child.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
 # 排序模式的呼吸摆动提示（仅 scale，交错相位避免整屏同步晃动）
@@ -374,10 +355,7 @@ func _press_visual(pressed: bool) -> void:
 func _on_tap(_position: Vector2, _index: int) -> void:
 	if sorting:
 		return
-	if can_resume:
-		resume_requested.emit(game_id)
-	else:
-		launch_requested.emit(game_id)
+	launch_requested.emit(game_id)
 
 
 func _on_long_press(_position: Vector2, _index: int) -> void:

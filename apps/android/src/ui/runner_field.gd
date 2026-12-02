@@ -13,6 +13,8 @@ var interactive := true
 
 var _pointer_start := Vector2.ZERO
 var _pressing := false
+var _touch_index := -1
+var _mouse_down := false
 var _last_touch_msec := -1000
 var _clock := 0.0
 var _effects: Array = []
@@ -35,12 +37,14 @@ func bind(value) -> void:
 func set_interaction_enabled(value: bool) -> void:
 	interactive = value
 	if not value:
-		_pressing = false
+		cancel_gesture()
 	queue_redraw()
 
 
 func cancel_gesture() -> void:
 	_pressing = false
+	_touch_index = -1
+	_mouse_down = false
 
 
 func consume_events(events: Array) -> void:
@@ -95,14 +99,19 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		_last_touch_msec = Time.get_ticks_msec()
 		if event.pressed:
+			if _pressing:
+				accept_event()
+				return
+			_touch_index = event.index
 			_pressing = true
 			_pointer_start = event.position
-		else:
+		elif event.index == _touch_index:
 			_finish_gesture(event.position)
+			_touch_index = -1
 		accept_event()
 	elif event is InputEventScreenDrag:
 		_last_touch_msec = Time.get_ticks_msec()
-		if _pressing and event.position.y - _pointer_start.y > 0.07 * size.y:
+		if _pressing and event.index == _touch_index and event.position.y - _pointer_start.y > 0.07 * size.y:
 			_pressing = false
 			slide_requested.emit()
 		accept_event()
@@ -110,10 +119,15 @@ func _gui_input(event: InputEvent) -> void:
 		if Time.get_ticks_msec() - _last_touch_msec < 500:
 			return
 		if event.pressed:
+			if _pressing:
+				accept_event()
+				return
+			_mouse_down = true
 			_pressing = true
 			_pointer_start = event.position
 		else:
 			_finish_gesture(event.position)
+			_mouse_down = false
 		accept_event()
 
 

@@ -9,7 +9,7 @@ const FALLBACK_ACCENT := "#2f7e91"
 const FALLBACK_SOFT := "#e2f0f2"
 const BUBBLE_VERSION := 1
 const BAND_LABELS := {"easy":"轻松", "normal":"标准", "challenge":"挑战"}
-const BAND_AGES := {"easy":"推荐 6–7 岁", "normal":"推荐 7–9 岁", "challenge":"推荐 10–12 岁"}
+const BAND_NOTES := {"easy":"入门练习", "normal":"标准挑战", "challenge":"高手挑战"}
 const FALLBACK_MODES := {
 	"adventure":{"id":"adventure","name":"泡泡闯关","player_range":[1,1],"description":"18 个固定泡泡关，颜色队列和步数目标"},
 	"classic":{"id":"classic","name":"双人连泡","player_range":[2,2],"description":"两人轮流发射，共享棋盘与分数"},
@@ -162,21 +162,9 @@ func _show_map() -> void:
 	Speech.stop()
 	view = "map"
 	_result_visible = false
+	set_game_tools(null)
+	set_stage_status("")
 	PlaygroundUI.clear(content_root)
-	var heading := HBoxContainer.new()
-	heading.add_theme_constant_override("separation", 12)
-	var copy := VBoxContainer.new()
-	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	copy.add_theme_constant_override("separation", 2)
-	copy.add_child(PlaygroundUI.label("泡泡星图", 30, accent, 700, true))
-	var subtitle := "拖动瞄准，把同一颜色连成三个以上，完成步数和星星目标。"
-	if mode_id == "classic":
-		subtitle = "两位小朋友轮流发射，共享棋盘、分数和颜色队列，不比较输赢。"
-	copy.add_child(PlaygroundUI.label(subtitle, 18, PlaygroundUI.INK_SOFT, 500, true))
-	heading.add_child(copy)
-	heading.add_child(PlaygroundUI.chip("18 张星图" if mode_id == "adventure" else "6 张合作星图", accent))
-	heading.add_child(PlaygroundUI.semantic_icon_button("rules", "怎么玩", accent, show_help, "soft"))
-	content_root.add_child(heading)
 	if not _catalog_issues.is_empty():
 		var warning := PlaygroundUI.panel(PlaygroundUI.mix(soft_accent, Color.WHITE, 0.28), 16, PlaygroundUI.mix(accent, Color.WHITE, 0.45), 1)
 		warning.add_child(PlaygroundUI.label("泡泡星图有 %s 处需要检查，暂时只显示可玩的关卡。" % _catalog_issues.size(), 16, PlaygroundUI.INK_SOFT, 600, true))
@@ -197,7 +185,7 @@ func _show_map() -> void:
 		entries.append({
 			"id": number,
 			"title": str(entry.get("title", "泡泡星图")),
-			"subtitle": "%s · %s" % [str(BAND_LABELS.get(str(entry.get("band", "")), "轻松")), str(BAND_AGES.get(str(entry.get("band", "")), ""))],
+			"subtitle": "%s · %s" % [str(BAND_LABELS.get(str(entry.get("band", "")), "轻松")), str(BAND_NOTES.get(str(entry.get("band", "")), ""))],
 			"locked": not _level_unlocked(number),
 			"stars": _star_count(number),
 			"in_progress": _can_resume_level(number),
@@ -205,8 +193,8 @@ func _show_map() -> void:
 	var browser := GameBrowser.new()
 	browser.configure(entries, {
 		"accent": accent,
-		"title":"选择一张泡泡星图",
-		"subtitle":"每关的颜色顺序固定，先看目标，再安排每一步。",
+		"title": "选择一张泡泡星图",
+		"subtitle": "拖动瞄准，把相同颜色连成三个以上。两位玩家会共享棋盘和分数。",
 	})
 	browser.entry_selected.connect(func(number: Variant): _choose_level(int(number)))
 	content_root.add_child(browser)
@@ -246,7 +234,7 @@ func _resume_level(number: int) -> void:
 
 func _start_level(number: int, announce: bool = true) -> bool:
 	if players.is_empty():
-		show_toast("先选择小朋友，再来玩泡泡星星。")
+		show_toast("泡泡关还没有准备好，请返回大厅重新选择玩法。")
 		return false
 	var entry := _level_for(number)
 	if entry.is_empty():
@@ -425,7 +413,7 @@ func _show_result() -> void:
 	if not success:
 		title_text = "再瞄一次就会啦"
 	elif str(engine.state.get("modeId", "")) == "classic" and players.size() >= 2:
-		title_text = "两位小朋友一起点亮星图！"
+		title_text = "两位玩家一起点亮星图！"
 	var title := PlaygroundUI.label(title_text, 27, accent, 700, true)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.add_child(title)
@@ -474,7 +462,7 @@ func _show_result() -> void:
 	FeedbackKit.haptic(14 if success else 7)
 	var spoken := "泡泡星图完成，获得 %s 颗评价星。" % int(summary.get("stars", 0)) if success else "这一张星图还没有完成，再试一次就会更熟练。"
 	if success and str(engine.state.get("modeId", "")) == "classic" and players.size() >= 2:
-		spoken = "%s和%s一起完成了泡泡星图。" % [str(players[0].get("name", "小朋友")), str(players[1].get("name", "小伙伴"))]
+		spoken = "%s和%s一起完成了泡泡星图。" % [str(players[0].get("name", "玩家一")), str(players[1].get("name", "玩家二"))]
 	Speech.speak(spoken, "bubble-result")
 
 
@@ -516,7 +504,7 @@ func _confirm_restart() -> void:
 		_close_pause_tools()
 		show_toast("先选一张泡泡星图，再重新开始。")
 		return
-	var text := PlaygroundUI.label("本关会回到最初的泡泡星图；其他关卡、已获得星星和儿童档案不会受影响。", 19, PlaygroundUI.INK_SOFT, 500, true)
+	var text := PlaygroundUI.label("本关会回到最初的泡泡星图。关卡始终开放，退出后不会保留本局成绩。", 19, PlaygroundUI.INK_SOFT, 500, true)
 	open_modal("重开这一关？", text, [
 		{"text":"继续这局", "icon":"back", "kind":"soft", "callback":func(): _close_top_modal()},
 		{"text":"重新开始", "icon":"restart", "kind":"primary", "callback":_restart_from_confirm},

@@ -57,7 +57,10 @@ func show_dialog(opts: Dictionary) -> Control:
 	if opts.has("on_close"):
 		layer.set_meta("on_close", opts["on_close"])
 	var dim := ColorRect.new()
-	dim.color = Color(0.12, 0.16, 0.13, DIM_ALPHA)
+	if bool(opts.get("opaque_backdrop", false)):
+		dim.color = opts.get("backdrop_color", PlaygroundUI.CREAM)
+	else:
+		dim.color = Color(0.12, 0.16, 0.13, DIM_ALPHA)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(dim)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -98,13 +101,11 @@ func show_dialog(opts: Dictionary) -> Control:
 	_dialog_layer.add_child(layer)
 	_stack.append(layer)
 	layer.tree_exiting.connect(func(): _forget_layer(layer))
-	# 进场动画：scale 0.9 → 1（back-out）+ 淡入
-	card.modulate.a = 0.0
+	card.modulate.a = 1.0
 	card.scale = Vector2.ONE * 0.9
 	card.resized.connect(func(): card.pivot_offset = card.size * 0.5)
 	var animation := MotionKit.tween(self)
 	animation.set_parallel(true)
-	animation.tween_property(card, "modulate:a", 1.0, ANIM_IN)
 	animation.tween_property(card, "scale", Vector2.ONE, ANIM_IN).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var focusables := card.find_children("*", "Control", true, false).filter(
 		func(control):

@@ -16,7 +16,6 @@ const BAND_COPY := {
 
 var engine := RobotRules.new()
 var board: RobotBoard
-var game_header: Control
 var status: Label
 var game_tools: Control
 var view := "map"
@@ -40,32 +39,7 @@ func _ready() -> void:
 	_load_levels()
 	_setup_auto_timer()
 	pause_changed.connect(_on_pause_changed)
-	var stored := SaveStore.load_state(game_id, players.map(func(player): return str(player.id)))
-	var had_stored := not stored.is_empty()
-	stored.modeId = mode_id
-	var restored := had_stored and stored.get("players") is Array and engine.restore(stored)
-	if restored:
-		players = engine.state.players.duplicate(true)
-		difficulty = str(engine.state.get("difficulty", difficulty))
-		level_id = int(engine.state.get("levelId", 1))
-		view = str(engine.state.get("view", "board"))
-		if str(engine.state.get("phase", "")) == "result" and not bool(stored.get("resume", true)):
-			_show_map()
-			return
-		if view == "map":
-			_show_map()
-			return
-		_build_board()
-		_refresh()
-		if str(engine.state.get("phase", "")) == "result":
-			_show_result()
-		return
 	engine.state = {}
-	var recovery_level := int(stored.get("levelId", 0)) if had_stored else 0
-	if recovery_level >= 1 and recovery_level <= _levels_cache.size():
-		if _start_level(recovery_level, false, true):
-			show_toast("上次的路线记录不完整，已从第 %s 关开头重新排。" % recovery_level, 3.0)
-			return
 	_show_map()
 
 
@@ -111,18 +85,11 @@ func _level(number: int = -1) -> Dictionary:
 
 
 func _unlocked(number: int) -> bool:
-	if mode_id == "classic":
-		return true
-	if players.is_empty():
-		return false
-	return SaveStore.level_unlocked(str(players[0].id), game_id, number, mode_id)
+	return number >= 1 and number <= _levels_cache.size()
 
 
 func _stars_for(number: int) -> int:
-	var stars := 0
-	for player in players:
-		stars = maxi(stars, int(SaveStore.learning(str(player.id), game_id, mode_id).stars.get(str(number), 0)))
-	return clampi(stars, 0, 3)
+	return 0
 
 
 func _can_resume_level(number: int) -> bool:
@@ -138,18 +105,9 @@ func _show_map() -> void:
 	Speech.stop()
 	view = "map"
 	_result_visible = false
+	set_game_tools(null)
+	set_stage_status("")
 	PlaygroundUI.clear(content_root)
-	var heading := HBoxContainer.new()
-	heading.add_theme_constant_override("separation", 12)
-	var copy := VBoxContainer.new()
-	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	copy.add_theme_constant_override("separation", 2)
-	copy.add_child(PlaygroundUI.label("机器人今天走哪条路线？", 30, accent, 700, true))
-	copy.add_child(PlaygroundUI.label("看棋盘、排指令，再让机器人一步一步走到小旗。", 18, PlaygroundUI.INK_SOFT, 500, true))
-	heading.add_child(copy)
-	heading.add_child(PlaygroundUI.chip("双人协作 · 不计胜负" if mode_id == "classic" else "单人闯关", accent))
-	heading.add_child(PlaygroundUI.semantic_icon_button("hint", "怎么玩", accent, show_help, "soft"))
-	content_root.add_child(heading)
 	if not _catalog_issues.is_empty():
 		var warning := PlaygroundUI.panel(PlaygroundUI.mix(accent, Color.WHITE, 0.90), 16, PlaygroundUI.mix(accent, Color.WHITE, 0.48), 1)
 		warning.add_child(PlaygroundUI.label("路线内容有 %s 处需要检查，暂时只显示可玩的关卡。" % _catalog_issues.size(), 16, PlaygroundUI.INK_SOFT, 600, true))
@@ -159,64 +117,30 @@ func _show_map() -> void:
 		empty.add_child(PlaygroundUI.label("机器人路线还没有准备好，请稍后再来看看。", 20, PlaygroundUI.INK_SOFT, 600, true))
 		content_root.add_child(empty)
 		return
-	var scroll := SmoothScrollContainer.create()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	var sections := VBoxContainer.new()
-	sections.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sections.add_theme_constant_override("separation", 18)
-	for band in RobotRules.BANDS:
-		var entries: Array = []
-		for index in _levels_cache.size():
-			var entry: Dictionary = _levels_cache[index]
-			if str(entry.get("band", "")) == str(band):
-				entries.append({"number": index + 1, "level": entry})
-		if entries.is_empty():
-			continue
-		var band_head := HBoxContainer.new()
-		band_head.add_theme_constant_override("separation", 10)
-		band_head.add_child(PlaygroundUI.chip("%s · %s" % [str(BAND_NAMES.get(band, band)), entries.size()], accent))
-		band_head.add_child(PlaygroundUI.label(str(BAND_COPY.get(band, "")), 16, PlaygroundUI.INK_SOFT, 500, true))
-		sections.add_child(band_head)
-		var grid := GridContainer.new()
-		var viewport_width := get_viewport_rect().size.x
-		grid.columns = 3 if viewport_width <= 1180.0 else 4 if viewport_width < 1500.0 else 6
-		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_theme_constant_override("h_separation", 12)
-		grid.add_theme_constant_override("v_separation", 12)
-		for item in entries:
-			var number := int(item.number)
-			var entry: Dictionary = item.level
-			var unlocked := _unlocked(number)
-			var resume_here := _can_resume_level(number)
-			var stars := _stars_for(number)
-			var state_text := "完成前一关解锁"
-			if unlocked and resume_here:
-				var active_program: Variant = engine.state.get("program", [])
-				var active_count := 0
-				if active_program is Array:
-					active_count = active_program.size()
-				state_text = "继续这一关 · 已排 %s 条" % active_count
-			elif unlocked and stars > 0:
-				state_text = "已获 %s / 3 星" % stars
-			elif unlocked:
-				state_text = "双人一起排程序" if mode_id == "classic" else "可以开始"
-			var button := PlaygroundUI.semantic_icon_button(
-				"play" if unlocked else "lock",
-				"第 %s 关\n%s\n%s" % [number, str(entry.get("title", "路线小机器人")), state_text],
-				accent,
-				_choose_level.bind(number),
-				"soft",
-				16
-			)
-			button.custom_minimum_size = Vector2(0, 132)
-			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			button.disabled = not unlocked
-			grid.add_child(button)
-		sections.add_child(grid)
-	scroll.add_child(sections)
-	content_root.add_child(scroll)
+	var entries: Array = []
+	for index in _levels_cache.size():
+		var entry: Dictionary = _levels_cache[index]
+		var number := index + 1
+		var band := str(entry.get("band", ""))
+		entries.append({
+			"id": number,
+			"title": str(entry.get("title", "路线小机器人")),
+			"subtitle": "%s · %s" % [
+				str(BAND_NAMES.get(band, "路线")),
+				str(BAND_COPY.get(band, "排好指令走到小旗")),
+			],
+			"locked": not _unlocked(number),
+			"stars": _stars_for(number),
+			"in_progress": _can_resume_level(number),
+		})
+	var browser := GameBrowser.new()
+	browser.configure(entries, {
+		"accent": accent,
+		"title": "机器人路线图",
+		"subtitle": "排好方向指令再启动，走错就停下来改一改。" if mode_id == "adventure" else "两位小伙伴一起讨论指令，轮流检查机器人每一步。",
+	})
+	browser.entry_selected.connect(func(number: Variant): _choose_level(int(number)))
+	content_root.add_child(browser)
 	if not engine.state.is_empty():
 		engine.state.view = view
 		_save("正在选择机器人路线")
@@ -243,7 +167,7 @@ func _choose_level(number: int) -> void:
 func _start_level(number: int, announce: bool = true, build_now: bool = true) -> bool:
 	_stop_auto()
 	if players.is_empty():
-		show_toast("先选择小朋友，再来安排路线。")
+		show_toast("先选择一个单人或双人玩法，再来安排路线。")
 		return false
 	var entry := _level(number)
 	if entry.is_empty():
@@ -278,40 +202,21 @@ func _start_level(number: int, announce: bool = true, build_now: bool = true) ->
 func _build_board() -> void:
 	view = "board"
 	PlaygroundUI.clear(content_root)
-	game_header = HBoxContainer.new()
-	game_header.add_theme_constant_override("separation", 10)
-	var title_box := VBoxContainer.new()
-	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_box.add_theme_constant_override("separation", 1)
-	title_box.add_child(PlaygroundUI.label("第 %s 关 · %s" % [level_id, str(_level(level_id).get("title", "路线小机器人"))], 25, accent, 700, true))
-	title_box.add_child(PlaygroundUI.label("撞墙会停在最后安全格；改好程序还能继续。", 16, PlaygroundUI.INK_SOFT, 500, true))
-	game_header.add_child(title_box)
-	if mode_id == "classic" and players.size() >= 2:
-		game_header.add_child(_player_badge(0))
-		game_header.add_child(_player_badge(1))
-	else:
-		game_header.add_child(PlaygroundUI.chip("方向规划", accent))
-	content_root.add_child(game_header)
-
 	board = RobotBoard.new()
 	board.configure(_level(level_id), accent, ROBOT_SOFT)
 	board.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	board.command_selected.connect(_add_command)
 	board.program_item_selected.connect(_remove_command)
+	board.program_item_moved.connect(_move_command)
 	content_root.add_child(board)
 
-	var bottom := VBoxContainer.new()
-	bottom.add_theme_constant_override("separation", 6)
 	status = PlaygroundUI.label("", 17, accent, 600, true)
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status.custom_minimum_size = Vector2(0, 44)
-	bottom.add_child(status)
 	game_tools = _build_tools()
-	bottom.add_child(game_tools)
-	content_root.add_child(bottom)
+	set_game_tools(game_tools)
 	board.set_state(engine.state)
-	_on_immersive_changed(immersive)
 
 
 func _build_tools() -> Control:
@@ -340,27 +245,6 @@ func _cycle_speed() -> void:
 	show_toast("机器人运行速度：%s" % str(speed.name), 1.2)
 
 
-func _player_badge(index: int) -> Control:
-	var player: Dictionary = players[index] if index < players.size() else {}
-	var tint := PlaygroundUI.color(str(player.get("color", "#4266a8")))
-	var panel := PlaygroundUI.panel(PlaygroundUI.mix(tint, Color.WHITE, 0.88), 16, PlaygroundUI.mix(tint, Color.WHITE, 0.44), 1)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 7)
-	row.add_child(ArtLibrary.profile_picture(player, Vector2(32, 34)))
-	row.add_child(PlaygroundUI.label(str(player.get("name", "小朋友")), 15, PlaygroundUI.INK, 700, true))
-	panel.add_child(row)
-	return panel
-
-
-func _on_immersive_changed(value: bool) -> void:
-	if game_header != null and is_instance_valid(game_header):
-		game_header.visible = not value
-	if status != null and is_instance_valid(status):
-		status.show()
-	if game_tools != null and is_instance_valid(game_tools):
-		game_tools.show()
-
-
 func _status_text() -> String:
 	if engine.state.is_empty():
 		return "先选择一条路线。"
@@ -369,7 +253,7 @@ func _status_text() -> String:
 	var prefix := ""
 	if mode_id == "classic" and players.size() >= 2:
 		var current_player: Dictionary = players[clampi(int(engine.state.get("turn", 0)), 0, players.size() - 1)]
-		prefix = "轮到 %s 加一条指令。" % str(current_player.get("name", "小朋友"))
+		prefix = "轮到 %s 加一条指令。" % str(current_player.get("name", "玩家"))
 	var phase := str(engine.state.get("phase", ""))
 	if phase == "result":
 		return "到达小旗啦！程序保留在下面，可以回地图或再走一次。"
@@ -387,7 +271,12 @@ func _refresh() -> void:
 		return
 	board.set_state(engine.state)
 	if status != null and is_instance_valid(status):
-		status.text = _status_text()
+		status.text = "第 %s 关 · %s ｜ %s" % [
+			level_id,
+			str(_level(level_id).get("title", "机器人路线")),
+			_status_text(),
+		]
+		set_stage_status(status.text)
 		status.add_theme_color_override("font_color", Color("#b65a43") if str(engine.state.get("phase", "")) == "retry" else accent)
 	if str(engine.state.get("phase", "")) == "result" and not _result_visible:
 		_show_result()
@@ -398,7 +287,14 @@ func _add_command(command: String) -> void:
 		return
 	_stop_auto()
 	Speech.stop_owner("robot-narration")
-	var result := engine.handle_input({"type": "add_command", "command": command})
+	var cursor := int(engine.state.get("cursor", 0))
+	var program: Array = engine.state.get("program", [])
+	var replacing := str(engine.state.get("phase", "")) == "retry" and cursor < program.size()
+	var result := engine.handle_input({
+		"type": "replace_command" if replacing else "add_command",
+		"index": cursor,
+		"command": command,
+	})
 	if not bool(result.get("ok", false)):
 		show_toast(str(result.get("message", "这条指令现在放不进去")))
 		return
@@ -406,11 +302,15 @@ func _add_command(command: String) -> void:
 	FeedbackKit.haptic(4)
 	_save("把方向指令接到程序末尾")
 	_refresh()
-	if bool(result.get("reset", false)):
+	if replacing:
+		show_toast("失败指令已经换成新方向，前面的路线会保留。", 1.8)
+	elif bool(result.get("kept_prefix", false)):
+		show_toast("程序走完后补上新方向，前面的路线仍然保留。", 1.8)
+	elif bool(result.get("reset", false)):
 		show_toast("程序改过了，机器人从起点重新准备。", 1.8)
 	elif mode_id == "classic" and players.size() >= 2:
 		var next_player: Dictionary = players[int(result.get("turn", 0))]
-		show_toast("轮到 %s 啦。" % str(next_player.get("name", "小朋友")), 1.2)
+		show_toast("轮到 %s 啦。" % str(next_player.get("name", "玩家")), 1.2)
 
 
 func _remove_command(index: int) -> void:
@@ -426,7 +326,30 @@ func _remove_command(index: int) -> void:
 	FeedbackKit.haptic(5)
 	_save("删除一条程序指令")
 	_refresh()
-	show_toast("删掉一条指令，机器人从起点重新准备。", 1.6)
+	show_toast(
+		"删掉失败指令，前面的路线仍然保留。"
+		if bool(result.get("kept_prefix", false))
+		else "删掉一条指令，机器人从起点重新准备。",
+		1.6
+	)
+
+
+func _move_command(from_index: int, to_index: int) -> void:
+	if is_input_blocked() or _result_visible:
+		return
+	_stop_auto()
+	Speech.stop_owner("robot-narration")
+	var result := engine.handle_input({"type": "move_command", "from": from_index, "to": to_index})
+	if not bool(result.get("ok", false)):
+		show_toast(str(result.get("message", "这条指令暂时不能移动")))
+		return
+	if not bool(result.get("changed", false)):
+		return
+	SfxMap.play(&"select")
+	FeedbackKit.haptic(5)
+	_save("拖动调整程序顺序")
+	_refresh()
+	show_toast("指令顺序改好了，机器人从起点重新准备。", 1.6)
 
 
 func _step_once() -> void:
@@ -556,38 +479,7 @@ func _show_result() -> void:
 	var summary := engine.result()
 	if summary.is_empty():
 		return
-	if not bool(engine.state.get("reported", false)):
-		engine.state.reported = true
-		var stars := int(summary.get("stars", engine.stars()))
-		var outcome := str(summary.get("outcome", "played"))
-		if mode_id == "adventure":
-			var player_id := str(players[0].id)
-			SaveStore.complete_level(player_id, game_id, level_id, stars, mode_id)
-			SaveStore.record_outcome(
-				player_id,
-				game_id,
-				outcome,
-				stars,
-				1,
-				1,
-				{"logic": {"correct": 1, "answered": 1}},
-				str(engine.state.get("sessionId", "robot"))
-			)
-		else:
-			for player in players:
-				var player_id := str(player.id)
-				SaveStore.complete_level(player_id, game_id, level_id, stars, mode_id)
-				SaveStore.record_outcome(
-					player_id,
-					game_id,
-					"played",
-					stars,
-					1,
-					1,
-					{"logic": {"correct": 1, "answered": 1}},
-					str(engine.state.get("sessionId", "robot"))
-				)
-		_save("机器人路线完成", false)
+	engine.state.reported = true
 	if _result_visible:
 		return
 	_result_visible = true
@@ -628,7 +520,7 @@ func _show_result() -> void:
 		actions.append({"text": "下一关", "icon": "next", "kind": "primary", "callback": _go_next_level})
 	else:
 		actions.append({"text": "回大厅", "icon": "home", "kind": "primary", "callback": func(): _close_top_modal(); back_requested.emit()})
-	open_modal("路线完成", body, actions, "本关已自动保存", false)
+	open_modal("路线完成", body, actions, "成绩只保留在本局", false)
 	SfxMap.play(&"win")
 	FeedbackKit.haptic(14)
 	var spoken := str(_level().get("explanation", "小机器人到达了小旗。"))
@@ -679,8 +571,8 @@ func show_help() -> void:
 	Speech.stop()
 	var lines := [
 		"看小旗在棋盘什么位置，再从右边点方向指令。",
-		"程序会按顺序执行；点一条已经排好的指令，就能把它删掉。",
-		"点“走一步”逐格观察，或点“走完这串”自动走；撞墙会停在最后安全格。",
+		"程序会按顺序执行；轻点一段可以删除，左右拖动可以调整顺序。",
+		"撞墙会停在最后安全格。直接点新方向替换失败指令，前面的正确路线会保留。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 14)
@@ -708,22 +600,13 @@ func begin_lesson(force: bool = false) -> void:
 		_open_pause_tools()
 	lesson_texts = [
 		"先看小机器人、纸墙和小旗，再点右边一条方向指令。",
-		"指令会排进下面的小火车；点已经排好的指令，可以把它删掉。",
-		"点“走一步”看机器人移动，撞墙会停在最后安全格；改好程序再走到小旗。",
+		"指令会排进下面的小火车；轻点可以删除，左右拖动可以重排。",
+		"点“走一步”看机器人移动；撞墙后点新方向，就能保留前面的路线继续调试。",
 	]
 	_lesson_icons = ["game", "next", "check"]
 	call("_show_lesson_page", 0)
 
 
-func _save(note: String = "自动保存机器人路线", resume: bool = true) -> void:
-	if engine.state.is_empty() or players.is_empty():
-		return
-	engine.state.view = view
-	var phase := str(engine.state.get("phase", ""))
-	SaveStore.save_state(
-		game_id,
-		str(players[0].id),
-		engine.snapshot(),
-		note,
-		resume and phase != "result"
-	)
+func _save(_note: String = "自动保存机器人路线", _resume: bool = true) -> void:
+	if not engine.state.is_empty():
+		engine.state.view = view

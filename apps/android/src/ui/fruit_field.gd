@@ -850,7 +850,7 @@ func _draw_ready() -> void:
 	_draw_centered_text(title, panel.position.y + 66, panel.size.x, accent, 34)
 	_draw_centered_text(subtitle, panel.position.y + 108, panel.size.x, PlaygroundUI.INK_SOFT, 20)
 	if challenge:
-		var record_text := ("最高纪录 %s 分" % high_score) if high_score > 0 else "第一次挑战，先试试连击吧"
+		var record_text := ("本局最高 %s 分" % high_score) if high_score > 0 else "第一次挑战，先试试连击吧"
 		_draw_centered_text(record_text, panel.position.y + 146, panel.size.x, PlaygroundUI.INK_SOFT, 17)
 	else:
 		_draw_centered_text("没有炸弹；左右下角和底部会连续抛出水果", panel.position.y + 146, panel.size.x, PlaygroundUI.INK_SOFT, 17)

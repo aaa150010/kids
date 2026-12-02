@@ -6,7 +6,7 @@ const FALLBACK_TITLE := "坦克小卫士"
 const FALLBACK_ACCENT := "#34465a"
 const FALLBACK_SOFT := "#e3e8ef"
 const BAND_LABELS := {"easy": "轻松", "normal": "标准", "challenge": "挑战"}
-const BAND_AGES := {"easy": "推荐 6–7 岁", "normal": "推荐 7–9 岁", "challenge": "推荐 10–12 岁"}
+const BAND_NOTES := {"easy": "入门练习", "normal": "标准挑战", "challenge": "高手挑战"}
 const TANK_RULES_SCRIPT := preload("res://src/games/tank_rules.gd")
 const TANK_VERSION := 2
 
@@ -140,21 +140,9 @@ func _show_map() -> void:
 	Speech.stop()
 	view = "map"
 	_result_visible = false
+	set_game_tools(null)
+	set_stage_status("")
 	PlaygroundUI.clear(content_root)
-	var heading := HBoxContainer.new()
-	heading.add_theme_constant_override("separation", 12)
-	var copy := VBoxContainer.new()
-	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	copy.add_theme_constant_override("separation", 2)
-	copy.add_child(PlaygroundUI.label("坦克小卫士训练场", 30, accent, 700, true))
-	var subtitle := "守住下方基地，打退一波波固定路线的敌车。砖墙可以打穿，钢墙不行。"
-	if mode_id == "classic":
-		subtitle = "两位小卫士共享基地和敌车波次，可分头守路，也可以一起清理中央通道。"
-		copy.add_child(PlaygroundUI.label(subtitle, 18, PlaygroundUI.INK_SOFT, 500, true))
-	heading.add_child(copy)
-	heading.add_child(PlaygroundUI.chip("24 个防守关" if mode_id == "adventure" else "6 张合作图", accent))
-	heading.add_child(PlaygroundUI.semantic_icon_button("rules", "怎么玩", accent, show_help, "soft"))
-	content_root.add_child(heading)
 	if not _catalog_issues.is_empty():
 		var warning := PlaygroundUI.panel(PlaygroundUI.mix(soft_accent, Color.WHITE, 0.28), 16, PlaygroundUI.mix(accent, Color.WHITE, 0.45), 1)
 		warning.add_child(PlaygroundUI.label("坦克地图有 %s 处需要检查，暂时只显示可玩的关卡。" % _catalog_issues.size(), 16, PlaygroundUI.INK_SOFT, 600, true))
@@ -175,7 +163,7 @@ func _show_map() -> void:
 		entries.append({
 			"id": number,
 			"title": str(entry.get("title", "坦克基地")),
-			"subtitle": "%s · %s" % [str(BAND_LABELS.get(str(entry.get("band", "")), "轻松")), str(BAND_AGES.get(str(entry.get("band", "")), ""))],
+			"subtitle": "%s · %s" % [str(BAND_LABELS.get(str(entry.get("band", "")), "轻松")), str(BAND_NOTES.get(str(entry.get("band", "")), ""))],
 			"locked": not _level_unlocked(number),
 			"stars": _star_count(number),
 			"in_progress": _can_resume_level(number),
@@ -183,8 +171,8 @@ func _show_map() -> void:
 	var browser := GameBrowser.new()
 	browser.configure(entries, {
 		"accent": accent,
-		"title": "选择一座坦克基地",
-		"subtitle": "敌车按预置路线和节拍行动；守住基地并清空所有波次即可过关。",
+		"title": "坦克小卫士训练场",
+		"subtitle": "守住基地，打退固定路线的敌车。砖墙可以打穿，钢墙不行。",
 	})
 	browser.entry_selected.connect(func(number: Variant): _choose_level(int(number)))
 	content_root.add_child(browser)
@@ -224,7 +212,7 @@ func _resume_level(number: int) -> void:
 
 func _start_level(number: int, announce: bool = true) -> bool:
 	if players.is_empty():
-		show_toast("先选择小朋友，再来开坦克。")
+		show_toast("坦克地图还没有准备好，请返回大厅重新选择玩法。")
 		return false
 	var entry := _level_for(number)
 	if entry.is_empty():
@@ -451,7 +439,7 @@ func _show_result() -> void:
 		spoken = "基地被攻破了，别着急，我们再试一次。"
 	if mode_id == "classic" and players.size() >= 2:
 		spoken = ("%s和%s一起守住了基地。" if base_alive else "%s和%s的基地被攻破了，再试一次吧。") % [
-			str(players[0].get("name", "小朋友")),
+			str(players[0].get("name", "玩家一")),
 			str(players[1].get("name", "小伙伴")),
 		]
 	Speech.speak(spoken, "tank-result")
@@ -483,7 +471,7 @@ func _confirm_restart() -> void:
 		_close_pause_tools()
 		show_toast("先选一张坦克地图，再重新开始。")
 		return
-	var text := PlaygroundUI.label("本关会回到起点重新准备，泡泡盾恢复三格；其他关卡和儿童档案不会受影响。", 19, PlaygroundUI.INK_SOFT, 500, true)
+	var text := PlaygroundUI.label("本关会回到起点重新准备，泡泡盾恢复三格。所有防守关始终可以挑战。", 19, PlaygroundUI.INK_SOFT, 500, true)
 	open_modal("重开这一关？", text, [
 		{"text": "继续这局", "icon": "back", "kind": "soft", "callback": func(): _close_top_modal()},
 		{"text": "重新开始", "icon": "restart", "kind": "primary", "callback": _restart_from_confirm},
@@ -539,7 +527,7 @@ func _show_rules() -> void:
 		"泡泡弹可以打碎砖墙、命中敌车；钢墙能挡住泡泡弹，水面和草地可以让泡泡弹飞过。",
 		"敌车从固定出生点按预置路线前进，并按固定节拍开火；没有任何敌车读取玩家位置。",
 		"下方基地被任何敌方泡泡弹命中就会失败。三格泡泡盾破后回到最近安全点。",
-		"双人合作时，两位小朋友各用左右操作坞，共享基地、波次和拾取进度。",
+		"双人合作时，两位玩家各用左右操作坞，共享基地、波次和拾取进度。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)

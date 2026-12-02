@@ -3,7 +3,6 @@ extends Node
 const PLAYER := {
 	"id": "arcade-e-player",
 	"name": "小鹿",
-	"age": 8,
 	"avatar": "🦌",
 	"color": "#4f8f59",
 }

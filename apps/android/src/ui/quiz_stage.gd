@@ -17,34 +17,7 @@ class PatternMark:
 	func _draw() -> void:
 		var center := Vector2(size.x * 0.5, size.y * 0.62)
 		var extent := minf(size.x, size.y) * 0.62
-		var tint := Color("#6fb95c")
-		if token.contains("⭐"):
-			tint = Color("#d9a31d")
-			var points := PackedVector2Array()
-			for index in 10:
-				var angle := -PI * 0.5 + float(index) * PI / 5.0
-				var radius := extent * 0.48 if index % 2 == 0 else extent * 0.21
-				points.append(center + Vector2(cos(angle), sin(angle)) * radius)
-			draw_colored_polygon(points, tint)
-		elif token.contains("🔺"):
-			draw_colored_polygon(PackedVector2Array([
-				center + Vector2(0, -extent * 0.45),
-				center + Vector2(extent * 0.43, extent * 0.36),
-				center + Vector2(-extent * 0.43, extent * 0.36),
-			]), Color("#d95f55"))
-		elif token.contains("🔶"):
-			draw_colored_polygon(PackedVector2Array([
-				center + Vector2(0, -extent * 0.45),
-				center + Vector2(extent * 0.45, 0),
-				center + Vector2(0, extent * 0.45),
-				center + Vector2(-extent * 0.45, 0),
-			]), Color("#d79b31"))
-		elif token.contains("🟦"):
-			draw_rect(Rect2(center - Vector2.ONE * extent * 0.35, Vector2.ONE * extent * 0.7), Color("#4d86c5"))
-		elif token.contains("□"):
-			draw_rect(Rect2(center - Vector2.ONE * extent * 0.35, Vector2.ONE * extent * 0.7), Color("#6b5b4c"), false, maxf(3.0, extent * 0.06), true)
-		else:
-			draw_circle(center, extent * 0.35, tint)
+		QuizStage.draw_pattern_token(self, token, center, extent, accent)
 
 const OUT_TIME := 0.12 # 旧题滑出时长
 const IN_TIME := 0.22 # 新题弹入时长
@@ -76,6 +49,7 @@ var _correct := 0
 var player_name := ""
 var score_caption := ""
 var _redraw_accum := 0.0
+var _submit_locked := false
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(420,390)
@@ -130,8 +104,9 @@ func set_progress(correct: int, position: int, total: int) -> void:
 
 func _choose(index: int) -> void:
 	# 弹窗接管输入或已经进入讲解时，忽略选项点击
-	if feedback or not _pending.is_empty() or _blocked_by_dialog():
+	if _submit_locked or feedback or not _pending.is_empty() or _blocked_by_dialog():
 		return
+	_submit_locked = true
 	answered.emit(index)
 
 
@@ -151,6 +126,7 @@ func _blocked_by_dialog() -> bool:
 	return controller != null and controller.is_blocked_by_dialog()
 
 func _apply(data: Dictionary) -> void:
+	_submit_locked = false
 	listen.disabled = false
 	question = data.question
 	_question_id = str(question.get("id",""))
@@ -547,9 +523,41 @@ func _draw_patterns() -> void:
 		draw_line(Vector2(0,y),Vector2(size.x,y),Color(0.7,0.48,0.2,0.07),2,true)
 	_icon("🔍",Vector2(66,size.y*0.45),Vector2(72,72))
 	_draw_visual(Vector2(size.x*0.52,size.y*0.45),clampf(size.y*0.12,44.0,72.0))
+	if feedback and _tokens.size() >= 2:
+		var period := _pattern_period()
+		if period > 0:
+			var side := minf(clampf(size.y*0.12,44.0,72.0),(size.x-180)/maxf(1,_tokens.size()))
+			var first_center := size.x*0.52-(_tokens.size()-1)*0.5*side
+			var left := first_center-side*0.44
+			var right := first_center+(period-1)*side+side*0.44
+			var bracket_y := size.y*0.45+side*0.58
+			draw_line(Vector2(left,bracket_y),Vector2(right,bracket_y),Color("#b69014"),3.0,true)
+			draw_line(Vector2(left,bracket_y-side*0.08),Vector2(left,bracket_y+side*0.08),Color("#b69014"),3.0,true)
+			draw_line(Vector2(right,bracket_y-side*0.08),Vector2(right,bracket_y+side*0.08),Color("#b69014"),3.0,true)
+			var label := "重复单元"
+			var font_size := 15
+			var label_width := PlaygroundUI.font().get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x
+			draw_string(PlaygroundUI.font(),Vector2((left+right-label_width)*0.5,bracket_y+font_size+5),label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,Color("#8c6a10"))
 	if feedback and not question.is_empty():
 		var index := int(question.answer)
 		draw_arc(buttons[index].position+buttons[index].size*0.5,40,0,TAU,40,Color("#d3a122"),4,true)
+
+
+func _pattern_period() -> int:
+	if _tokens.size() < 2:
+		return 0
+	for period in range(1, _tokens.size()):
+		var matches := true
+		for index in _tokens.size():
+			var token := str(_tokens[index])
+			if token == "❓":
+				continue
+			if str(_tokens[index % period]) != token:
+				matches = false
+				break
+		if matches:
+			return period
+	return 0
 
 func _draw_animals() -> void:
 	var ground := size.y*0.70
@@ -722,48 +730,112 @@ func _draw_simple_token(token: String, center: Vector2, extent: float) -> bool:
 
 
 func _draw_pattern_token(token: String, center: Vector2, extent: float) -> void:
-	var tint := Color("#6fb95c")
-	var shape := "circle"
-	if token.contains("⭐"):
-		tint = Color("#d9a31d")
-		shape = "star"
-	elif token.contains("🔺"):
-		tint = Color("#d95f55")
-		shape = "triangle"
-	elif token.contains("🔶"):
-		tint = Color("#d79b31")
-		shape = "diamond"
-	elif token.contains("🟦"):
-		tint = Color("#4d86c5")
-		shape = "square"
-	elif token.contains("□"):
-		draw_rect(Rect2(center-Vector2.ONE*extent*0.34,Vector2.ONE*extent*0.68),Color("#6b5b4c"),false,maxf(3.0,extent*0.055),true)
+	draw_pattern_token(self, token, center, extent, accent)
+
+
+static func draw_pattern_token(canvas: CanvasItem, token: String, center: Vector2, extent: float, accent: Color) -> void:
+	var value := token.strip_edges()
+	if value.is_empty():
 		return
-	match shape:
-		"square":
-			draw_rect(Rect2(center-Vector2.ONE*extent*0.33,Vector2.ONE*extent*0.66),tint,true)
-		"triangle":
-			draw_colored_polygon(PackedVector2Array([
-				center+Vector2(0,-extent*0.42),
-				center+Vector2(extent*0.4,extent*0.34),
-				center+Vector2(-extent*0.4,extent*0.34),
-			]),tint)
-		"diamond":
-			draw_colored_polygon(PackedVector2Array([
-				center+Vector2(0,-extent*0.42),
-				center+Vector2(extent*0.42,0),
-				center+Vector2(0,extent*0.42),
-				center+Vector2(-extent*0.42,0),
-			]),tint)
-		"star":
-			var points := PackedVector2Array()
-			for index in 10:
-				var angle := -PI*0.5+float(index)*PI/5.0
-				var radius := extent*0.44 if index%2==0 else extent*0.20
-				points.append(center+Vector2(cos(angle),sin(angle))*radius)
-			draw_colored_polygon(points,tint)
-		_:
-			draw_circle(center,extent*0.34,tint)
+	var color_map := {
+		"🔴":Color("#d9534f"), "🔵":Color("#4d86c5"), "🟢":Color("#6fb95c"),
+		"🟡":Color("#e0ba35"), "🟣":Color("#8a56a8"), "🟠":Color("#df8938"),
+		"🟤":Color("#9a6449"), "🟦":Color("#4d86c5"), "🟥":Color("#d9534f"),
+		"🟩":Color("#6fb95c"), "⬛":Color("#3a342f"), "⬜":Color("#f7f4ec"),
+		"⚪":Color("#f7f4ec"),
+	}
+	for token_key in color_map:
+		if value.contains(str(token_key)):
+			var tint: Color = color_map[token_key]
+			if value.contains("🟦") or value.contains("⬛") or value.contains("⬜"):
+				canvas.draw_rect(Rect2(center - Vector2.ONE * extent * 0.34, Vector2.ONE * extent * 0.68), tint, true)
+			elif value.contains("□"):
+				canvas.draw_rect(Rect2(center - Vector2.ONE * extent * 0.34, Vector2.ONE * extent * 0.68), Color("#6b5b4c"), false, maxf(3.0, extent * 0.055), true)
+			else:
+				canvas.draw_circle(center, extent * 0.35, tint)
+			return
+	if value.contains("⭐") or value.contains("★"):
+		var points := PackedVector2Array()
+		for index in 10:
+			var angle := -PI * 0.5 + float(index) * PI / 5.0
+			var radius := extent * 0.46 if index % 2 == 0 else extent * 0.20
+			points.append(center + Vector2(cos(angle), sin(angle)) * radius)
+		canvas.draw_colored_polygon(points, Color("#d9a31d"))
+		return
+	if value.contains("🔺") or value.contains("△"):
+		canvas.draw_colored_polygon(PackedVector2Array([
+			center + Vector2(0, -extent * 0.43),
+			center + Vector2(extent * 0.41, extent * 0.35),
+			center + Vector2(-extent * 0.41, extent * 0.35),
+		]), Color("#d95f55"))
+		return
+	if value.contains("🔶") or value.contains("◇"):
+		canvas.draw_colored_polygon(PackedVector2Array([
+			center + Vector2(0, -extent * 0.43),
+			center + Vector2(extent * 0.43, 0),
+			center + Vector2(0, extent * 0.43),
+			center + Vector2(-extent * 0.43, 0),
+		]), Color("#d79b31"))
+		return
+	if value.contains("□"):
+		canvas.draw_rect(Rect2(center - Vector2.ONE * extent * 0.34, Vector2.ONE * extent * 0.68), Color("#6b5b4c"), false, maxf(3.0, extent * 0.055), true)
+		return
+	if value.contains("☀") or value.contains("🌞"):
+		canvas.draw_circle(center, extent * 0.24, Color("#f0b72f"))
+		for index in 8:
+			var direction := Vector2.RIGHT.rotated(float(index) * TAU / 8.0)
+			canvas.draw_line(center + direction * extent * 0.30, center + direction * extent * 0.46, Color("#e4a622"), maxf(2.0, extent * 0.06), true)
+		return
+	if value.contains("🌙"):
+		canvas.draw_circle(center, extent * 0.38, Color("#f2c94c"))
+		canvas.draw_circle(center + Vector2(extent * 0.14, -extent * 0.04), extent * 0.33, PlaygroundUI.mix(accent, Color.WHITE, 0.9))
+		return
+	if value.contains("☁"):
+		canvas.draw_circle(center + Vector2(-extent * 0.18, extent * 0.06), extent * 0.22, Color("#dceaf2"))
+		canvas.draw_circle(center + Vector2(extent * 0.05, -extent * 0.02), extent * 0.30, Color("#edf6fb"))
+		canvas.draw_circle(center + Vector2(extent * 0.28, extent * 0.08), extent * 0.20, Color("#dceaf2"))
+		return
+	if value.contains("⬆") or value.contains("⬇") or value.contains("⬅") or value.contains("➡"):
+		var heading := Vector2.UP if value.contains("⬆") else Vector2.DOWN if value.contains("⬇") else Vector2.LEFT if value.contains("⬅") else Vector2.RIGHT
+		var side := Vector2(-heading.y, heading.x)
+		canvas.draw_colored_polygon(PackedVector2Array([
+			center + heading * extent * 0.46,
+			center - heading * extent * 0.22 + side * extent * 0.38,
+			center - heading * extent * 0.22 - side * extent * 0.38,
+		]), accent)
+		return
+	var image := ArtLibrary.semantic_texture(value, "quiz")
+	if image != null:
+		canvas.draw_texture_rect(image, Rect2(center - Vector2.ONE * extent * 0.52, Vector2.ONE * extent * 1.04), false)
+		return
+	var symbols := ArtLibrary.symbols(value)
+	if not symbols.is_empty():
+		var symbol_text := str(symbols[0])
+		var label := value
+		for symbol in symbols:
+			label = label.replace(str(symbol), "")
+		label = label.strip_edges()
+		var symbol_image := ArtLibrary.semantic_texture(symbol_text, "quiz")
+		var icon_size := extent * (0.72 if not label.is_empty() else 1.04)
+		var icon_center := center - Vector2(0, extent * 0.10) if not label.is_empty() else center
+		if symbol_image != null:
+			canvas.draw_texture_rect(symbol_image, Rect2(icon_center - Vector2.ONE * icon_size * 0.5, Vector2.ONE * icon_size), false)
+		else:
+			var icon_font := clampi(int(icon_size), 18, 72)
+			var icon_width := PlaygroundUI.font().get_string_size(symbol_text, HORIZONTAL_ALIGNMENT_LEFT, -1, icon_font).x
+			canvas.draw_string(PlaygroundUI.font(), icon_center + Vector2(-icon_width * 0.5, icon_font * 0.34), symbol_text, HORIZONTAL_ALIGNMENT_LEFT, -1, icon_font, PlaygroundUI.INK)
+		if not label.is_empty():
+			var label_font := clampi(int(extent * 0.28), 14, 26)
+			var label_width := PlaygroundUI.font().get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, label_font).x
+			canvas.draw_string(PlaygroundUI.font(), center + Vector2(-label_width * 0.5, extent * 0.47), label, HORIZONTAL_ALIGNMENT_LEFT, -1, label_font, PlaygroundUI.INK)
+		return
+	var length := maxi(1, value.length())
+	var font_size := clampi(int(extent * 1.2 / maxf(1.0, sqrt(float(length)))), 16, 78)
+	var width := PlaygroundUI.font().get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	if width > extent * 1.5:
+		font_size = maxi(14, int(font_size * extent * 1.5 / width))
+		width = PlaygroundUI.font().get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	canvas.draw_string(PlaygroundUI.font(), center + Vector2(-width * 0.5, font_size * 0.35), value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, PlaygroundUI.INK)
 
 func _icon(token: String, center: Vector2, dimensions: Vector2) -> void:
 	var image := ArtLibrary.semantic_texture(token,"quiz")

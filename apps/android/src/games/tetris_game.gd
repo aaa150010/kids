@@ -78,15 +78,17 @@ func _build_screen() -> void:
 	field.bind(engine)
 	field.action_requested.connect(_on_field_action)
 	content_root.add_child(field)
-	var controls := HBoxContainer.new()
-	controls.alignment = BoxContainer.ALIGNMENT_CENTER
-	controls.add_theme_constant_override("separation", 8)
+	var controls := HFlowContainer.new()
+	controls.alignment = FlowContainer.ALIGNMENT_CENTER
+	controls.add_theme_constant_override("h_separation", 8)
+	controls.add_theme_constant_override("v_separation", 6)
 	controls.add_child(_button("左移", func(): _do_action({"type": "move", "dir": "left"})))
+	controls.add_child(_button("暂存", func(): _do_action({"type": "hold"})))
 	controls.add_child(_button("旋转", func(): _do_action({"type": "rotate"})))
 	controls.add_child(_button("右移", func(): _do_action({"type": "move", "dir": "right"})))
 	controls.add_child(_button("软降", func(): _do_action({"type": "soft_drop"})))
 	controls.add_child(_button("落下", func(): _do_action({"type": "hard_drop"})))
-	content_root.add_child(controls)
+	set_game_tools(controls)
 
 
 func _button(text: String, callback: Callable) -> Button:
@@ -165,7 +167,7 @@ func _show_result() -> void:
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 12)
 	body.add_child(PlaygroundUI.label("本局得分 %s" % score, 42, accent, 700))
-	body.add_child(PlaygroundUI.label("消行 %s · 等级 %s · 最高分 %s" % [
+	body.add_child(PlaygroundUI.label("消行 %s · 等级 %s · 本局最高 %s" % [
 		int(engine.state.get("lines", 0)),
 		int(engine.state.get("level", 1)),
 		maxi(_best_score, score),
@@ -174,7 +176,7 @@ func _show_result() -> void:
 	open_modal("积木落落乐 · 本局结束", body, [
 		{"text": "再来一局", "icon": "restart", "kind": "soft", "callback": func(): _close_top_modal(); restart_requested.emit()},
 		{"text": "回游戏大厅", "icon": "home", "kind": "primary", "callback": func(): _close_top_modal(); back_requested.emit()},
-	], "本局已自动保存", false)
+	], "退出后本局成绩不会保留", false)
 	Speech.speak("本局得分 %s，消行 %s，等级 %s。" % [score, int(engine.state.get("lines", 0)), int(engine.state.get("level", 1))], "tetris-result")
 	AudioFX.play("win")
 
@@ -183,7 +185,7 @@ func show_help() -> void:
 	var lines := [
 		"用底部按钮或左右滑动移动积木，点“旋转”换方向。",
 		"积木落地并停住后会锁定；填满一整行就会消除并得分。",
-		"消行越多速度越快，积木堆到顶端就结束。最高分会保存在儿童档案里。",
+		"消行越多速度越快，积木堆到顶端就结束。按暂存键可以换一块，落地后暂存块才会恢复。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)

@@ -17,6 +17,7 @@ var _buttons: Dictionary = {}
 var _last_touch_msec := -1000
 var _down_position := Vector2.ZERO
 var _tracking_touch := false
+var _touch_index := -1
 
 
 func _ready() -> void:
@@ -34,7 +35,8 @@ func bind(value: SnakeRules) -> void:
 
 
 func cancel_gesture() -> void:
-	pass
+	_tracking_touch = false
+	_touch_index = -1
 
 
 func _layout() -> void:
@@ -129,21 +131,27 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		_last_touch_msec = Time.get_ticks_msec()
 		if event.pressed:
+			if _tracking_touch:
+				accept_event()
+				return
+			_touch_index = event.index
 			_down_position = event.position
 			_tracking_touch = true
-		else:
+		elif event.index == _touch_index:
 			_emit_at(event.position)
 			_tracking_touch = false
+			_touch_index = -1
 		accept_event()
 	elif event is InputEventScreenDrag:
 		_last_touch_msec = Time.get_ticks_msec()
-		if _tracking_touch and _down_position.distance_to(event.position) > 36.0:
+		if event.index == _touch_index and _tracking_touch and _down_position.distance_to(event.position) > 36.0:
 			var delta: Vector2 = event.position - _down_position
 			if absf(delta.x) > absf(delta.y):
 				direction_selected.emit("right" if delta.x > 0.0 else "left")
 			else:
 				direction_selected.emit("down" if delta.y > 0.0 else "up")
 			_tracking_touch = false
+			_touch_index = -1
 		accept_event()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if Time.get_ticks_msec() - _last_touch_msec < 500:
@@ -168,7 +176,12 @@ func _emit_at(point: Vector2) -> void:
 
 
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST]:
+	if what in [
+		NOTIFICATION_APPLICATION_FOCUS_OUT,
+		NOTIFICATION_APPLICATION_PAUSED,
+		NOTIFICATION_WM_CLOSE_REQUEST,
+	]:
+		cancel_gesture()
 		_last_touch_msec = -1000
 
 

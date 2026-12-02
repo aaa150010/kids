@@ -41,6 +41,7 @@ func create_session(context: Dictionary) -> Dictionary:
 		"combo": 0,
 		"maxCombo": 0,
 		"milestones": [],
+		"events": [],
 		"undoCost": 0,
 		"config": config,
 		"winner": -1,
@@ -93,8 +94,12 @@ func move(direction: String) -> Dictionary:
 		return {"ok": false, "changed": false, "message": "请选择一个方向"}
 	var before := _snapshot_core()
 	var board: Array = state.get("board", []).duplicate()
+	var slide_board: Array = []
+	for _index in SIZE * SIZE:
+		slide_board.append(0)
 	var moved := false
 	var gained := 0
+	var merge_events: Array = []
 	var lines := _lines_for(direction)
 	for line in lines:
 		var values: Array = []
@@ -102,6 +107,8 @@ func move(direction: String) -> Dictionary:
 			var value := int(board[index])
 			if value != 0:
 				values.append(value)
+		for value_index in values.size():
+			slide_board[int(line[value_index])] = int(values[value_index])
 		var merged: Array = []
 		var cursor := 0
 		while cursor < values.size():
@@ -109,6 +116,10 @@ func move(direction: String) -> Dictionary:
 			if cursor + 1 < values.size() and value == int(values[cursor + 1]):
 				value *= 2
 				gained += value
+				merge_events.append({
+					"index": int(line[merged.size()]),
+					"value": value,
+				})
 				cursor += 2
 			else:
 				cursor += 1
@@ -124,6 +135,7 @@ func move(direction: String) -> Dictionary:
 	state.undoSnapshot = before
 	state.undoAvailable = true
 	state.board = board
+	var merged_board := board.duplicate()
 	state.score = int(state.score) + gained
 	state.moves = int(state.get("moves", 0)) + 1
 	if gained > 0:
@@ -132,7 +144,7 @@ func move(direction: String) -> Dictionary:
 		state.score = int(state.score) + mini(int(config.get("comboBonus", 5)), int(state.combo) * 2)
 	else:
 		state.combo = 0
-	_spawn_tile()
+	var spawn_event := _spawn_tile()
 	_update_best_tile()
 	_add_milestone()
 	if not _has_moves():
@@ -148,6 +160,17 @@ func move(direction: String) -> Dictionary:
 		"score": int(state.score),
 		"bestTile": int(state.bestTile),
 		"finished": str(state.phase) == "result",
+		"events": [{
+			"type": "resolution",
+			"direction": direction,
+			"beforeBoard": before.get("board", []).duplicate(),
+			"slideBoard": slide_board,
+			"mergedBoard": merged_board,
+			"finalBoard": state.get("board", []).duplicate(),
+			"merges": merge_events,
+			"spawn": spawn_event,
+			"gained": gained,
+		}],
 	}
 
 
@@ -256,18 +279,20 @@ func board_cell(x: int, y: int) -> int:
 	return int(board[y * SIZE + x])
 
 
-func _spawn_tile() -> void:
+func _spawn_tile() -> Dictionary:
 	var board: Array = state.get("board", [])
 	var empty: Array = []
 	for index in board.size():
 		if int(board[index]) == 0:
 			empty.append(index)
 	if empty.is_empty():
-		return
+		return {}
 	var index := int(empty[random.generator.randi_range(0, empty.size() - 1)])
 	var four_chance := float(config.get("fourChance", 0.10))
-	board[index] = 4 if random.generator.randf() < four_chance else 2
+	var value := 4 if random.generator.randf() < four_chance else 2
+	board[index] = value
 	state.board = board
+	return {"type": "spawn", "index": index, "value": value}
 
 
 func _lines_for(direction: String) -> Array:

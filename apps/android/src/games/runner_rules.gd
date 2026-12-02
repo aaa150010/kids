@@ -39,6 +39,9 @@ func create_session(context: Dictionary) -> Dictionary:
 			"invuln": 1.0,
 			"hearts": int(config.get("maxHearts", 3)),
 			"maxHearts": int(config.get("maxHearts", 3)),
+			"jumpBuffer": 0.0,
+			"slideBuffer": 0.0,
+			"coyote": 0.0,
 		},
 		"objects": [],
 		"distance": 0.0,
@@ -96,10 +99,14 @@ func jump() -> Dictionary:
 		return {"ok": false, "changed": false}
 	var player: Dictionary = state.get("player", {})
 	if bool(player.get("jumping", false)) or float(player.get("y", 0.0)) < -0.01:
-		return {"ok": true, "changed": false, "message": "还在空中，等一下再跳"}
+		player.jumpBuffer = 0.13
+		state.player = player
+		return {"ok": true, "changed": false, "buffered": true, "message": "落地前会接上这次跳跃"}
 	player.jumping = true
 	player.sliding = false
 	player.vy = JUMP_SPEED
+	player.jumpBuffer = 0.0
+	player.coyote = 0.0
 	state.player = player
 	return {"ok": true, "changed": true, "event": "jump"}
 
@@ -109,9 +116,12 @@ func slide() -> Dictionary:
 		return {"ok": false, "changed": false}
 	var player: Dictionary = state.get("player", {})
 	if bool(player.get("jumping", false)):
-		return {"ok": true, "changed": false, "message": "落地后再下滑"}
+		player.slideBuffer = 0.13
+		state.player = player
+		return {"ok": true, "changed": false, "buffered": true, "message": "落地时会接上滑铲"}
 	player.sliding = true
 	player.slideTimer = SLIDE_SECONDS
+	player.slideBuffer = 0.0
 	state.player = player
 	return {"ok": true, "changed": true, "event": "slide"}
 
@@ -134,6 +144,9 @@ func _step(delta: float) -> void:
 	state.elapsed = float(state.get("elapsed", 0.0)) + delta
 	var player: Dictionary = state.get("player", {})
 	player.invuln = maxf(0.0, float(player.get("invuln", 0.0)) - delta)
+	player.jumpBuffer = maxf(0.0, float(player.get("jumpBuffer", 0.0)) - delta)
+	player.slideBuffer = maxf(0.0, float(player.get("slideBuffer", 0.0)) - delta)
+	player.coyote = maxf(0.0, float(player.get("coyote", 0.0)) - delta)
 	if float(player.get("slideTimer", 0.0)) > 0.0:
 		player.slideTimer = maxf(0.0, float(player.get("slideTimer", 0.0)) - delta)
 		if float(player.slideTimer) <= 0.0:
@@ -145,6 +158,16 @@ func _step(delta: float) -> void:
 			player.y = GROUND_Y
 			player.vy = 0.0
 			player.jumping = false
+			player.coyote = 0.08
+			if float(player.get("jumpBuffer", 0.0)) > 0.0:
+				player.jumping = true
+				player.vy = JUMP_SPEED
+				player.jumpBuffer = 0.0
+				player.coyote = 0.0
+			elif float(player.get("slideBuffer", 0.0)) > 0.0:
+				player.sliding = true
+				player.slideTimer = SLIDE_SECONDS
+				player.slideBuffer = 0.0
 	state.player = player
 	var speed := float(config.get("speed", 0.38)) + minf(0.22, float(state.get("distance", 0.0)) * float(config.get("speedRamp", 0.010)))
 	state.distance = float(state.get("distance", 0.0)) + speed * delta

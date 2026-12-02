@@ -3,7 +3,12 @@ extends GameSession
 
 func create_session(context: Dictionary) -> Dictionary:
 	super.create_session(context)
-	state.merge({"queues":[],"positions":[],"scores":[],"answers":[],"currentPlayer":0,"phase":"question","selected":-1},true)
+	state.merge({
+		"queues":[], "positions":[], "scores":[], "answers":[],
+		"currentPlayer":0, "phase":"question", "selected":-1,
+		"primarySelected":-1, "primaryCorrect":false,
+		"evidenceQuestion":{}, "evidenceSelected":-1, "evidenceCorrect":false,
+	}, true)
 	var pools: Array = context.get("pools",[])
 	var rounds := maxi(0, int(context.get("rounds",8)))
 	var recent_by_player: Array = context.get("recentIds",[])
@@ -44,7 +49,7 @@ func restore(value: Dictionary) -> bool:
 		return false
 	if state.positions.size() != state.players.size() or state.scores.size() != state.players.size():
 		return false
-	if not (str(state.get("phase","")) in ["question","feedback","result","empty"]):
+	if not (str(state.get("phase","")) in ["question","evidence","feedback","result","empty"]):
 		return false
 	var saved_phase := str(state.get("phase", ""))
 	for index in state.queues.size():
@@ -61,7 +66,7 @@ func restore(value: Dictionary) -> bool:
 		for question in state.queues[index]:
 			if not _valid_question(question):
 				return false
-	state.merge({"answers":[],"selected":-1,"reported":false,"sessionId":"legacy-quiz-"+str(state.get("questionId",""))+str(state.get("updatedAt",0))},false)
+	state.merge({"answers":[],"selected":-1,"reported":false,"sessionId":"legacy-quiz-"+str(state.get("questionId",""))+str(state.get("updatedAt",0)),"primarySelected":-1,"primaryCorrect":false,"evidenceQuestion":{},"evidenceSelected":-1,"evidenceCorrect":false},false)
 	if not state.get("answers") is Array:
 		state.answers = []
 	else:
@@ -105,9 +110,22 @@ func restore(value: Dictionary) -> bool:
 		state.scores = computed_scores
 	if saved_phase == "question":
 		state.selected = -1
+	elif saved_phase == "evidence":
+		var primary_selected := _integer(state.get("primarySelected", -1))
+		var evidence_question: Variant = state.get("evidenceQuestion", {})
+		if primary_selected < 0 or primary_selected > 2 or not _valid_question(evidence_question):
+			return false
+		if int(evidence_question.answer) < 0 or int(evidence_question.answer) > 2:
+			return false
+		state.primarySelected = primary_selected
+		state.primaryCorrect = bool(state.get("primaryCorrect", false))
+		state.evidenceQuestion = evidence_question.duplicate(true)
+		state.evidenceSelected = -1
+		state.evidenceCorrect = false
+		state.selected = -1
 	elif saved_phase == "feedback" and int(state.selected) not in [0,1,2]:
 		return false
-	if state.phase in ["question","feedback"] and int(state.positions[int(state.currentPlayer)]) >= state.queues[int(state.currentPlayer)].size():
+	if state.phase in ["question","evidence","feedback"] and int(state.positions[int(state.currentPlayer)]) >= state.queues[int(state.currentPlayer)].size():
 		return false
 	if saved_phase == "feedback":
 		var has_current_answer := false
@@ -150,6 +168,9 @@ func _integer(value: Variant) -> int:
 func question() -> Dictionary:
 	if state.get("phase","") in ["empty","result"]:
 		return {}
+	if state.get("phase","") == "evidence":
+		var evidence: Variant = state.get("evidenceQuestion", {})
+		return evidence.duplicate(true) if evidence is Dictionary else {}
 	var player := int(state.currentPlayer)
 	var queue: Array = state.queues[player]
 	var position := int(state.positions[player])
@@ -165,11 +186,64 @@ func handle_input(action: Dictionary) -> Dictionary:
 		if current.is_empty():
 			return {"ok":false}
 		var correct := selected == int(current.answer)
+		if str(state.get("gameId", "")) == "animals":
+			var evidence_question := _build_evidence_question(current, correct)
+			state.primarySelected = selected
+			state.primaryCorrect = correct
+			state.evidenceQuestion = evidence_question
+			state.evidenceSelected = -1
+			state.evidenceCorrect = false
+			state.selected = -1
+			state.phase = "evidence"
+			return {
+				"ok": true,
+				"stage": "evidence",
+				"primaryCorrect": correct,
+				"question": evidence_question,
+			}
 		state.selected = selected
 		state.scores[player] = int(state.scores[player])+(1 if correct else 0)
 		state.answers.append({"questionId":str(current.id),"question":current.duplicate(true),"playerIndex":player,"selected":selected,"correct":correct})
 		state.phase = "feedback"
 		return {"ok":true,"correct":correct,"question":current}
+	if action.get("type") == "answer" and state.phase == "evidence":
+		var selected := int(action.get("index",-1))
+		if selected < 0 or selected >= 3:
+			return {"ok":false}
+		var evidence: Variant = state.get("evidenceQuestion", {})
+		if not evidence is Dictionary or not _valid_question(evidence):
+			return {"ok":false}
+		var current := question()
+		if current.is_empty():
+			return {"ok":false}
+		var evidence_correct := selected == int(evidence.answer)
+		var primary_correct := bool(state.get("primaryCorrect", false))
+		var primary_selected := int(state.get("primarySelected", -1))
+		var correct := primary_correct and evidence_correct
+		state.scores[player] = int(state.scores[player]) + (1 if correct else 0)
+		state.answers.append({
+			"questionId": str(current.id).trim_suffix("-evidence"),
+			"question": _question_for_position(player, int(state.positions[player])),
+			"playerIndex": player,
+			"selected": primary_selected,
+			"correct": correct,
+			"primaryCorrect": primary_correct,
+			"evidenceSelected": selected,
+			"evidenceCorrect": evidence_correct,
+			"evidenceQuestion": evidence.duplicate(true),
+		})
+		state.selected = primary_selected
+		state.evidenceSelected = selected
+		state.evidenceCorrect = evidence_correct
+		state.phase = "feedback"
+		return {
+			"ok": true,
+			"correct": correct,
+			"primaryCorrect": primary_correct,
+			"evidenceCorrect": evidence_correct,
+			"question": question(),
+			"evidenceQuestion": evidence,
+		}
 	if action.get("type") == "next" and state.phase == "feedback":
 		state.positions[player] = int(state.positions[player])+1
 		state.selected = -1
@@ -183,6 +257,55 @@ func handle_input(action: Dictionary) -> Dictionary:
 		state.phase = "result"
 		return {"ok":true,"finished":true}
 	return {"ok":false}
+
+
+func _question_for_position(player: int, position: int) -> Dictionary:
+	if player < 0 or player >= state.queues.size():
+		return {}
+	var queue: Array = state.queues[player]
+	return queue[position].duplicate(true) if position >= 0 and position < queue.size() and queue[position] is Dictionary else {}
+
+
+func _build_evidence_question(question_data: Dictionary, primary_correct: bool) -> Dictionary:
+	var primary_options: Array = question_data.get("options", [])
+	var answer_index := clampi(int(question_data.get("answer", 0)), 0, 2)
+	var correct_label := str(primary_options[answer_index]) if answer_index < primary_options.size() else "正确答案"
+	var explanation := str(question_data.get("explanation", "")).strip_edges()
+	if explanation.is_empty():
+		explanation = "题目里的外形和生活习性都与「%s」相符。" % correct_label
+	var options_value: Variant = question_data.get("evidenceOptions", [])
+	var evidence_options: Array = []
+	var evidence_answer := 0
+	if options_value is Array and options_value.size() == 3:
+		evidence_options = options_value.duplicate(true)
+		evidence_answer = clampi(_integer(question_data.get("evidenceAnswer", 0)), 0, 2)
+	else:
+		var wrong_labels: Array = []
+		for index in primary_options.size():
+			if index != answer_index:
+				wrong_labels.append(str(primary_options[index]))
+		while wrong_labels.size() < 2:
+			wrong_labels.append("另一个与题目无关的地方")
+		evidence_answer = absi(str(question_data.get("id", "animal")).hash()) % 3
+		evidence_options = [null, null, null]
+		evidence_options[evidence_answer] = explanation
+		var first_wrong_slot := (evidence_answer + 1) % 3
+		var second_wrong_slot := (evidence_answer + 2) % 3
+		evidence_options[first_wrong_slot] = "只要题目里出现「%s」，就能说明它住在那里。" % str(wrong_labels[0])
+		evidence_options[second_wrong_slot] = "它在故事书里偶尔去过「%s」，所以那里就是它的家。" % str(wrong_labels[1])
+	var prefix := "答案选对了。再选一条能证明「%s」的线索。" % correct_label if primary_correct else "先记住正确答案「%s」。再选一条真正支持它的线索。" % correct_label
+	return {
+		"id": str(question_data.get("id", "animal")) + "-evidence",
+		"prompt": prefix,
+		"visual": str(question_data.get("visual", "")),
+		"options": evidence_options,
+		"answer": evidence_answer,
+		"explanation": explanation,
+		"narration": "答案选对了吗？再想一想，哪一条线索最能证明它。",
+		"skill": str(question_data.get("skill", "动物分类")),
+		"family": "evidence",
+		"isEvidence": true,
+	}
 
 func final_question() -> bool:
 	for index in state.players.size():

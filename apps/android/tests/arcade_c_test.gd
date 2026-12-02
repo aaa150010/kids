@@ -6,7 +6,6 @@ const MERGE_RULES := preload("res://src/games/merge2048_rules.gd")
 const PLAYER := {
 	"id": "arcade-c-player",
 	"name": "小测试员",
-	"age": 8,
 	"avatar": "🦊",
 	"color": "#4d6f91",
 }

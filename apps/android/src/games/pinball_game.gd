@@ -9,7 +9,7 @@ const FALLBACK_ACCENT := "#6f4b98"
 const FALLBACK_SOFT := "#ede5f6"
 const PINBALL_VERSION := 1
 const BAND_LABELS := {"easy": "轻松", "normal": "标准", "challenge": "挑战"}
-const BAND_AGES := {"easy": "推荐 6–7 岁", "normal": "推荐 7–9 岁", "challenge": "推荐 10–12 岁"}
+const BAND_NOTES := {"easy": "入门练习", "normal": "标准挑战", "challenge": "高手挑战"}
 const FALLBACK_MODES := {
 	"adventure": {
 		"id": "adventure",
@@ -170,21 +170,9 @@ func _show_map() -> void:
 	Speech.stop()
 	view = "map"
 	_result_visible = false
+	set_game_tools(null)
+	set_stage_status("")
 	PlaygroundUI.clear(content_root)
-	var heading := HBoxContainer.new()
-	heading.add_theme_constant_override("separation", 12)
-	var copy := VBoxContainer.new()
-	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	copy.add_theme_constant_override("separation", 2)
-	copy.add_child(PlaygroundUI.label("星轨弹珠选择台", 30, accent, 700, true))
-	var subtitle := "按住左右弹板，把弹珠送回上方。点亮全部目标灯后，让弹珠从中央落下。"
-	if mode_id == "classic":
-		subtitle = "两位小朋友各守一块弹板，共享分数和三颗弹珠，一起点亮同一个星轨。"
-	copy.add_child(PlaygroundUI.label(subtitle, 18, PlaygroundUI.INK_SOFT, 500, true))
-	heading.add_child(copy)
-	heading.add_child(PlaygroundUI.chip("18 张星轨" if mode_id == "adventure" else "6 张双人台", accent))
-	heading.add_child(PlaygroundUI.semantic_icon_button("rules", "怎么玩", accent, show_help, "soft"))
-	content_root.add_child(heading)
 	if not _catalog_issues.is_empty():
 		var warning := PlaygroundUI.panel(
 			PlaygroundUI.mix(soft_accent, Color.WHITE, 0.28),
@@ -225,7 +213,7 @@ func _show_map() -> void:
 			"title": str(entry.get("title", "弹珠台")),
 			"subtitle": "%s · %s" % [
 				str(BAND_LABELS.get(str(entry.get("band", "")), "轻松")),
-				str(BAND_AGES.get(str(entry.get("band", "")), "")),
+				str(BAND_NOTES.get(str(entry.get("band", "")), "")),
 			],
 			"locked": not _level_unlocked(number),
 			"stars": _star_count(number),
@@ -236,7 +224,7 @@ func _show_map() -> void:
 	browser.configure(entries, {
 		"accent": accent,
 		"title": "选择一张弹珠星轨",
-		"subtitle": "目标灯、缓冲柱和弹板位置每张都不同。",
+		"subtitle": "按住弹板把弹珠送回上方，点亮目标灯后再让弹珠从中央落下。",
 	})
 	browser.entry_selected.connect(func(number: Variant): _choose_table(int(number)))
 	content_root.add_child(browser)
@@ -276,7 +264,7 @@ func _resume_table(number: int) -> void:
 
 func _start_table(number: int, announce: bool = true) -> bool:
 	if players.is_empty():
-		show_toast("先选择小朋友，再来玩弹珠星轨。")
+		show_toast("弹珠台还没有准备好，请返回大厅重新选择玩法。")
 		return false
 	var entry := _table_for(number)
 	if entry.is_empty():
@@ -464,7 +452,7 @@ func _show_result() -> void:
 	if not success:
 		title_text = "还差一点，再试一次"
 	elif mode_id == "classic" and players.size() >= 2:
-		title_text = "两位小朋友一起点亮星轨！"
+		title_text = "两位玩家一起点亮星轨！"
 	var title := PlaygroundUI.label(title_text, 27, accent, 700, true)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.add_child(title)
@@ -541,7 +529,7 @@ func _show_result() -> void:
 		spoken = "这次还没有点亮全部目标灯，再试一次就会更熟练。"
 	elif mode_id == "classic" and players.size() >= 2:
 		spoken = "%s和%s一起点亮了弹珠星轨。" % [
-			str(players[0].get("name", "小朋友")),
+			str(players[0].get("name", "玩家一")),
 			str(players[1].get("name", "小伙伴")),
 		]
 	Speech.speak(spoken, "pinball-result")
@@ -617,7 +605,7 @@ func _confirm_restart() -> void:
 		show_toast("先选一张弹珠台，再重新开始。")
 		return
 	var text := PlaygroundUI.label(
-		"这张台面会回到发射前；其他弹珠台、已获得星星和儿童档案不会受影响。",
+		"这张台面会回到发射前。所有弹珠台始终开放，退出后不会保留本局成绩。",
 		19,
 		PlaygroundUI.INK_SOFT,
 		500,
@@ -651,7 +639,7 @@ func show_help() -> void:
 		"弹珠靠近下方时，按住左侧或右侧区域。弹板会把它送回上方。",
 		"撞到圆缓冲柱会加分，碰到目标灯会把它点亮。",
 		"全部目标灯点亮后，让弹珠从中央落下，就会出现落球保护或完成星轨。",
-		"双人时左弹板由第一位小朋友控制，右弹板由第二位小朋友控制，分数和球权共享。",
+		"双人时左弹板由玩家一控制，右弹板由玩家二控制，分数和球权共享。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 12)
@@ -719,7 +707,7 @@ func begin_lesson(force: bool = false) -> void:
 		"点亮全部目标灯，再让弹珠从中央落下，就会完成这张星轨。",
 	]
 	if mode_id == "classic":
-		copy[1] = "左边的小朋友守左弹板，右边的小朋友守右弹板，看到球靠近就按住。"
+		copy[1] = "玩家一守左弹板，玩家二守右弹板，看到球靠近就按住。"
 	lesson_texts = copy
 	_lesson_icons = ["play", "hint", "star"]
 	call("_show_lesson_page", 0)

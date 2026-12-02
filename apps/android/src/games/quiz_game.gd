@@ -17,46 +17,26 @@ var family := "mixed"
 var _last_question := ""
 var _last_learning_note := ""
 var _last_immersive_player := -1
+var _session_wrong_ids: Array[String] = []
 
 func _ready() -> void:
 	build_shell()
-	var stored := SaveStore.load_state(game_id,players.map(func(player): return str(player.id)))
-	if engine.restore(stored):
-		players = engine.state.players.duplicate(true)
-		level_id = int(engine.state.get("levelId",1))
-		difficulty = str(engine.state.get("difficulty",difficulty))
-		family = str(engine.state.get("family",engine.state.get("workbookPractice","mixed")))
-		view = str(engine.state.get("view","question"))
-		if engine.state.phase == "result" and not bool(stored.get("resume",true)):
-			engine.state = {}
-			if mode_id == "adventure":
-				_show_map()
-				return
-			_new_session()
-	elif mode_id == "adventure":
+	if mode_id == "adventure":
 		_show_map()
 		return
-	else:
-		_new_session()
-	if view == "map" and mode_id == "adventure":
-		_show_map()
-	else:
-		_build_session()
-		_refresh()
+	_new_session()
+	_build_session()
+	_refresh()
 	call_deferred("begin_lesson")
 
 func _show_map() -> void:
 	view = "map"
+	set_game_tools(null)
+	set_stage_status("")
 	PlaygroundUI.clear(content_root)
-	content_root.add_child(PlaygroundUI.label("今天探索哪一关？",30,accent,700))
-	content_root.add_child(PlaygroundUI.label("一颗星就能继续，喜欢的关卡可以反复练习。",18,PlaygroundUI.INK_SOFT,500,true))
 	content_root.add_child(level_map(_choose_level))
-	if not engine.state.is_empty():
-		_save("正在看关卡地图")
 
 func _choose_level(number: int) -> void:
-	if not SaveStore.level_unlocked(str(players[0].id),game_id,number,mode_id):
-		return
 	if not engine.state.is_empty() and str(engine.state.get("phase","")) in ["question","feedback"]:
 		if number == level_id:
 			view = "question"
@@ -66,7 +46,7 @@ func _choose_level(number: int) -> void:
 		open_modal("这一关还没完成", PlaygroundUI.label("现在换关会结束第 %s 关的进度。要继续本关，还是换到第 %s 关？" % [level_id, number], 20, PlaygroundUI.INK_SOFT, 500, true), [
 			{"text":"继续本关","icon":"play","kind":"primary","callback":func(): _close_top_modal(); _choose_level(level_id)},
 			{"text":"换一关","icon":"next","kind":"soft","callback":func(): _close_top_modal(); _start_level(number)},
-		], "当前进度已自动保存")
+		], "本局只在当前页面保留")
 		return
 	_start_level(number)
 
@@ -85,12 +65,12 @@ func _new_session() -> void:
 	var chapter_family := str(chapter.get("family","")).strip_edges()
 	var chapter_skill := str(chapter.get("skill","")).strip_edges()
 	var family_id := chapter_family if mode_id == "adventure" else family
-	var recent_ids: Array = []
 	for player in players:
-		var pool := ContentDB.questions(game_id,int(player.age))
-		var progress := SaveStore.learning(str(player.id),game_id,mode_id)
+		var pool := _questions_for_difficulty()
 		if mode_id == "review":
-			pool = pool.filter(func(question): return str(question.id) in progress.wrongIds)
+			var review_pool := pool.filter(func(question): return str(question.id) in _session_wrong_ids)
+			if not review_pool.is_empty():
+				pool = review_pool
 		elif mode_id == "adventure" and not chapter_family.is_empty() and chapter_family != "mixed":
 			var family_pool := pool.filter(func(question): return str(question.get("family","")) == chapter_family)
 			if not family_pool.is_empty():
@@ -103,17 +83,15 @@ func _new_session() -> void:
 			var family_pool := pool.filter(func(question): return str(question.get("family","")) == family_id)
 			if not family_pool.is_empty():
 				pool = family_pool
-		if mode_id != "review" and not pool.is_empty():
-			var fresh := pool.filter(func(question): return not (str(question.id) in progress.recentIds))
-			if fresh.is_empty():
-				# 只有整个题池都进入近期记录后才重置，单局不足部分由规则层从旧题补齐。
-				progress.recentIds = []
 		pools.append(pool)
-		recent_ids.append(progress.recentIds.duplicate())
-	engine.create_session({"gameId":game_id,"modeId":mode_id,"players":players.duplicate(true),"levelId":level_id,"difficulty":difficulty,"seed":int(chapter.get("seed",Time.get_ticks_usec())) if mode_id == "adventure" else Time.get_ticks_usec(),"pools":pools,"recentIds":recent_ids,"rounds":count,"family":family_id,"view":"question"})
+	engine.create_session({"gameId":game_id,"modeId":mode_id,"players":players.duplicate(true),"levelId":level_id,"difficulty":difficulty,"seed":int(chapter.get("seed",Time.get_ticks_usec())) if mode_id == "adventure" else Time.get_ticks_usec(),"pools":pools,"recentIds":[],"rounds":count,"family":family_id,"view":"question"})
 	view = "question"
 	_last_question = ""
-	_save("新的练习已开始")
+
+
+func _questions_for_difficulty() -> Array:
+	var age_band := 7 if difficulty == "easy" else 9 if difficulty == "normal" else 12
+	return ContentDB.questions(game_id, age_band)
 
 func _build_session() -> void:
 	PlaygroundUI.clear(content_root)
@@ -129,8 +107,8 @@ func _build_session() -> void:
 			var target := str(entry[0])
 			controls.add_child(PlaygroundUI.button(str(entry[1]),accent,_change_family.bind(target),"primary" if family == target else "soft"))
 	controls.add_child(PlaygroundUI.button("重新开始",accent,_confirm_restart,"ghost"))
-	content_root.add_child(controls)
 	game_controls = controls
+	set_game_tools(controls)
 	if players.size() > 1:
 		player_bar = HBoxContainer.new()
 		player_bar.add_theme_constant_override("separation", 10)
@@ -146,7 +124,7 @@ func _build_session() -> void:
 	stage.listen_requested.connect(_listen)
 	content_root.add_child(stage)
 	feedback_panel = PlaygroundUI.panel(Color("#fff9e9"),22,PlaygroundUI.mix(accent,Color.WHITE,0.5),2)
-	feedback_panel.custom_minimum_size.y = 168
+	feedback_panel.custom_minimum_size.y = 188 if game_id == "animals" else 144
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation",8)
 	feedback_panel.add_child(column)
@@ -170,6 +148,7 @@ func _build_session() -> void:
 	actions.add_child(next_button)
 	column.add_child(actions)
 	content_root.add_child(feedback_panel)
+	feedback_panel.hide()
 	_on_immersive_changed(immersive)
 
 func _player_panel(index: int) -> Control:
@@ -180,10 +159,11 @@ func _player_panel(index: int) -> Control:
 	row.add_theme_constant_override("separation",9)
 	panel.add_child(row)
 	var player: Dictionary = players[index] if index < players.size() else {}
-	if player.is_empty():
-		row.add_child(ArtLibrary.semantic_picture("profile","ui",Vector2(46,46)))
-	else:
-		row.add_child(ArtLibrary.profile_picture(player,Vector2(46,46)))
+	var badge := PlaygroundUI.label("一" if index == 0 else "二", 24, accent, 700)
+	badge.custom_minimum_size = Vector2(46,46)
+	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(badge)
 	var copy := VBoxContainer.new()
 	copy.add_theme_constant_override("separation",1)
 	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -198,7 +178,7 @@ func _player_panel(index: int) -> Control:
 
 func _on_immersive_changed(value: bool) -> void:
 	if game_controls != null and is_instance_valid(game_controls):
-		game_controls.visible = not value
+		game_controls.show()
 	if player_bar != null and is_instance_valid(player_bar):
 		player_bar.visible = not value and players.size() > 1
 	for panel in player_panels:
@@ -219,7 +199,7 @@ func _refresh(persist: bool = true) -> void:
 		picture.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		empty.add_child(picture)
 		empty.add_child(PlaygroundUI.label("还没有需要复习的题目",32,accent,700,true))
-		empty.add_child(PlaygroundUI.label("可以回大厅选择自由练习，学到的新本领都会留下来。",22,PlaygroundUI.INK_SOFT,500,true))
+		empty.add_child(PlaygroundUI.label("可以回大厅选择练习模式，再开始一组新的题目。",22,PlaygroundUI.INK_SOFT,500,true))
 		empty.add_child(PlaygroundUI.semantic_icon_button("home","回大厅",accent,func(): back_requested.emit()))
 		content_root.add_child(empty)
 		return
@@ -235,9 +215,6 @@ func _refresh(persist: bool = true) -> void:
 		if not who.is_empty():
 			hint = "%s · 轮到你" % who
 		show_toast(hint, 1.1)
-	var progress := SaveStore.learning(str(players[current].id),game_id,mode_id)
-	if not (str(question.id) in progress.recentIds):
-		progress.recentIds.append(str(question.id))
 	var totals: Array = engine.state.queues.map(func(queue): return queue.size())
 	stage.set_progress(int(engine.state.scores[current]),int(engine.state.positions[current]),int(totals[current]))
 	stage.player_name = str(players[current].get("name","")) if current < players.size() else ""
@@ -255,26 +232,38 @@ func _refresh(persist: bool = true) -> void:
 			player_labels[index].text = "%s\n第 %s / %s 题\n得分 %s" % ["现在轮到你" if index == current else "等待下一轮",mini(int(engine.state.positions[index])+1,int(totals[index])),int(totals[index]),int(engine.state.scores[index])]
 			player_panels[index].add_theme_stylebox_override("panel",PlaygroundUI.style(PlaygroundUI.mix(accent,Color.WHITE,0.86 if index == current else 0.95),24,accent if index == current else PlaygroundUI.LINE,3 if index == current else 1))
 	var showing_answer: bool = engine.state.phase == "feedback"
-	# 留出固定讲解位置，答题后题干与选项不因新增面板而跳动。
-	feedback_panel.show()
+	feedback_panel.visible = showing_answer
 	explain_button.visible = showing_answer
 	next_button.visible = showing_answer
 	if showing_answer:
 		var correct := int(engine.state.selected) == int(question.answer)
 		feedback_title.text = "答对啦！" if correct else "一起看一看，学会就好"
 		var feedback_copy := "正确答案：%s\n%s" % [question.options[int(question.answer)],question.get("explanation","")]
+		if game_id == "animals" and engine.state.get("evidenceQuestion") is Dictionary:
+			var evidence: Dictionary = engine.state.evidenceQuestion
+			var evidence_options: Array = evidence.get("options", [])
+			if not evidence_options.is_empty():
+				var evidence_answer := clampi(int(evidence.get("answer", 0)), 0, evidence_options.size() - 1)
+				var evidence_selected := int(engine.state.get("evidenceSelected", -1))
+				feedback_copy += "\n\n正确证据：%s" % str(evidence_options[evidence_answer])
+				if evidence_selected >= 0 and evidence_selected < evidence_options.size():
+					feedback_copy += "\n你选的证据：%s" % str(evidence_options[evidence_selected])
 		if not _last_learning_note.is_empty():
 			feedback_copy += "\n%s" % _last_learning_note
 		feedback_text.text = feedback_copy
 		next_button.text = "查看成绩" if engine.final_question() else "下一题"
 	else:
-		feedback_title.text = "点一张答案卡"
-		feedback_text.text = "慢慢想，也可以点“听题”再听一遍。答完后，一起看看为什么。"
+		if str(engine.state.get("phase", "")) == "evidence":
+			feedback_title.text = "再选一条证据"
+			feedback_text.text = "动物答案已经记下。点最能解释外形或生活习性的那张证据卡。"
+		else:
+			feedback_title.text = "点一张答案卡"
+			feedback_text.text = "慢慢想，也可以点“听题”再听一遍。答完后，一起看看为什么。"
 		if _last_question != str(question.id):
 			_last_question = str(question.id)
 			_last_learning_note = ""
 	if persist:
-		_save("正在看讲解" if engine.state.phase == "feedback" else "正在答题")
+		pass
 
 func _listen() -> void:
 	if paused:
@@ -291,21 +280,29 @@ func _answer(index: int) -> void:
 	var result := engine.handle_input({"type":"answer","index":index})
 	if not bool(result.ok):
 		return
-	var current := int(engine.state.currentPlayer)
-	var learning := SaveStore.learning(str(players[current].id),game_id,mode_id)
+	if str(result.get("stage", "")) == "evidence":
+		SfxMap.play(&"select")
+		FeedbackKit.haptic(7)
+		show_toast("答案先记下，再选一条真正的证据。", 1.6)
+		_refresh(false)
+		return
 	var question: Dictionary = result.question
 	if bool(result.correct):
-		learning.wrongIds.erase(str(question.id))
-		_last_learning_note = "已掌握，下一轮不会再把它当作错题。" if mode_id == "review" else "已从错题复习中移除。"
-	elif not (str(question.id) in learning.wrongIds):
-		learning.wrongIds.append(str(question.id))
-		_last_learning_note = "已加入错题复习，之后可以再练一次。"
+		_session_wrong_ids.erase(str(question.id))
+		_last_learning_note = "这一题已经掌握，本轮就把它从复习清单里划掉。"
+	elif not (str(question.id) in _session_wrong_ids):
+		_session_wrong_ids.append(str(question.id))
+		_last_learning_note = "这一题已放进本轮复习卡，结束前可以再看一次。"
 	else:
-		_last_learning_note = "这道题仍在错题复习里。"
+		_last_learning_note = "这道题仍留在本轮复习卡里。"
+	if game_id == "animals":
+		if bool(result.get("primaryCorrect", false)) and not bool(result.get("evidenceCorrect", false)):
+			_last_learning_note = "动物类别已经选对，证据还要再看清楚。"
+		elif not bool(result.get("primaryCorrect", false)) and bool(result.get("evidenceCorrect", false)):
+			_last_learning_note = "证据判断得很准，回头再核对动物答案。"
 	SfxMap.play(&"success" if bool(result.correct) else &"error")
 	FeedbackKit.haptic(10 if bool(result.correct) else 16)
 	lesson_action("answer")
-	_save("答案与讲解已保存")
 	_refresh(false)
 
 func _next() -> void:
@@ -317,27 +314,11 @@ func _next() -> void:
 		return
 	lesson_action("next")
 	# 翻题的 whoosh 由答题舞台在滑出旧题时播放，这里不重复叠加
-	_save("继续下一题")
 	_refresh(false)
 
 func _finish() -> void:
 	if not bool(engine.state.get("reported",false)):
-		for index in players.size():
-			var score := int(engine.state.scores[index])
-			var total: int = int(engine.state.queues[index].size())
-			var stars := GameTuning.stars(game_id,difficulty,score,total)
-			var outcome := "played"
-			if players.size() > 1:
-				var rival := int(engine.state.scores[1-index])
-				outcome = "win" if score > rival else "draw" if score == rival else "loss"
-			elif mode_id == "adventure":
-				outcome = "win" if stars > 0 else "played"
-			var axis := str({"math":"math","workbook":"math","pinyin":"language","animals":"science","trivia":"science"}.get(game_id,"logic"))
-			SaveStore.record_outcome(str(players[index].id),game_id,outcome,score,score,total,{axis:{"correct":score,"answered":total}},str(engine.state.sessionId))
-			if mode_id == "adventure":
-				SaveStore.complete_level(str(players[index].id),game_id,level_id,stars,mode_id)
 		engine.state.reported = true
-		_save("练习完成",false)
 	Speech.stop()
 	PlaygroundUI.clear(content_root)
 	var panel := PlaygroundUI.panel(PlaygroundUI.mix(accent,Color.WHITE,0.9),28,accent,2)
@@ -351,7 +332,7 @@ func _finish() -> void:
 	column.add_child(trophy)
 	column.add_child(PlaygroundUI.label("又学会了新本领！",36,accent,700))
 	for index in players.size():
-		column.add_child(PlaygroundUI.label("%s · 答对 %s / %s 题" % [players[index].name,int(engine.state.scores[index]),engine.state.queues[index].size()],26,PlaygroundUI.INK,700,true))
+		column.add_child(PlaygroundUI.label("%s · 答对 %s / %s 题" % [str(players[index].get("name", "玩家一" if index == 0 else "玩家二")),int(engine.state.scores[index]),engine.state.queues[index].size()],26,PlaygroundUI.INK,700,true))
 	if mode_id == "adventure":
 		var stars := GameTuning.stars(game_id,difficulty,int(engine.state.scores[0]),engine.state.queues[0].size())
 		var star_row := HBoxContainer.new()
@@ -362,7 +343,7 @@ func _finish() -> void:
 			star.modulate = Color.WHITE if index < stars else Color(1,1,1,0.24)
 			star_row.add_child(star)
 		column.add_child(star_row)
-		column.add_child(PlaygroundUI.label("获得一颗星就可以去下一关，也可以再练一遍。",19,PlaygroundUI.INK_SOFT,500,true))
+		column.add_child(PlaygroundUI.label("这是本局评价，所有关卡都可以随时重新进入。",19,PlaygroundUI.INK_SOFT,500,true))
 	var actions := HFlowContainer.new()
 	actions.add_theme_constant_override("h_separation",14)
 	actions.add_child(PlaygroundUI.button("逐题复习",accent,_review_answers,"soft"))
@@ -384,7 +365,17 @@ func _review_answers() -> void:
 		var panel := PlaygroundUI.panel(PlaygroundUI.CREAM,18,PlaygroundUI.LINE)
 		var column := VBoxContainer.new()
 		column.add_child(PlaygroundUI.label(str(question.prompt),22,PlaygroundUI.INK,700,true))
-		column.add_child(PlaygroundUI.label("正确答案：%s\n%s" % [question.options[int(question.answer)],question.get("explanation","")],19,PlaygroundUI.INK_SOFT,500,true))
+		var review_copy := "正确答案：%s\n%s" % [question.options[int(question.answer)],question.get("explanation","")]
+		if entry.get("evidenceQuestion") is Dictionary:
+			var evidence: Dictionary = entry.evidenceQuestion
+			var evidence_selected := int(entry.get("evidenceSelected", -1))
+			var evidence_options: Array = evidence.get("options", [])
+			if not evidence_options.is_empty():
+				var evidence_answer := clampi(int(evidence.get("answer", 0)), 0, evidence_options.size() - 1)
+				review_copy += "\n正确证据：%s" % str(evidence_options[evidence_answer])
+			if evidence_selected >= 0 and evidence_selected < evidence_options.size():
+				review_copy += "\n你选的证据：%s" % str(evidence_options[evidence_selected])
+		column.add_child(PlaygroundUI.label(review_copy,19,PlaygroundUI.INK_SOFT,500,true))
 		panel.add_child(column)
 		list.add_child(panel)
 	open_modal("逐题看一看",list,[{"text":"看完啦","kind":"primary","callback":func(): _close_top_modal()}])
@@ -392,7 +383,7 @@ func _review_answers() -> void:
 func _change_family(target: String) -> void:
 	if target == family:
 		return
-	open_modal("换一页练习？",PlaygroundUI.label("这一页会重新开始，已记录的错题和成长成绩会保留。",20,PlaygroundUI.INK_SOFT,500,true),[
+	open_modal("换一页练习？",PlaygroundUI.label("当前这一页会结束，新分类会从第一题开始。",20,PlaygroundUI.INK_SOFT,500,true),[
 		{"text":"继续这页","kind":"soft","callback":func(): _close_top_modal()},
 		{"text":"换一页","kind":"primary","callback":func(): _close_top_modal(); family = target; _new_session(); _build_session(); _refresh()},
 	])
@@ -430,13 +421,10 @@ func _apply_family_from_pause(target: String) -> void:
 	_refresh()
 
 func _confirm_restart() -> void:
-	open_modal("重新开始这一页？",PlaygroundUI.label("已完成的关卡和自己的错题会保留。",20,PlaygroundUI.INK_SOFT,500,true),[
+	open_modal("重新开始这一页？",PlaygroundUI.label("当前答题会在本页从头开始。",20,PlaygroundUI.INK_SOFT,500,true),[
 		{"text":"继续这页","kind":"soft","callback":func(): _close_top_modal()},
 		{"text":"重新开始","kind":"primary","callback":func(): _close_top_modal(); toggle_pause(false); _new_session(); _build_session(); _refresh()},
 	])
 
 func _save(note: String, resume: bool = true) -> void:
-	if engine.state.is_empty():
-		return
-	engine.state.view = view
-	SaveStore.save_state(game_id,str(players[0].id),engine.snapshot(),note,resume and (engine.state.phase in ["question","feedback"] or view == "map"))
+	pass

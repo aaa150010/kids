@@ -68,7 +68,9 @@ func _start_run() -> void:
 
 func _build_ui() -> void:
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 8)
+	root.add_theme_constant_override("separation", 4)
+	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	hud = ArcadeHud.new()
 	hud.configure(FALLBACK_TITLE, accent, soft_accent)
 	hud.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -157,11 +159,11 @@ func _show_result() -> void:
 	content.add_theme_constant_override("separation", 10)
 	content.add_child(PlaygroundUI.label("得分 %s" % score, 40, accent, 700))
 	content.add_child(PlaygroundUI.label("完成 %s 个房间 · 收集 %s 颗星星" % [int(summary.get("roomsCleared", 0)), int(summary.get("starsCollected", 0))], 20, PlaygroundUI.INK, 600, true))
-	content.add_child(PlaygroundUI.label(("新纪录！最高 %s 分" if score > previous else "最高纪录 %s 分") % maxi(previous, score), 18, accent, 700, true))
+	content.add_child(PlaygroundUI.label("本局最高 %s 分" % maxi(previous, score), 18, accent, 700, true))
 	open_modal("糖果吊绳收工", content, [
 		{"text": "再玩一局", "icon": "restart", "kind": "soft", "callback": func(): _close_top_modal(); restart_requested.emit()},
 		{"text": "回游戏大厅", "icon": "home", "kind": "primary", "callback": func(): _close_top_modal(); back_requested.emit()},
-	], "本局已自动保存", false)
+	], "退出后本局成绩不会保留", false)
 	AudioFX.play("win")
 	Speech.speak("糖果吊绳本局得分 %s，完成 %s 个房间。" % [score, int(summary.get("roomsCleared", 0))], "rope-candy-result")
 

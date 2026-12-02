@@ -12,15 +12,14 @@ const BAND_LABELS := {
 	"normal": "标准仓库",
 	"challenge": "挑战仓库",
 }
-const BAND_AGES := {
-	"easy": "推荐 6–7 岁",
-	"normal": "推荐 7–9 岁",
-	"challenge": "推荐 10–12 岁",
+const BAND_NOTES := {
+	"easy": "短路线",
+	"normal": "标准路线",
+	"challenge": "合作路线",
 }
 
 var engine = RULES.new()
 var board = null
-var game_header: Control
 var status: Label
 var game_tools: Control
 var undo_button: Button
@@ -46,38 +45,9 @@ func _ready() -> void:
 	if mode_id not in ["adventure", "classic"]:
 		mode_id = "adventure" if players.size() <= 1 else "classic"
 	_load_catalog()
-	SaveStore.set_context(game_id, mode_id, players.map(func(player): return str(player.id)))
 	build_shell()
 	pause_changed.connect(_on_pause_changed)
-	var stored := SaveStore.load_state(game_id, players.map(func(player): return str(player.id)))
-	var had_stored := not stored.is_empty()
-	if had_stored:
-		stored.modeId = mode_id
-		if engine.restore(stored):
-			players = engine.state.players.duplicate(true)
-			difficulty = str(engine.state.get("difficulty", difficulty))
-			level_id = int(engine.state.get("levelId", 1))
-			view = str(engine.state.get("view", "board"))
-			if (
-				str(engine.state.get("phase", "")) == "finished"
-				and not bool(stored.get("resume", true))
-			):
-				_show_map()
-				return
-			if view == "map":
-				_show_map()
-				return
-			_build_board()
-			_refresh()
-			if str(engine.state.get("phase", "")) == "finished":
-				_show_result()
-			return
 	engine.state = {}
-	var recovery_level := int(stored.get("levelId", 0)) if had_stored else 0
-	if recovery_level >= 1 and recovery_level <= _mode_levels().size():
-		if _start_level(recovery_level, false):
-			show_toast("上次的仓库记录不完整，已从第 %s 间开头重新整理。" % recovery_level, 3.0)
-			return
 	_show_map()
 
 
@@ -125,19 +95,11 @@ func _level(number: int = -1) -> Dictionary:
 
 
 func _unlocked(number: int) -> bool:
-	if mode_id == "classic":
-		return true
-	if players.is_empty():
-		return false
-	return SaveStore.level_unlocked(str(players[0].id), game_id, number, mode_id)
+	return number >= 1 and number <= _mode_levels().size()
 
 
 func _stars_for(number: int) -> int:
-	var stars := 0
-	for player in players:
-		var learning := SaveStore.learning(str(player.id), game_id, mode_id)
-		stars = maxi(stars, int(learning.get("stars", {}).get(str(number), 0)))
-	return clampi(stars, 0, 3)
+	return 0
 
 
 func _can_resume_level(number: int) -> bool:
@@ -153,19 +115,10 @@ func _show_map() -> void:
 	_on_pause_changed(false)
 	view = "map"
 	_result_visible = false
+	set_game_tools(null)
+	set_stage_status("")
 	PlaygroundUI.clear(content_root)
 	var levels := _mode_levels()
-	var heading := HBoxContainer.new()
-	heading.add_theme_constant_override("separation", 12)
-	var copy := VBoxContainer.new()
-	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	copy.add_theme_constant_override("separation", 2)
-	copy.add_child(PlaygroundUI.label("今天整理哪间仓库？", 30, accent, 700, true))
-	copy.add_child(PlaygroundUI.label(_map_subtitle(), 18, PlaygroundUI.INK_SOFT, 500, true))
-	heading.add_child(copy)
-	heading.add_child(PlaygroundUI.chip("一起推箱 · 不计输赢" if mode_id == "classic" else "单人闯关", accent))
-	heading.add_child(PlaygroundUI.semantic_icon_button("rules", "怎么玩", accent, show_help, "soft"))
-	content_root.add_child(heading)
 	if not _catalog_issues.is_empty():
 		var warning := PlaygroundUI.panel(PlaygroundUI.mix(accent, Color.WHITE, 0.92), 16, PlaygroundUI.mix(accent, Color.WHITE, 0.48), 1)
 		warning.add_child(PlaygroundUI.label("仓库内容有 %s 处需要检查，暂时只显示完整可玩的关卡。" % _catalog_issues.size(), 16, PlaygroundUI.INK_SOFT, 600, true))
@@ -193,7 +146,7 @@ func _show_map() -> void:
 			"title": str(entry.get("title", "仓库")),
 			"subtitle": "%s · %s · %s" % [
 				str(BAND_LABELS.get(str(entry.get("band", "")), "仓库")),
-				str(BAND_AGES.get(str(entry.get("band", "")), "")),
+				str(BAND_NOTES.get(str(entry.get("band", "")), "")),
 				box_text,
 			],
 			"locked": not unlocked,
@@ -203,7 +156,7 @@ func _show_map() -> void:
 	var browser := GameBrowser.new()
 	browser.configure(entries, {
 		"title": "仓库地图",
-		"subtitle": "每间仓库都可以慢慢想；走错了就撤回，箱子卡住时先退一步。",
+		"subtitle": _map_subtitle(),
 		"accent": accent,
 	})
 	browser.entry_selected.connect(func(number: Variant): _choose_level(int(number)))
@@ -217,7 +170,7 @@ func _map_subtitle() -> String:
 	if mode_id == "classic":
 		if players.size() >= 2:
 			return "%s 和 %s 各有自己的整理员位置，轮流移动、共用木箱和目标。" % [
-				str(players[0].get("name", "小朋友")),
+				str(players[0].get("name", "玩家")),
 				str(players[1].get("name", "小伙伴")),
 			]
 		return "两位整理员各有自己的位置，轮流移动、共用木箱和目标，不比较输赢。"
@@ -247,7 +200,7 @@ func _choose_level(number: int) -> void:
 
 func _start_level(number: int, announce: bool = true) -> bool:
 	if players.is_empty():
-		show_toast("先选择小朋友，再来整理仓库。")
+		show_toast("先选择一个单人或双人玩法，再来整理仓库。")
 		return false
 	var entry := _level(number)
 	if entry.is_empty():
@@ -284,31 +237,6 @@ func _start_level(number: int, announce: bool = true) -> bool:
 func _build_board() -> void:
 	view = "board"
 	PlaygroundUI.clear(content_root)
-	game_header = HBoxContainer.new()
-	game_header.add_theme_constant_override("separation", 10)
-	var title_box: VBoxContainer
-	if mode_id == "classic" and players.size() >= 2:
-		game_header.add_child(_player_badge(0))
-		var middle := CenterContainer.new()
-		middle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		title_box = VBoxContainer.new()
-		title_box.add_theme_constant_override("separation", 1)
-		title_box.add_child(PlaygroundUI.label("第 %s 间 · %s" % [level_id, engine.level_title()], 20, accent, 700, true))
-		title_box.add_child(PlaygroundUI.label("两位整理员各有位置，轮流移动，共用木箱和目标", 13, PlaygroundUI.INK_SOFT, 500, true))
-		middle.add_child(title_box)
-		game_header.add_child(middle)
-		game_header.add_child(_player_badge(1))
-	else:
-		title_box = VBoxContainer.new()
-		title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		title_box.add_theme_constant_override("separation", 1)
-		title_box.add_child(PlaygroundUI.label("第 %s 间 · %s" % [level_id, engine.level_title()], 25, accent, 700, true))
-		title_box.add_child(PlaygroundUI.label("推箱子只能向前推，不能拉；走错了可以撤销。", 16, PlaygroundUI.INK_SOFT, 500, true))
-		game_header.add_child(title_box)
-		game_header.add_child(PlaygroundUI.chip(str(BAND_LABELS.get(engine.level_band(), "仓库")), accent))
-	game_header.add_child(PlaygroundUI.semantic_icon_button("rules", "怎么玩", accent, show_help, "soft", 17))
-	content_root.add_child(game_header)
-
 	board = BOARD.new()
 	board.configure(engine.level_definition, accent, soft_accent)
 	board.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -319,7 +247,6 @@ func _build_board() -> void:
 	status = PlaygroundUI.label("", 18, accent, 600, true)
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status.custom_minimum_size = Vector2(0, 38)
-	content_root.add_child(status)
 
 	game_tools = HFlowContainer.new()
 	game_tools.alignment = FlowContainer.ALIGNMENT_CENTER
@@ -337,36 +264,9 @@ func _build_board() -> void:
 	var map_button := PlaygroundUI.semantic_icon_button("game", "仓库地图", accent, _show_map, "ghost", 18)
 	map_button.custom_minimum_size = Vector2(154, 48)
 	game_tools.add_child(map_button)
-	content_root.add_child(game_tools)
+	set_game_tools(game_tools)
 	board.set_state(engine.state)
 	board.set_undo_preview(engine.undo_preview())
-	_on_immersive_changed(immersive)
-
-
-func _player_badge(index: int) -> Control:
-	var player: Dictionary = players[index] if index < players.size() else {}
-	var tint := PlaygroundUI.color(str(player.get("color", accent.to_html(false))))
-	var panel := PlaygroundUI.panel(PlaygroundUI.mix(tint, Color.WHITE, 0.88), 16, PlaygroundUI.mix(tint, Color.WHITE, 0.44), 1)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 7)
-	row.add_child(ArtLibrary.profile_picture(player, Vector2(32, 34)))
-	var copy := VBoxContainer.new()
-	copy.add_theme_constant_override("separation", 0)
-	copy.add_child(PlaygroundUI.label(str(player.get("name", "小朋友")), 15, PlaygroundUI.INK, 700, true))
-	var current := int(engine.state.get("turn", 0)) == index if engine.is_cooperative() else false
-	copy.add_child(PlaygroundUI.label("轮到这一位" if current else "一起推箱", 11, PlaygroundUI.INK_SOFT, 500))
-	row.add_child(copy)
-	panel.add_child(row)
-	return panel
-
-
-func _on_immersive_changed(value: bool) -> void:
-	if game_header != null and is_instance_valid(game_header):
-		game_header.visible = not value
-	if status != null and is_instance_valid(status):
-		status.show()
-	if game_tools != null and is_instance_valid(game_tools):
-		game_tools.show()
 
 
 func _on_pause_changed(paused_value: bool) -> void:
@@ -387,7 +287,7 @@ func _status_text() -> String:
 	var prefix := ""
 	if engine.is_cooperative():
 		var index := engine.current_player_index()
-		var name := str(players[index].get("name", "小朋友")) if index < players.size() else "小朋友"
+		var name := str(players[index].get("name", "玩家")) if index < players.size() else "玩家"
 		prefix = "轮到 %s · " % name
 	var text := "%s木箱归位 %s / %s · 步数 %s · 标准 %s" % [
 		prefix,
@@ -413,7 +313,12 @@ func _refresh() -> void:
 	if undo_button != null and is_instance_valid(undo_button):
 		undo_button.disabled = not engine.can_undo()
 	if status != null and is_instance_valid(status):
-		status.text = _status_text()
+		status.text = "第 %s 间 · %s ｜ %s" % [
+			level_id,
+			engine.level_title(),
+			_status_text(),
+		]
+		set_stage_status(status.text)
 		var deadlock_value: Variant = engine.state.get("deadlockBox", {})
 		var warning: bool = deadlock_value is Dictionary and not deadlock_value.is_empty()
 		status.add_theme_color_override("font_color", Color("#b65a43") if warning else accent)
@@ -458,7 +363,7 @@ func _move(direction: String) -> void:
 		Speech.speak(message, "sokoban-feedback")
 	elif not finished and immersive and engine.is_cooperative() and players.size() >= 2:
 		var next_index := engine.current_player_index()
-		var next_name := str(players[next_index].get("name", "小朋友"))
+		var next_name := str(players[next_index].get("name", "玩家"))
 		show_toast("轮到 %s 推箱。" % next_name, 1.25)
 	if finished:
 		_show_result()
@@ -575,7 +480,7 @@ func show_help() -> void:
 		"走到木箱旁边继续向前，就能把木箱推走；木箱不能被拉，也不能和另一只木箱重叠。",
 		"把每一只木箱都推到小圆点上。箱子进入墙角时，先点撤销，保留局面再换路。",
 		"双人协作时，两位整理员各有自己的位置，轮流行动；提示会说明轮到谁、向哪边。",
-		"完成后至少一颗星。标准步数内且不看提示、不撤销可拿三颗星。",
+		"完成后显示本局评价。标准步数内且不看提示、不撤销可拿到三星。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 12)
@@ -608,7 +513,7 @@ func begin_lesson(force: bool = false) -> void:
 	lesson_texts = [
 		"先看木箱和小圆点，再决定往哪个方向走一格。",
 		"走到木箱背后，继续朝同一方向走，就能推动木箱；不能拉，也不能重叠。",
-		"箱子卡在墙角时先撤销；所有木箱到圆点就完成，每一步都会自动保存。",
+		"箱子卡在墙角时先撤销；所有木箱到圆点就完成。返回游戏大厅后，本局会结束。",
 	]
 	_lesson_icons = ["game", "next", "undo"]
 	_show_lesson_page(0)
@@ -618,10 +523,10 @@ func _show_rules() -> void:
 	var lines := [
 		"纯网格推箱子，没有倒计时，也没有会自己移动的木箱。",
 		"一次移动一格；可以按住方向连续走。木箱只能被向前推，不能被拉，也不能与另一只木箱重叠。",
-		"所有木箱都在圆点上就完成。单人成功记为赢，双人协作只记为一起玩过。",
+		"所有木箱都在圆点上就完成。单人和双人关卡都只在当前局显示评价。",
 		"三星：步数不超过标准步数，且不用提示、不撤销。",
 		"两星：步数不超过标准加四步，提示不超过一次，撤销不超过三次。",
-		"完成至少一星；双人各有独立站位并轮流移动，撤销会把两位位置和轮次一起退回。",
+		"双人各有独立站位并轮流移动，撤销会把两位位置和轮次一起退回。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)
@@ -648,47 +553,8 @@ func show_game_rules() -> void:
 func _record_completion_if_needed() -> bool:
 	if engine.state.is_empty() or str(engine.state.get("phase", "")) != "finished":
 		return false
-	if bool(engine.state.get("reported", false)):
-		return false
-	var summary: Dictionary = engine.result()
-	var stars := int(summary.get("stars", engine.stars()))
-	var goals := engine.goal_count()
-	var session_key := str(engine.state.get("sessionId", "sokoban"))
-	var all_recorded := true
-	if mode_id == "adventure":
-		if players.is_empty():
-			return false
-		var player_id := str(players[0].id)
-		SaveStore.complete_level(player_id, game_id, level_id, stars, mode_id)
-		if not SaveStore.record_outcome(
-			player_id,
-			game_id,
-			"win",
-			stars,
-			goals,
-			goals,
-			{"logic": {"correct": goals, "answered": goals}},
-			session_key
-		):
-			all_recorded = false
-	else:
-		for player in players:
-			var player_id := str(player.id)
-			SaveStore.complete_level(player_id, game_id, level_id, stars, mode_id)
-			if not SaveStore.record_outcome(
-				player_id,
-				game_id,
-				"played",
-				stars,
-				goals,
-				goals,
-				{"logic": {"correct": goals, "answered": goals}},
-				session_key
-			):
-				all_recorded = false
-	if all_recorded:
-		engine.state.reported = true
-	return all_recorded
+	engine.state.reported = true
+	return true
 
 
 func _show_result() -> void:
@@ -697,8 +563,7 @@ func _show_result() -> void:
 	var summary: Dictionary = engine.result()
 	if summary.is_empty():
 		return
-	if _record_completion_if_needed():
-		_save("所有木箱归位", false)
+	_record_completion_if_needed()
 	if _result_visible:
 		return
 	_result_visible = true
@@ -753,16 +618,15 @@ func _show_result() -> void:
 			"callback": func():
 				Speech.stop_owner("sokoban-result")
 				_close_all_game_dialogs()
-				SaveStore.flush()
 				back_requested.emit(),
 		})
-	open_modal("仓库整理完成", body, actions, SaveStore.save_status_text(), false)
+	open_modal("仓库整理完成", body, actions, "成绩只保留在本局", false)
 	SfxMap.play(&"win")
 	FeedbackKit.haptic(14)
 	var spoken := str(level.get("explanation", "所有木箱都送到圆点了。"))
 	if mode_id == "classic" and players.size() >= 2:
 		spoken = "%s和%s一起把所有木箱都送到圆点啦。" % [
-			str(players[0].get("name", "小朋友")),
+			str(players[0].get("name", "玩家")),
 			str(players[1].get("name", "小伙伴")),
 		]
 	Speech.speak(spoken, "sokoban-result")
@@ -781,16 +645,6 @@ func _go_next_level() -> void:
 	_start_level(next_number, true)
 
 
-func _save(note: String = "实时自动保存仓库进度", resume: bool = true) -> void:
-	if engine.state.is_empty() or players.is_empty():
-		return
-	_record_completion_if_needed()
-	engine.state.view = view
-	var phase := str(engine.state.get("phase", ""))
-	SaveStore.save_state(
-		game_id,
-		str(players[0].id),
-		engine.snapshot(),
-		note,
-		resume and phase == "playing" and view in ["board", "map"]
-	)
+func _save(_note: String = "实时自动保存仓库进度", _resume: bool = true) -> void:
+	if not engine.state.is_empty():
+		engine.state.view = view

@@ -54,48 +54,24 @@ var engine := MemoryRules.new()
 var card_theme := "animals"
 var view := "table"
 var cards: Array[MemoryCard] = []
-var player_labels: Array[Label] = []
-var player_panels: Array[PanelContainer] = []
-var game_header: Control
 var game_tools: Control
 var status: Label
-var _save_clock := 0.0
 var _last_immersive_player := -1
 
 func _ready() -> void:
 	build_shell()
-	var saved := SaveStore.load_state(game_id,players.map(func(player): return str(player.id)))
-	if engine.restore(saved):
-		players = engine.state.players.duplicate(true)
-		difficulty = str(engine.state.get("difficulty",difficulty))
-		card_theme = str(engine.state.get("theme","animals"))
-		level_id = int(engine.state.get("levelId",1))
-		view = str(engine.state.get("view","table"))
-		if engine.state.phase == "result" and not bool(saved.get("resume",true)):
-			engine.state = {}
-			if mode_id == "adventure":
-				_show_map()
-				return
-			_new_session()
-	elif mode_id == "adventure":
+	if mode_id == "adventure":
 		_show_map()
 		return
-	else:
-		_new_session()
-	if view == "map":
-		_show_map()
-	else:
-		_build_table()
-		_refresh(false)
-		if engine.state.phase == "result":
-			_finish()
+	_new_session()
+	_build_table()
+	_refresh(false)
+	if engine.state.phase == "result":
+		_finish()
 	call_deferred("begin_lesson")
 
 func _new_session() -> void:
-	var youngest := 12
-	for player in players:
-		youngest = mini(youngest, int(player.get("age", 12)))
-	var cap := 5 if youngest <= 5 else 8 if youngest <= 7 else 10 if youngest <= 9 else 12
+	var cap := 6 if difficulty == "easy" else 8 if difficulty == "normal" else 10
 	var pairs := clampi(cap+int(GameTuning.value(game_id,difficulty,"pairsDelta",0)),3,12)
 	var chapter := ContentDB.level(game_id,level_id)
 	if mode_id == "adventure":
@@ -107,19 +83,15 @@ func _new_session() -> void:
 		pool = ContentDB.memory_cards().filter(func(card): return str(card.get("theme","")) == card_theme)
 	engine.create_session({"gameId":game_id,"modeId":mode_id,"players":players.duplicate(true),"levelId":level_id,"difficulty":difficulty,"seed":int(chapter.get("seed",Time.get_ticks_usec())) if mode_id == "adventure" else Time.get_ticks_usec(),"cards":pool,"pairs":pairs,"previewSeconds":float(GameTuning.value(game_id,difficulty,"previewSeconds",0.8)),"hintsMax":int(GameTuning.value(game_id,difficulty,"hints",2)),"threeStarMistakes":int(GameTuning.value(game_id,difficulty,"threeStarMistakes",3)),"theme":card_theme,"view":"table"})
 	view = "table"
-	_save("开始翻牌")
 
 func _show_map() -> void:
 	view = "map"
+	set_game_tools(null)
+	set_stage_status("")
 	PlaygroundUI.clear(content_root)
-	content_root.add_child(PlaygroundUI.label("翻开四个小世界",30,accent,700))
 	content_root.add_child(level_map(_choose_level))
-	if not engine.state.is_empty():
-		_save("正在选择翻牌关卡")
 
 func _choose_level(number: int) -> void:
-	if not SaveStore.level_unlocked(str(players[0].id),game_id,number,mode_id):
-		return
 	guard_level_switch(number, func(): _start_level(number), func():
 		view = "table"
 		_build_table()
@@ -137,8 +109,6 @@ func _start_level(number: int) -> void:
 func _build_table() -> void:
 	PlaygroundUI.clear(content_root)
 	cards.clear()
-	player_labels.clear()
-	player_panels.clear()
 	var tools := HFlowContainer.new()
 	tools.add_theme_constant_override("h_separation",12)
 	if mode_id == "adventure":
@@ -148,19 +118,10 @@ func _build_table() -> void:
 		for entry in ContentDB.memory_themes():
 			var identifier := str(entry.id)
 			tools.add_child(PlaygroundUI.button(str(entry.name),accent,_choose_theme.bind(identifier),"primary" if identifier == card_theme else "soft"))
+	tools.add_child(PlaygroundUI.semantic_icon_button("hint","看一对",accent,_hint,"soft",17))
 	tools.add_child(PlaygroundUI.button("重新开始",accent,_confirm_restart,"ghost"))
-	content_root.add_child(tools)
 	game_tools = tools
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation",10)
-	header.add_child(_player_chip(0))
-	var middle := CenterContainer.new()
-	middle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	middle.add_child(PlaygroundUI.chip("配对成功继续翻",accent))
-	header.add_child(middle)
-	header.add_child(_player_chip(1))
-	content_root.add_child(header)
-	game_header = header
+	set_game_tools(tools)
 	var table := PlaygroundUI.panel(Color("#f7e6ee"),28,Color("#c992ad"),3)
 	table.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	table.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -188,24 +149,15 @@ func _build_table() -> void:
 		card.pressed.connect(_flip.bind(index))
 		cards.append(card)
 	content_root.add_child(table)
-	var footer := HBoxContainer.new()
-	footer.add_theme_constant_override("separation",16)
 	status = PlaygroundUI.label("",22,accent,700,true)
-	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	footer.add_child(status)
-	if players.size() == 1:
-		footer.add_child(PlaygroundUI.semantic_icon_button("hint","看一对",accent,_hint,"soft"))
-	content_root.add_child(footer)
 	_on_immersive_changed(immersive)
 
 
 func _on_immersive_changed(value: bool) -> void:
-	if game_header != null and is_instance_valid(game_header):
-		game_header.visible = not value
 	if status != null and is_instance_valid(status):
 		status.show()
 	if game_tools != null and is_instance_valid(game_tools):
-		game_tools.visible = not value
+		game_tools.show()
 	if value:
 		_last_immersive_player = int(engine.state.get("currentPlayer", 0)) if not engine.state.is_empty() else -1
 
@@ -278,28 +230,6 @@ func _layout_memory_grid(scroll: Control, grid: GridContainer, card_count: int) 
 			card.custom_minimum_size = best_size
 
 
-func _player_chip(index: int) -> Control:
-	var panel := PlaygroundUI.panel(PlaygroundUI.mix(accent,Color.WHITE,0.9),18,PlaygroundUI.LINE)
-	panel.custom_minimum_size = Vector2(230,60)
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation",10)
-	panel.add_child(row)
-	if index < players.size():
-		row.add_child(ArtLibrary.profile_picture(players[index],Vector2(46,48)))
-	else:
-		row.add_child(ArtLibrary.semantic_picture("hint","ui",Vector2(46,48)))
-	var copy := VBoxContainer.new()
-	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	copy.add_theme_constant_override("separation",1)
-	copy.add_child(PlaygroundUI.label(str(players[index].name) if index < players.size() else "记住位置",18,PlaygroundUI.INK,700,true))
-	var score := PlaygroundUI.label("",14,PlaygroundUI.INK_SOFT,500,true)
-	copy.add_child(score)
-	row.add_child(copy)
-	player_labels.append(score)
-	player_panels.append(panel)
-	return panel
-
 func _refresh(animate: bool = true, hold: Array = []) -> void:
 	if cards.is_empty():
 		return
@@ -313,19 +243,6 @@ func _refresh(animate: bool = true, hold: Array = []) -> void:
 		var paired: bool = index in matched
 		var face_up: bool = paired or index in flipped or index in peek_indices
 		cards[index].show_face(face_up,paired,paused or bool(engine.state.pending) or float(engine.state.peekRemaining)>0 or engine.state.phase != "playing",animate)
-	for index: int in 2:
-		var current: bool = index < players.size() and int(engine.state.currentPlayer) == index and str(engine.state.phase) == "playing"
-		if index < player_panels.size():
-			player_panels[index].add_theme_stylebox_override("panel",PlaygroundUI.style(
-				PlaygroundUI.mix(accent,Color.WHITE,0.84 if current else 0.94),
-				18,
-				accent if current else PlaygroundUI.LINE,
-				3 if current else 1
-			))
-		if index < players.size():
-			player_labels[index].text = "%s\n已找到 %s 对" % ["现在轮到你" if index == int(engine.state.currentPlayer) else "等一等，记位置",int(engine.state.scores[index])]
-		else:
-			player_labels[index].text = "提示 %s / %s\n已尝试 %s 次" % [int(engine.state.hints),int(engine.state.get("hintsMax",2)),int(engine.state.moves)]
 	if immersive and str(engine.state.phase) == "playing" and int(engine.state.currentPlayer) != _last_immersive_player:
 		_last_immersive_player = int(engine.state.currentPlayer)
 		var who := str(players[_last_immersive_player].get("name","")) if _last_immersive_player < players.size() else ""
@@ -333,9 +250,12 @@ func _refresh(animate: bool = true, hold: Array = []) -> void:
 		if not who.is_empty():
 			hint = "%s · 轮到你" % who
 		show_toast(hint, 1.1)
-	var who := str(players[int(engine.state.currentPlayer)].get("name",""))
+	var current_index := clampi(int(engine.state.currentPlayer), 0, maxi(players.size() - 1, 0))
+	var who := str(players[current_index].get("name", "玩家")) if not players.is_empty() else "玩家"
+	var current_score := int(engine.state.scores[current_index]) if current_index < engine.state.scores.size() else 0
 	var action := "全部配对完成啦！" if engine.state.phase == "result" else "记住这两个位置" if bool(engine.state.pending) else "翻开一张，找朋友" if engine.state.flipped.is_empty() else "再翻一张，找相同的图案"
-	status.text = "%s · %s" % [who,action]
+	status.text = "%s · 本局已找 %s 对 · %s" % [who,current_score,action]
+	set_stage_status(status.text)
 
 func _flip(index: int) -> void:
 	if paused:
@@ -348,7 +268,6 @@ func _flip(index: int) -> void:
 		lesson_action("pair")
 	AudioFX.play("flip")
 	FeedbackKit.haptic(7)
-	_save("已翻开 %s 张卡" % engine.state.flipped.size())
 	_refresh()
 
 func _hint() -> void:
@@ -356,7 +275,6 @@ func _hint() -> void:
 		return
 	var result := engine.handle_input({"type":"hint"})
 	if bool(result.ok):
-		_save("正在看一对提示")
 		_refresh()
 		Speech.speak("看看这两个位置，记住后自己找一找。")
 	else:
@@ -388,27 +306,12 @@ func _process(delta: float) -> void:
 				_refresh()
 		else:
 			_refresh()
-		_save("配对状态已保存")
 		if engine.state.phase == "result":
 			_finish()
 
 func _finish() -> void:
 	if not bool(engine.state.reported):
-		for index in players.size():
-			var outcome := "played"
-			if players.size() > 1:
-				var rival := int(engine.state.scores[1-index])
-				outcome = "win" if int(engine.state.scores[index]) > rival else "draw" if int(engine.state.scores[index]) == rival else "loss"
-			else:
-				outcome = "win"
-			var attempts: Array = engine.state.get("attempts", [])
-			var answered := int(attempts[index]) if index < attempts.size() else int(engine.state.scores[index])
-			answered = maxi(answered, int(engine.state.scores[index]))
-			SaveStore.record_outcome(str(players[index].id),game_id,outcome,int(engine.state.scores[index]),int(engine.state.scores[index]),answered,{"memory":{"correct":engine.state.scores[index],"answered":answered}},str(engine.state.sessionId))
-		if mode_id == "adventure":
-			SaveStore.complete_level(str(players[0].id),game_id,level_id,engine.stars(),mode_id)
 		engine.state.reported = true
-		_save("翻牌完成",false)
 	var content := VBoxContainer.new()
 	var trophy := ArtLibrary.semantic_picture("trophy","ui",Vector2(100,100))
 	trophy.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -443,19 +346,16 @@ func _spawn_confetti(parent: Control) -> void:
 func _choose_theme(target: String) -> void:
 	if target == card_theme:
 		return
-	open_modal("换一个主题？",PlaygroundUI.label("换主题会重新发牌，已完成成绩会保留。",20,PlaygroundUI.INK_SOFT,500,true),[
+	open_modal("换一个主题？",PlaygroundUI.label("换主题会结束当前牌局并重新发牌。",20,PlaygroundUI.INK_SOFT,500,true),[
 		{"text":"继续这局","kind":"soft","callback":func(): _close_top_modal()},
 		{"text":"换个主题","kind":"primary","callback":func(): _close_top_modal(); card_theme = target; _new_session(); _build_table(); _refresh(false)},
 	])
 
 func _confirm_restart() -> void:
-	open_modal("重新翻这一局？",PlaygroundUI.label("已经通过的关卡和其他游戏会保留。",20,PlaygroundUI.INK_SOFT,500,true),[
+	open_modal("重新翻这一局？",PlaygroundUI.label("当前牌局会从头开始。",20,PlaygroundUI.INK_SOFT,500,true),[
 		{"text":"继续这局","kind":"soft","callback":func(): _close_top_modal()},
 		{"text":"重新开始","kind":"primary","callback":func(): _close_top_modal(); toggle_pause(false); _new_session(); _build_table(); _refresh(false)},
 	])
 
 func _save(note: String, resume: bool = true) -> void:
-	if engine.state.is_empty():
-		return
-	engine.state.view = view
-	SaveStore.save_state(game_id,str(players[0].id),engine.snapshot(),note,resume and (engine.state.phase == "playing" or view == "map"))
+	pass

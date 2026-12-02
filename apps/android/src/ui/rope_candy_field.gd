@@ -9,6 +9,10 @@ var accent := Color("#9b5a7e")
 var soft := Color("#f4e2ec")
 var interactive := true
 var _last_touch_msec := -1000
+var _pointer_active := false
+var _pointer_index := -1
+var _mouse_down := false
+var _cut_this_gesture: Dictionary = {}
 
 
 func _ready() -> void:
@@ -25,10 +29,24 @@ func bind(value: RopeCandyRules) -> void:
 
 func set_interaction_enabled(value: bool) -> void:
 	interactive = value
+	if not value:
+		cancel_gesture()
 
 
 func cancel_gesture() -> void:
-	pass
+	_pointer_active = false
+	_pointer_index = -1
+	_mouse_down = false
+	_cut_this_gesture.clear()
+
+
+func _notification(what: int) -> void:
+	if what in [
+		NOTIFICATION_APPLICATION_FOCUS_OUT,
+		NOTIFICATION_APPLICATION_PAUSED,
+		NOTIFICATION_WM_CLOSE_REQUEST,
+	]:
+		cancel_gesture()
 
 
 func _draw() -> void:
@@ -106,14 +124,32 @@ func _gui_input(event: InputEvent) -> void:
 		if event.device == InputEvent.DEVICE_ID_EMULATION:
 			return
 		_last_touch_msec = Time.get_ticks_msec()
-		if not event.pressed:
+		if event.pressed and not _pointer_active:
+			_pointer_active = true
+			_pointer_index = event.index
+			_cut_this_gesture.clear()
 			_emit_at(event.position)
+		elif not event.pressed and event.index == _pointer_index:
+			_emit_at(event.position)
+			cancel_gesture()
+		accept_event()
+	elif event is InputEventScreenDrag and event.index == _pointer_index:
+		_emit_at(event.position)
 		accept_event()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if Time.get_ticks_msec() - _last_touch_msec < 500:
 			return
-		if not event.pressed:
+		if event.pressed and not _pointer_active:
+			_pointer_active = true
+			_mouse_down = true
+			_cut_this_gesture.clear()
 			_emit_at(event.position)
+		elif not event.pressed and _pointer_active:
+			_emit_at(event.position)
+			cancel_gesture()
+		accept_event()
+	elif event is InputEventMouseMotion and _pointer_active and _mouse_down:
+		_emit_at(event.position)
 		accept_event()
 
 
@@ -141,6 +177,9 @@ func _emit_at(point: Vector2) -> void:
 			best_distance = distance
 			best = index
 	if best >= 0:
+		if _cut_this_gesture.has(best):
+			return
+		_cut_this_gesture[best] = true
 		rope_pressed.emit(best)
 
 

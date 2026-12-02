@@ -3,14 +3,12 @@ extends Node
 const PLAYER_ONE := {
 	"id": "arcade-plus-one",
 	"name": "甲",
-	"age": 8,
 	"avatar": "🦊",
 	"color": "#d56c29",
 }
 const PLAYER_TWO := {
 	"id": "arcade-plus-two",
 	"name": "乙",
-	"age": 9,
 	"avatar": "🐼",
 	"color": "#2878c8",
 }

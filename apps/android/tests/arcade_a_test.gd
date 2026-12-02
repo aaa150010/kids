@@ -7,7 +7,7 @@ var failures: Array[String] = []
 
 
 func _initialize() -> void:
-	var player := {"id":"arcade-a-child","name":"小矿工","age":8,"avatar":"🦊","color":"#b0782a"}
+	var player := {"id":"arcade-a-child","name":"小矿工","avatar":"🦊","color":"#b0782a"}
 	var gold_data: Variant = _json("gold_hook.json")
 	var mole_data: Variant = _json("mole.json")
 	check(gold_data is Dictionary, "gold hook content loads")

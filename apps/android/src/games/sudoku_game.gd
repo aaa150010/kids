@@ -4,8 +4,9 @@ extends NativeGameScreen
 var engine := SudokuRules.new()
 var board: SudokuBoard
 var number_buttons: Array[Button] = []
+var candidate_button: Button
+var candidate_mode := false
 var status: Label
-var detail: Label
 var active_grid: Control
 var game_tools: Control
 var title_row: Control
@@ -17,20 +18,10 @@ var _puzzle_cache: Array = []
 
 func _ready() -> void:
 	build_shell()
-	var stored := SaveStore.load_state(game_id, players.map(func(player): return str(player.id)))
-	stored.modeId = mode_id
-	if stored.get("players") is Array and engine.restore(stored):
-		players = engine.state.players.duplicate(true)
-		level_id = int(engine.state.get("levelId", 1))
-		_puzzle_index = maxi(0, level_id - 1)
-		if engine.state.phase == "finished" and not bool(stored.get("resume", true)):
-			engine.state = {}
-			_create()
-	elif mode_id == "adventure":
+	if mode_id == "adventure":
 		_show_map()
 		return
-	else:
-		_create()
+	_create()
 	_build_session()
 	_refresh()
 	call_deferred("begin_lesson")
@@ -55,7 +46,6 @@ func _create(index: int = -1) -> void:
 		"undosMax": int(GameTuning.value(game_id, difficulty, "undos", 3)),
 	})
 	session_id = str(engine.state.sessionId)
-	_save("开始数独")
 
 
 func preview_ready() -> void:
@@ -63,38 +53,34 @@ func preview_ready() -> void:
 
 
 func _show_map() -> void:
+	set_game_tools(null)
+	set_stage_status("")
 	PlaygroundUI.clear(content_root)
 	var entries: Array = []
 	var puzzles := _puzzles()
 	var active_level := level_id if str(engine.state.get("phase", "")) == "playing" else -1
 	for index in puzzles.size():
 		var number := index + 1
-		var unlocked := SaveStore.level_unlocked(str(players[0].id), game_id, number, mode_id)
 		var puzzle: Dictionary = puzzles[index]
-		var stars := clampi(int(SaveStore.learning(str(players[0].id), game_id, mode_id).stars.get(str(number), 0)), 0, 3)
 		entries.append({
 			"id": number,
 			"title": str(puzzle.get("title", "数独")),
 			"subtitle": "四宫格" if int(puzzle.get("size", 9)) == 4 else "九宫格",
-			"locked": not unlocked,
-			"stars": stars,
+			"locked": false,
+			"stars": 0,
 			"in_progress": number == active_level,
 		})
 	var browser := GameBrowser.new()
 	browser.configure(entries, {
 		"title": "今天挑战哪一格？",
-		"subtitle": "32 道固定题，从四宫格到九宫格。完成前一关就能继续。",
+		"subtitle": "32 道固定题全部可选，从四宫格慢慢挑战到九宫格。",
 		"accent": accent,
 	})
 	browser.entry_selected.connect(func(number: Variant): _choose_level(int(number)))
 	content_root.add_child(browser)
-	_save("正在选择数独关卡")
 
 
 func _choose_level(number: int) -> void:
-	if not SaveStore.level_unlocked(str(players[0].id), game_id, number, mode_id):
-		show_toast("先完成前一关，再来挑战这一关。")
-		return
 	guard_level_switch(number, func(): _start_level(number), func():
 		_build_session()
 		_refresh()
@@ -194,6 +180,8 @@ func _build_session() -> void:
 		numbers.add_child(button)
 		number_buttons.append(button)
 	side.add_child(numbers)
+	candidate_button = PlaygroundUI.semantic_icon_button("practice", "候选数", accent, _toggle_candidate_mode, "soft")
+	side.add_child(candidate_button)
 	side.add_child(PlaygroundUI.semantic_icon_button("hint", "看提示", accent, _explain_hint, "soft"))
 	side.add_child(PlaygroundUI.semantic_icon_button("undo", "撤回", accent, _undo, "soft"))
 	side.add_child(PlaygroundUI.semantic_icon_button("erase", "擦掉", accent, _clear_cell, "soft"))
@@ -217,12 +205,6 @@ func _build_session() -> void:
 	_on_immersive_changed(immersive)
 
 
-func _extra_topbar_actions(row: HBoxContainer) -> void:
-	var rules := PlaygroundUI.button("规则", accent, show_game_rules, "soft")
-	rules.custom_minimum_size = Vector2(70, 48)
-	row.add_child(rules)
-
-
 func show_game_rules() -> void:
 	_show_rules()
 
@@ -236,8 +218,6 @@ func _on_immersive_changed(value: bool) -> void:
 		side_nav.visible = not value
 	if status != null and is_instance_valid(status):
 		status.show()
-	if detail != null and is_instance_valid(detail):
-		detail.show()
 
 
 func _filled_count() -> int:
@@ -255,6 +235,14 @@ func _refresh() -> void:
 		_show_result()
 	board.interactive = not paused and str(engine.state.phase) == "playing"
 	board.update_board(engine)
+	if candidate_button != null and is_instance_valid(candidate_button):
+		candidate_button.text = "正在记候选" if candidate_mode else "候选数"
+		var selected_for_notes := int(engine.state.get("selected", -1))
+		for digit in range(1, engine.size() + 1):
+			if digit - 1 < number_buttons.size():
+				var button := number_buttons[digit - 1]
+				var available := selected_for_notes < 0 or not engine.conflicts(selected_for_notes, digit)
+				button.modulate = Color(1,1,1,1 if available else 0.48)
 	var selected := int(engine.state.get("selected", -1))
 	if selected < 0:
 		status.text = "先点一个空格。同行、同列和同宫会一起亮起。"
@@ -291,9 +279,13 @@ func _cell(position: int) -> void:
 func _input_digit(digit: int) -> void:
 	if paused or str(engine.state.phase) != "playing":
 		return
-	var result: Dictionary = engine.set_number(digit)
+	var result: Dictionary = engine.toggle_candidate(digit) if candidate_mode else engine.set_number(digit)
 	if not bool(result.ok):
 		show_toast(str(result.message))
+		return
+	if candidate_mode:
+		SfxMap.play(&"select")
+		_refresh()
 		return
 	if bool(result.get("invalid", false)):
 		SfxMap.play(&"error")
@@ -306,6 +298,12 @@ func _input_digit(digit: int) -> void:
 	_refresh()
 	if engine.state.phase == "finished":
 		_show_result()
+
+
+func _toggle_candidate_mode() -> void:
+	candidate_mode = not candidate_mode
+	SfxMap.play(&"select")
+	_refresh()
 
 
 func _clear_cell() -> void:
@@ -435,14 +433,6 @@ func _show_result() -> void:
 	var state: Dictionary = engine.state
 	if not bool(state.get("reported", false)):
 		state.reported = true
-		var stars := 1
-		if int(state.get("hints", 0)) == 0 and int(state.get("mistakes", 0)) == 0:
-			stars = 3
-		elif int(state.get("hints", 0)) <= 1:
-			stars = 2
-		SaveStore.complete_level(str(players[0].id), game_id, level_id, stars, mode_id)
-		SaveStore.record_outcome(str(players[0].id), game_id, "win", stars, 1, 1, {"logic":{"correct":1,"answered":1}}, str(state.get("sessionId", "sudoku")))
-		_save("数独完成", false)
 	if _result_visible:
 		return
 	_result_visible = true
@@ -458,7 +448,7 @@ func _show_result() -> void:
 	]
 	if mode_id == "adventure":
 		actions.insert(1, {"text":"关卡地图", "icon":"back", "kind":"soft", "callback":func(): _result_visible = false; _close_top_modal(); _show_map()})
-	open_modal("数独完成", body, actions, "本局已自动保存")
+	open_modal("数独完成", body, actions, "本局完成")
 
 
 func _show_next_puzzle() -> void:
@@ -477,6 +467,4 @@ func _restart_from_confirm() -> void:
 
 
 func _save(note: String, resume: bool = true) -> void:
-	if engine.state.is_empty():
-		return
-	SaveStore.save_state(game_id, str(players[0].id), engine.snapshot(), note, resume and str(engine.state.get("phase", "")) == "playing")
+	pass

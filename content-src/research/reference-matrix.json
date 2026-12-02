@@ -1,8 +1,102 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-11-30",
+  "reviewedAt": "2026-12-02",
   "policy": "每款近期新增游戏必须记录真实开源仓库、许可证、采用的系统和不采用的内容。MIT/Apache/BSD 代码经审查后可移植；GPL/AGPL 只做行为研究，不复制代码、关卡、美术、音频或文案。",
   "games": {
+    "jungle": {
+      "references": [
+        {"repo": "https://github.com/stephenhky/ChineseAnimalChess", "license": "MIT", "use": "斗兽棋完整规则与移动合法性参考", "systems": ["河界", "陷阱", "兽穴", "等级吃子"]},
+        {"repo": "https://github.com/lichess-org/lila", "license": "AGPL-3.0-or-later", "use": "仅参考回合棋类的预选、撤步和错招提示", "systems": ["落子前预览", "合法落点", "回退"]}
+      ],
+      "localFiles": ["apps/android/src/games/board_rules.gd", "apps/android/src/ui/board_surface.gd"],
+      "copyPolicy": "规则独立实现，棋面、动物角色、关卡、音效和文案原创；AGPL 项目不复制代码或素材。"
+    },
+    "poetry": {
+      "references": [
+        {"repo": "https://github.com/gcompris/GCompris-qt", "license": "AGPL-3.0", "use": "仅参考儿童朗读练习的提示、重复和反馈节奏", "systems": ["逐步提示", "手动继续", "语音反馈"]}
+      ],
+      "localFiles": ["apps/android/src/games/poetry_game.gd", "apps/android/src/ui/poem_backdrop.gd", "apps/android/src/ui/poem_ruby_text.gd"],
+      "copyPolicy": "诗词正文来自四藤吟社本，拼音和项目文案独立制作；不复制 GCompris 的界面、代码、录音或关卡。"
+    },
+    "math": {
+      "references": [
+        {"repo": "https://github.com/gcompris/GCompris-qt", "license": "AGPL-3.0", "use": "仅参考算术操作的视觉提示和手动反馈节奏", "systems": ["数量可视化", "答案讲解", "手动下一题"]}
+      ],
+      "localFiles": ["apps/android/src/games/quiz_rules.gd", "apps/android/src/ui/quiz_stage.gd"],
+      "copyPolicy": "题目、船只、图形和语音由项目原创；不复制 GCompris 的代码、题库、美术或音频。"
+    },
+    "pinyin": {
+      "references": [
+        {"repo": "https://github.com/gcompris/GCompris-qt", "license": "AGPL-3.0", "use": "仅参考儿童语言配对和纠错节奏", "systems": ["图文配对", "声调提示", "错误后讲解"]}
+      ],
+      "localFiles": ["apps/android/src/games/quiz_rules.gd", "apps/android/src/ui/quiz_stage.gd"],
+      "copyPolicy": "拼音题库、词图、反馈和语音由项目原创；不复制 GCompris 内容。"
+    },
+    "memory": {
+      "references": [
+        {"repo": "https://github.com/gcompris/GCompris-qt", "license": "AGPL-3.0", "use": "仅参考儿童翻牌记忆的预览、配对和提示节奏", "systems": ["短时预览", "配对", "错配回翻"]}
+      ],
+      "localFiles": ["apps/android/src/games/memory_rules.gd", "apps/android/src/ui/memory_card.gd"],
+      "copyPolicy": "卡面、主题、规则动画和音效原创；不复制 GCompris 的图形、代码或关卡。"
+    },
+    "patterns": {
+      "references": [
+        {"repo": "https://github.com/gcompris/GCompris-qt", "license": "AGPL-3.0", "use": "仅参考儿童规律题的观察、选择和解释层次", "systems": ["重复单元", "视觉选择", "即时解释"]}
+      ],
+      "localFiles": ["apps/android/src/games/quiz_rules.gd", "apps/android/src/ui/quiz_stage.gd", "content-src/data/quizzes.json"],
+      "copyPolicy": "规律题、图形类型和反馈由项目原创；不复制 GCompris 的题目或美术。"
+    },
+    "animals": {
+      "references": [
+        {"repo": "https://github.com/gcompris/GCompris-qt", "license": "AGPL-3.0", "use": "仅参考儿童分类活动的双层提示和讲解方式", "systems": ["类别选择", "证据提示", "纠错讲解"]}
+      ],
+      "localFiles": ["apps/android/src/games/quiz_rules.gd", "apps/android/src/ui/quiz_stage.gd", "content-src/data/animal-classification.json"],
+      "copyPolicy": "动物卡、类别、证据元数据和图形由项目制作；不复制第三方图片或题库。"
+    },
+    "gomoku": {
+      "references": [
+        {"repo": "https://github.com/JTtNinjaCode/gomoku", "license": "MIT", "use": "本地双人五子棋落子、胜负线和回退行为参考", "systems": ["十五路棋盘", "五连检测", "本地双人"]},
+        {"repo": "https://github.com/lichess-org/lila", "license": "AGPL-3.0-or-later", "use": "仅参考棋类错招和状态反馈", "systems": ["回合提示", "落子确认"]}
+      ],
+      "localFiles": ["apps/android/src/games/board_rules.gd", "apps/android/src/ui/board_surface.gd"],
+      "copyPolicy": "棋盘、棋子、固定残局和界面原创；不复制参考项目的美术和文案。"
+    },
+    "chess": {
+      "references": [
+        {"repo": "https://github.com/lichess-org/lila", "license": "AGPL-3.0-or-later", "use": "仅参考棋局输入、错招回退、将军和结算反馈", "systems": ["落子预览", "合法落点", "错招重试", "棋局状态"]},
+        {"repo": "https://github.com/lichess-org/chessground", "license": "GPL-3.0-or-later", "use": "仅参考触摸棋盘交互", "systems": ["选中", "拖动预览", "抬手提交"]}
+      ],
+      "localFiles": ["apps/android/src/games/chess_rules.gd", "apps/android/src/ui/chess_board.gd"],
+      "copyPolicy": "GPL/AGPL 项目只做行为研究；本项目独立实现规则、棋盘、棋子造型和残局。"
+    },
+    "sudoku": {
+      "references": [
+        {"repo": "https://www.chiark.greenend.org.uk/~sgtatham/puzzles/", "license": "MIT", "use": "Solo 的候选数、提示和输入组织参考", "systems": ["候选数", "冲突", "撤销", "固定题"]}
+      ],
+      "localFiles": ["apps/android/src/games/sudoku_rules.gd", "apps/android/src/ui/sudoku_board.gd", "content-src/data/sudoku.json"],
+      "copyPolicy": "棋盘题、数字盘、主题和动画独立实现；只参考通用数独交互。"
+    },
+    "military": {
+      "references": [
+        {"repo": "https://github.com/lichess-org/lila", "license": "AGPL-3.0-or-later", "use": "仅参考回合棋盘的选中、合法落点和回退状态", "systems": ["回合提示", "路径显示", "撤销"]}
+      ],
+      "localFiles": ["apps/android/src/games/military_rules.gd", "apps/android/src/ui/military_board.gd", "content-src/data/military.json"],
+      "copyPolicy": "军棋规则、预置阵法、明棋表现、棋子图标和场地图形均由项目独立实现。"
+    },
+    "workbook": {
+      "references": [
+        {"repo": "https://github.com/gcompris/GCompris-qt", "license": "AGPL-3.0", "use": "仅参考儿童逐步练习、重复和讲解节奏", "systems": ["分步提示", "手动继续", "错误纠正"]}
+      ],
+      "localFiles": ["apps/android/src/games/quiz_rules.gd", "apps/android/src/ui/quiz_stage.gd", "content-src/data/workbook.json"],
+      "copyPolicy": "应用题、数量模型、角色和讲解原创；不复制 GCompris 题目或素材。"
+    },
+    "stories": {
+      "references": [
+        {"repo": "https://github.com/gcompris/GCompris-qt", "license": "AGPL-3.0", "use": "仅参考儿童阅读工具的字号、拼音和按需朗读组织", "systems": ["阅读设置", "分段朗读", "手动控制"]}
+      ],
+      "localFiles": ["apps/android/src/games/story_game.gd", "apps/android/src/games/story_session.gd", "apps/android/src/ui/story_text.gd"],
+      "copyPolicy": "故事正文、拼音、插画、书架和朗读控制原创；系统 TTS 由安卓设备提供。"
+    },
     "tank": {
       "references": [
         {"repo": "https://github.com/krystiankaluzny/Tanks", "license": "MIT", "use": "行为与关卡结构参考", "systems": ["基地防守", "敌车波次", "砖墙碰撞", "道具"]},

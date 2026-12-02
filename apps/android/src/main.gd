@@ -98,8 +98,7 @@ const MUSIC_THEMES := {
 	"water_bath": "water",
 	"garden_guard": "garden",
 }
-const AVATARS := ["🦊", "🐼", "🐯", "🐰", "🐻", "🦁", "🐧", "🐨", "🦉", "🐬"]
-const PROFILE_COLORS := ["#d56c29", "#2878c8", "#64a244", "#8657a7", "#c05b8f", "#167d74", "#5b63b2", "#b69014"]
+const SEAT_COLORS := ["#d56c29", "#2878c8"]
 
 var lobby_root: Control
 var screen_root: Control
@@ -115,16 +114,9 @@ var _game_order: Array[String] = []
 var _screen_game := ""
 var _pending_update: Dictionary = {}
 var _manual_check := false
-var _external_restore_checked := false
 var _launch_modes: Dictionary = {}
-var _preparation: Dictionary = {}
 var _lobby_scroll_offset := 0
-var _pending_preparation_game := ""
 var intro_sequence = null
-# W3 大厅丝滑化：增量刷新与排序拖拽编排
-var _heading_row: HBoxContainer = null
-var _profile_row: HBoxContainer = null
-var _sort_note_holder: VBoxContainer = null
 var _sort_drag: DragController = null
 var _sort_drag_card: LobbyGameCard = null
 var _insert_line: ColorRect = null
@@ -137,6 +129,13 @@ var _search_timer: Timer = null
 var _search_holder: Control = null
 var _search_empty: VBoxContainer = null
 var _search_empty_label: Label = null
+var _lobby_title_label: Label = null
+var _lobby_main_content: VBoxContainer = null
+var _lobby_filter_section: VBoxContainer = null
+var _card_grids: Array[GridContainer] = []
+var _section_blocks: Array[Control] = []
+var _picker_page: Control = null
+var _picker_content: Control = null
 
 
 func _ready() -> void:
@@ -177,7 +176,7 @@ func _ready() -> void:
 	UpdateService.content_downloaded.connect(func(version: int): show_toast("新内容已下载，下次启动会生效（内容版本 %s）" % version))
 	UpdateService.check_failed.connect(_on_update_error)
 	Speech.unavailable.connect(func(message: String): show_toast(message, 3.0))
-	SaveStore.save_failed.connect(func(_message: String): show_toast("刚才没记住，我再试一次。", 3.0))
+	SaveStore.save_failed.connect(func(_message: String): show_toast("应用设置刚才没保存，我稍后再试。", 3.0))
 	_rebuild_lobby()
 	AudioFX.stop_music()
 	intro_sequence = load("res://src/ui/intro_sequence.gd").new()
@@ -191,55 +190,10 @@ func _on_intro_finished() -> void:
 		intro_sequence.queue_free()
 	intro_sequence = null
 	AudioFX.start_music("lobby")
-	if SaveStore.profiles().is_empty():
-		if _maybe_offer_external_restore():
-			return
-		_show_profile_manager()
-
-
-func _maybe_offer_external_restore() -> bool:
-	if _external_restore_checked:
-		return false
-	_external_restore_checked = true
-	var info := SaveStore.external_backup_info()
-	if info.is_empty() or int(info.get("profiles", 0)) <= 0:
-		return false
-	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 10)
-	content.add_child(PlaygroundUI.label("发现上一次的儿童档案备份", 22, PlaygroundUI.INK, 700))
-	var created_at := int(info.get("createdAt", 0))
-	var date_text := ""
-	if created_at > 0:
-		var date := Time.get_datetime_dict_from_unix_time(created_at)
-		date_text = " · %04d-%02d-%02d" % [int(date.year), int(date.month), int(date.day)]
-	content.add_child(PlaygroundUI.label(
-		"系统下载目录里有 %s 位儿童档案%s。恢复后会继续使用原来的成长记录和设置。" % [int(info.get("profiles", 0)), date_text],
-		17,
-		PlaygroundUI.INK_SOFT,
-		500,
-		true
-	))
-	content.add_child(PlaygroundUI.label("以后更新请直接覆盖安装，不要卸载旧版。", 15, PlaygroundUI.INK_SOFT, 500, true))
-	_open_modal("恢复儿童档案", content, [
-		{"text": "先建立新档案", "kind": "soft", "callback": func(): _close_top_modal(); _show_profile_manager()},
-		{"text": "恢复备份", "kind": "primary", "callback": Callable(self, "_restore_external_backup_from_dialog")},
-	], "档案安全")
-	return true
-
-
-func _restore_external_backup_from_dialog() -> void:
-	if SaveStore.restore_external_backup():
-		_close_top_modal()
-		_rebuild_lobby()
-		show_toast("儿童档案和本机进度已恢复")
-		AudioFX.play("confirm")
-	else:
-		show_toast("备份无法读取，请保留原文件后再试")
 
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT]:
-		SaveStore.flush()
 		if current_screen != null and current_screen.has_method("toggle_pause") and not current_screen.paused:
 			current_screen.toggle_pause(true)
 		AudioFX.stop_music()
@@ -260,28 +214,46 @@ func _process(delta: float) -> void:
 
 
 func _on_resize() -> void:
-	if card_grid != null and is_instance_valid(card_grid):
-		card_grid.columns = _columns()
-		for card in card_grid.get_children():
+	var columns := _columns()
+	var content_viewport := _content_viewport_size()
+	for grid in _card_grids:
+		if not is_instance_valid(grid):
+			continue
+		grid.columns = columns
+		for card in grid.get_children():
 			if card is LobbyGameCard:
-				card.set_viewport_size(get_viewport_rect().size)
+				card.set_viewport_size(content_viewport)
+	if is_instance_valid(_picker_content):
+		_picker_content.pivot_offset = _picker_content.size * 0.5
 
 
 func _columns() -> int:
-	return int(PlaygroundUI.layout_metrics(get_viewport_rect().size).columns)
+	return int(PlaygroundUI.layout_metrics(_content_viewport_size()).columns)
+
+
+func _rail_width(viewport_width: float) -> float:
+	return clampf(viewport_width * 0.17, 218.0, 276.0)
+
+
+func _content_viewport_size() -> Vector2:
+	var viewport := get_viewport_rect().size
+	var metrics := PlaygroundUI.layout_metrics(viewport)
+	var width := viewport.x - _rail_width(viewport.x) - float(metrics.margin) * 2.0 - 18.0
+	return Vector2(maxf(1.0, width), viewport.y)
 
 
 func _rebuild_lobby() -> void:
 	_cancel_sort_drag()
+	if is_instance_valid(_picker_page):
+		_picker_page.queue_free()
+	_picker_page = null
+	_picker_content = null
+	_card_grids.clear()
+	_section_blocks.clear()
+	card_grid = null
 	if sorting:
 		_lobby_query = ""
 		_lobby_filter = "all"
-	var resumable := SaveStore.resumable_sessions()
-	var resume_by_game := {}
-	for entry in resumable:
-		var entry_game := str(entry.get("gameId", ""))
-		if not entry_game.is_empty() and not resume_by_game.has(entry_game):
-			resume_by_game[entry_game] = entry
 	if is_instance_valid(scroll):
 		_lobby_scroll_offset = scroll.scroll_vertical
 	if is_instance_valid(lobby_root):
@@ -289,7 +261,11 @@ func _rebuild_lobby() -> void:
 	lobby_root = Control.new()
 	lobby_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	screen_root.add_child(lobby_root)
-	lobby_root.add_child(PlaygroundUI.background(Color("#ead7b8")))
+	var canvas := ColorRect.new()
+	canvas.color = Color("#e8d6b8")
+	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	lobby_root.add_child(canvas)
 	var metrics := PlaygroundUI.layout_metrics(get_viewport_rect().size)
 	var safe := PlaygroundUI.safe_insets(get_viewport_rect().size)
 	var margin := MarginContainer.new()
@@ -299,59 +275,58 @@ func _rebuild_lobby() -> void:
 	margin.add_theme_constant_override("margin_top", int(maxf(12.0,float(safe.top)+8.0)))
 	margin.add_theme_constant_override("margin_bottom", int(maxf(12.0,float(safe.bottom)+8.0)))
 	lobby_root.add_child(margin)
+	var shell := HBoxContainer.new()
+	shell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shell.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	shell.add_theme_constant_override("separation", 18)
+	margin.add_child(shell)
+	shell.add_child(_lobby_nav_rail())
 	scroll = SmoothScrollContainer.create()
 	var page_scroll := scroll
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	margin.add_child(scroll)
-	var page := VBoxContainer.new()
-	page.name = "LobbyPage"
-	page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	page.custom_minimum_size.x = maxf(1.0, page_scroll.size.x)
-	page.add_theme_constant_override("separation", 10)
-	scroll.add_child(page)
-	page_scroll.resized.connect(func(): page.custom_minimum_size.x = maxf(1.0, page_scroll.size.x))
-	page.add_child(_lobby_header())
-	var hero := _lobby_continue_hero(resumable)
-	if hero != null and not sorting:
-		page.add_child(hero)
-	_heading_row = _lobby_heading() as HBoxContainer
-	page.add_child(_heading_row)
-	_search_holder = _lobby_search()
-	page.add_child(_search_holder)
-	var filter_bar := _lobby_filters()
-	filter_bar.visible = not sorting
-	page.add_child(filter_bar)
-	# 排序说明条槽位：隐藏时不占布局间距，切换排序只增删内部节点
-	_sort_note_holder = VBoxContainer.new()
-	_sort_note_holder.visible = sorting
-	var sort_note := _sort_note()
-	if sort_note != null:
-		_sort_note_holder.add_child(sort_note)
-	page.add_child(_sort_note_holder)
-	card_grid = GridContainer.new()
-	card_grid.columns = _columns()
-	card_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card_grid.add_theme_constant_override("h_separation", int(metrics.gap))
-	card_grid.add_theme_constant_override("v_separation", int(metrics.gap))
-	page.add_child(card_grid)
+	shell.add_child(scroll)
+	_lobby_main_content = VBoxContainer.new()
+	_lobby_main_content.name = "LobbyPage"
+	_lobby_main_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lobby_main_content.custom_minimum_size.x = maxf(1.0, page_scroll.size.x)
+	_lobby_main_content.add_theme_constant_override("separation", 16)
+	scroll.add_child(_lobby_main_content)
+	page_scroll.resized.connect(func(): _lobby_main_content.custom_minimum_size.x = maxf(1.0, page_scroll.size.x))
+	_lobby_main_content.add_child(_lobby_header())
 	_game_order = SaveStore.lobby_order(ContentDB.default_order())
-	for meta in ContentDB.ordered_games(_game_order):
-		var game_id := str(meta.id)
-		var resume_entry: Dictionary = resume_by_game.get(game_id, {})
-		var can_resume := not resume_entry.is_empty()
-		var card := LobbyGameCard.new()
-		card.configure(meta, can_resume, sorting, get_viewport_rect().size, resume_entry)
-		card.launch_requested.connect(_open_game_picker)
-		card.resume_requested.connect(_continue_saved_game)
-		card.help_requested.connect(_show_game_help)
-		card.move_requested.connect(_move_game)
-		card.sort_drag_started.connect(_on_card_sort_started)
-		card.sort_drag_moved.connect(_on_card_sort_moved)
-		card.sort_drag_ended.connect(_on_card_sort_ended)
-		card_grid.add_child(card)
+	var ordered := ContentDB.ordered_games(_game_order)
+	if sorting:
+		_lobby_main_content.add_child(_lobby_section_block(
+			"整理玩具盒",
+			"按住卡片拖到新位置，松手后会记住",
+			ordered,
+			Color("#a86d2b")
+		))
+		if not _card_grids.is_empty():
+			card_grid = _card_grids[0]
+	else:
+		var grouped := [
+			{"id":"games", "title":"小游戏", "hint":"探索、挑战和合作，都从这里出发", "accent":Color("#d27a2b")},
+			{"id":"practice", "title":"练习角", "hint":"诗词、数学和故事，慢慢学也很棒", "accent":Color("#2f7a63")},
+		]
+		for group in grouped:
+			var group_games: Array = []
+			for meta in ordered:
+				if str(meta.get("group", "games")) == str(group.id):
+					group_games.append(meta)
+			if group_games.is_empty():
+				continue
+			_lobby_main_content.add_child(_lobby_section_block(
+				str(group.title),
+				str(group.hint),
+				group_games,
+				group.accent
+			))
+		if card_grid == null and not _card_grids.is_empty():
+			card_grid = _card_grids[0]
 	_search_empty = VBoxContainer.new()
 	_search_empty.alignment = BoxContainer.ALIGNMENT_CENTER
 	_search_empty.add_theme_constant_override("separation", 14)
@@ -363,17 +338,10 @@ func _rebuild_lobby() -> void:
 	clear_search.custom_minimum_size = Vector2(226, 56)
 	clear_search.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_search_empty.add_child(clear_search)
-	page.add_child(_search_empty)
-	var footer := HBoxContainer.new()
-	footer.add_theme_constant_override("separation", 12)
-	footer.add_child(PlaygroundUI.label("玩到哪里，就记到哪里。", 16, PlaygroundUI.INK_SOFT, 500))
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	footer.add_child(spacer)
-	page.add_child(footer)
+	_lobby_main_content.add_child(_search_empty)
 	var bottom_spacer := Control.new()
-	bottom_spacer.custom_minimum_size.y = 8
-	page.add_child(bottom_spacer)
+	bottom_spacer.custom_minimum_size.y = 18
+	_lobby_main_content.add_child(bottom_spacer)
 	AudioFX.start_music("lobby")
 	PlaygroundUI.fade_in(lobby_root, 0.18, 0.0)
 	page_scroll.set_deferred("scroll_vertical", _lobby_scroll_offset)
@@ -382,78 +350,94 @@ func _rebuild_lobby() -> void:
 		show_toast("按住任意游戏卡拖到新位置")
 
 
-func _lobby_continue_hero(entries: Array) -> Control:
-	if entries.is_empty():
-		return null
-	var entry: Dictionary = entries[0]
-	var game_id := str(entry.get("gameId", ""))
-	var meta := ContentDB.game(game_id)
-	if meta.is_empty():
-		return null
-	var tint := PlaygroundUI.color(str(meta.get("accent", "#99644f")))
-	var panel := PlaygroundUI.panel(PlaygroundUI.mix(tint, Color.WHITE, 0.88), 24, PlaygroundUI.mix(tint, Color.WHITE, 0.46), 2)
-	panel.custom_minimum_size.y = 176
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 18)
-	panel.add_child(row)
+func _lobby_nav_rail() -> Control:
 	var metrics := PlaygroundUI.layout_metrics(get_viewport_rect().size)
 	var compact := bool(metrics.compact_cards)
-	var cover_wrap := PanelContainer.new()
-	cover_wrap.custom_minimum_size = Vector2(220, 124) if compact else Vector2(300, 150)
-	cover_wrap.clip_contents = true
-	cover_wrap.add_theme_stylebox_override("panel", PlaygroundUI.style(PlaygroundUI.mix(tint, Color.WHITE, 0.78), 18))
-	row.add_child(cover_wrap)
-	var cover := ArtLibrary.cover_texture(game_id)
-	if cover != null:
-		var image := TextureRect.new()
-		image.texture = cover
-		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cover_wrap.add_child(image)
-	else:
-		cover_wrap.add_child(ArtLibrary.semantic_picture("continue", "ui", Vector2(72, 72)))
-	var copy := VBoxContainer.new()
-	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	copy.add_theme_constant_override("separation", 4)
-	copy.add_child(PlaygroundUI.label("接着上次玩", 17, tint, 700))
-	copy.add_child(PlaygroundUI.label(str(meta.get("title", "小游戏")), 30 if not compact else 26, PlaygroundUI.INK_DARK, 700, true))
-	var names := PackedStringArray()
-	for profile_id in entry.get("participantIds", []):
-		var profile := SaveStore.profile(str(profile_id))
-		if not profile.is_empty():
-			names.append(str(profile.get("name", "小朋友")))
-	var mode_name := str(ContentDB.mode(game_id, str(entry.get("modeId", "classic"))).get("name", "正在玩"))
-	var detail := "%s · %s" % [mode_name, "、".join(names) if not names.is_empty() else "本机档案"]
-	var level := int(entry.get("levelId", 1))
-	if level > 1:
-		detail += " · 第 %s 关" % level
-	copy.add_child(PlaygroundUI.label(detail, 17, PlaygroundUI.INK_SOFT, 600, true))
-	var note := str(entry.get("note", "")).strip_edges()
-	if not note.is_empty():
-		copy.add_child(PlaygroundUI.label(note, 15, PlaygroundUI.INK_SOFT, 500, true))
-	copy.add_child(PlaygroundUI.label(SaveStore.save_status_text(), 14, PlaygroundUI.INK_SOFT, 500))
-	row.add_child(copy)
-	var actions := VBoxContainer.new()
-	actions.custom_minimum_size.x = 220
-	actions.alignment = BoxContainer.ALIGNMENT_CENTER
-	actions.add_theme_constant_override("separation", 8)
-	var resume := PlaygroundUI.semantic_icon_button("continue", "继续游戏", tint, _continue_saved_game.bind(game_id), "primary", 20)
-	resume.custom_minimum_size = Vector2(210, 62)
-	actions.add_child(resume)
-	actions.add_child(PlaygroundUI.semantic_icon_button("profile", "所有未完成", tint, _show_continue_dialog, "soft", 16))
-	row.add_child(actions)
-	return panel
+	var rail := PlaygroundUI.panel(Color("#3b3028"), 30, Color("#59483d"), 2)
+	rail.custom_minimum_size.x = _rail_width(get_viewport_rect().size.x)
+	rail.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var rail_style := rail.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
+	rail_style.content_margin_left = 18
+	rail_style.content_margin_right = 18
+	rail_style.content_margin_top = 18
+	rail_style.content_margin_bottom = 18
+	rail.add_theme_stylebox_override("panel", rail_style)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 14)
+	rail.add_child(column)
+	var brand_row := HBoxContainer.new()
+	brand_row.add_theme_constant_override("separation", 11)
+	var mark := PlaygroundUI.panel(Color("#f1c65c"), 20, Color("#9e7622"), 2)
+	mark.custom_minimum_size = Vector2(58, 58)
+	var mark_style := mark.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
+	mark_style.content_margin_left = 6
+	mark_style.content_margin_right = 6
+	mark_style.content_margin_top = 6
+	mark_style.content_margin_bottom = 6
+	mark.add_theme_stylebox_override("panel", mark_style)
+	var logo := TextureRect.new()
+	logo.texture = load("res://assets/branding/app-icon-512.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.custom_minimum_size = Vector2(46, 46)
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.add_child(logo)
+	brand_row.add_child(mark)
+	var brand := VBoxContainer.new()
+	brand.add_theme_constant_override("separation", 0)
+	brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	brand.add_child(PlaygroundUI.label("童心游乐场", 20 if compact else 25, Color("#fff4dc"), 700))
+	brand.add_child(PlaygroundUI.label("玩具柜已经打开", 14, Color("#dcc8b1"), 500))
+	brand_row.add_child(brand)
+	column.add_child(brand_row)
+	column.add_child(PlaygroundUI.separator(Color("#675548")))
+	_lobby_filter_section = _lobby_filters()
+	_lobby_filter_section.visible = not sorting
+	column.add_child(_lobby_filter_section)
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(spacer)
+	column.add_child(PlaygroundUI.separator(Color("#675548")))
+	var utilities := VBoxContainer.new()
+	utilities.add_theme_constant_override("separation", 8)
+	var settings_button := PlaygroundUI.semantic_icon_button("settings", "设置", Color("#f1c65c"), _show_settings, "soft", 16)
+	settings_button.custom_minimum_size = Vector2(0, 50)
+	settings_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	utilities.add_child(settings_button)
+	var tool_text := "工具 · 新" if not _pending_update.is_empty() else "工具"
+	var tool_icon := "restart" if not _pending_update.is_empty() else "sort"
+	var tools_button := PlaygroundUI.semantic_icon_button(tool_icon, tool_text, Color("#f1c65c"), _show_app_tools, "soft", 16)
+	tools_button.custom_minimum_size = Vector2(0, 50)
+	tools_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	utilities.add_child(tools_button)
+	column.add_child(utilities)
+	return rail
 
 
 func _lobby_filters() -> Control:
 	_filter_buttons.clear()
-	var row := HFlowContainer.new()
-	row.add_theme_constant_override("h_separation", 8)
-	row.add_theme_constant_override("v_separation", 6)
+	var section := VBoxContainer.new()
+	section.add_theme_constant_override("separation", 9)
 	var group := ButtonGroup.new()
-	var entries := [
-		["all", "全部"],
+	section.add_child(PlaygroundUI.label("逛一逛", 15, Color("#dcc8b1"), 700))
+	var broad_entries := [
+		["all", "全部玩具", "game"],
+		["games", "小游戏", "game"],
+		["practice", "练习角", "practice"],
+	]
+	for entry in broad_entries:
+		var value := str(entry[0])
+		var button := _rail_filter_button(str(entry[2]), str(entry[1]), value, group, Vector2(0, 50), 17)
+		button.pressed.connect(_set_lobby_filter.bind(value))
+		section.add_child(button)
+		_filter_buttons.append(button)
+	section.add_child(PlaygroundUI.separator(Color("#675548")))
+	section.add_child(PlaygroundUI.label("按主题找", 15, Color("#dcc8b1"), 700))
+	var category_grid := GridContainer.new()
+	category_grid.columns = 2
+	category_grid.add_theme_constant_override("h_separation", 8)
+	category_grid.add_theme_constant_override("v_separation", 8)
+	var category_entries := [
 		["think", "动脑"],
 		["language", "语言"],
 		["science", "科学"],
@@ -461,13 +445,54 @@ func _lobby_filters() -> Control:
 		["board", "棋类"],
 		["story", "故事"],
 	]
-	for entry in entries:
+	for entry in category_entries:
 		var value := str(entry[0])
-		var button := PlaygroundUI.choice_button(str(entry[1]), Color("#99644f"), group, value, value == _lobby_filter, Vector2(104, 50), 17)
+		var button := PlaygroundUI.choice_button(str(entry[1]), Color("#f1c65c"), group, value, value == _lobby_filter, Vector2(0, 48), 15)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(_set_lobby_filter.bind(value))
-		row.add_child(button)
+		category_grid.add_child(button)
 		_filter_buttons.append(button)
-	return row
+	section.add_child(category_grid)
+	var random_button := PlaygroundUI.semantic_icon_button(
+		"shuffle",
+		"随机挑一个",
+		Color("#f1c65c"),
+		_show_random_game,
+		"primary",
+		18
+	)
+	random_button.custom_minimum_size = Vector2(0, 54)
+	section.add_child(random_button)
+	return section
+
+
+func _rail_filter_button(
+	semantic: String,
+	text: String,
+	value: String,
+	group: ButtonGroup,
+	minimum_size: Vector2,
+	font_size: int
+) -> Button:
+	var tint := Color("#f1c65c")
+	var button := PlaygroundUI.semantic_icon_button(semantic, text, tint, Callable(), "soft", font_size)
+	button.toggle_mode = true
+	button.button_group = group
+	button.button_pressed = value == _lobby_filter
+	button.custom_minimum_size = minimum_size
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.set_meta("choice_value", value)
+	var active := PlaygroundUI.style(tint, 16, Color("#9e7622"), 2, 3, Color(0, 0, 0, 0.18))
+	active.content_margin_left = 58
+	active.content_margin_right = 10
+	var hover_active := active.duplicate() as StyleBoxFlat
+	hover_active.bg_color = PlaygroundUI.mix(tint, Color.WHITE, 0.10)
+	var foreground := PlaygroundUI.on_accent(tint)
+	button.add_theme_stylebox_override("pressed", active)
+	button.add_theme_stylebox_override("hover_pressed", hover_active)
+	button.add_theme_color_override("font_pressed_color", foreground)
+	button.add_theme_color_override("font_hover_pressed_color", foreground)
+	return button
 
 
 func _set_lobby_filter(value: String) -> void:
@@ -476,12 +501,15 @@ func _set_lobby_filter(value: String) -> void:
 	for button in _filter_buttons:
 		if is_instance_valid(button):
 			button.set_pressed_no_signal(str(button.get_meta("choice_value", "")) == value)
+	_update_lobby_title()
 	_apply_lobby_search()
 
 
 func _game_matches_filter(meta: Dictionary, filter_id: String) -> bool:
 	if filter_id == "all" or filter_id.is_empty():
 		return true
+	if filter_id in ["games", "practice"]:
+		return str(meta.get("group", "games")) == filter_id
 	var category := str(meta.get("category", ""))
 	var groups := {
 		"think": ["数学思维", "空间拼搭", "编程思维", "空间逻辑", "空间规划", "动作策略", "动作物理", "桌面运动", "音乐节奏", "空间探索", "数字逻辑", "观察消除", "创意美术", "逻辑观察", "观察记忆", "观察发现"],
@@ -494,10 +522,73 @@ func _game_matches_filter(meta: Dictionary, filter_id: String) -> bool:
 	return category in groups.get(filter_id, [])
 
 
+func _lobby_section_block(
+	title: String,
+	hint: String,
+	games: Array,
+	accent: Color
+) -> Control:
+	var block := PlaygroundUI.panel(
+		PlaygroundUI.mix(accent, Color("#fff9ee"), 0.90),
+		28,
+		PlaygroundUI.mix(accent, Color.WHITE, 0.52),
+		2
+	)
+	block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var block_style := block.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
+	block_style.content_margin_left = 18
+	block_style.content_margin_right = 18
+	block_style.content_margin_top = 16
+	block_style.content_margin_bottom = 18
+	block.add_theme_stylebox_override("panel", block_style)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 13)
+	block.add_child(column)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 11)
+	var icon_kind := "practice" if title == "练习角" else "game"
+	var icon := ArtLibrary.semantic_picture(icon_kind, "ui", Vector2(34, 34))
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header.add_child(icon)
+	var copy := VBoxContainer.new()
+	copy.add_theme_constant_override("separation", 0)
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	copy.add_child(PlaygroundUI.label(title, 26, accent, 700))
+	copy.add_child(PlaygroundUI.label(hint, 14, PlaygroundUI.INK_SOFT, 500))
+	header.add_child(copy)
+	column.add_child(header)
+	column.add_child(PlaygroundUI.separator(PlaygroundUI.mix(accent, Color.WHITE, 0.66)))
+	var grid := GridContainer.new()
+	grid.columns = _columns()
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("v_separation", 18)
+	column.add_child(grid)
+	for meta in games:
+		var card := LobbyGameCard.new()
+		card.configure(meta, false, sorting, _content_viewport_size())
+		card.launch_requested.connect(_open_game_picker)
+		card.help_requested.connect(_show_game_help)
+		card.move_requested.connect(_move_game)
+		card.sort_drag_started.connect(_on_card_sort_started)
+		card.sort_drag_moved.connect(_on_card_sort_moved)
+		card.sort_drag_ended.connect(_on_card_sort_ended)
+		grid.add_child(card)
+	_card_grids.append(grid)
+	_section_blocks.append(block)
+	return block
+
+
 func _lobby_search() -> Control:
 	var panel := PlaygroundUI.panel(Color("#fffdf7"), 20, Color("#d8c9a9"), 2)
-	panel.custom_minimum_size.y = 64
+	panel.custom_minimum_size.y = 58
 	panel.visible = not sorting
+	var panel_style := panel.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
+	panel_style.content_margin_left = 8
+	panel_style.content_margin_right = 8
+	panel_style.content_margin_top = 4
+	panel_style.content_margin_bottom = 4
+	panel.add_theme_stylebox_override("panel", panel_style)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	panel.add_child(row)
@@ -506,7 +597,7 @@ func _lobby_search() -> Control:
 	row.add_child(icon)
 	_search_edit = PlaygroundUI.text_field("搜索游戏名、分类或玩法，例如：拼图、数学", _lobby_query, Color("#99644f"))
 	_search_edit.name = "LobbySearch"
-	_search_edit.custom_minimum_size.y = 56
+	_search_edit.custom_minimum_size.y = 50
 	_search_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_search_edit.clear_button_enabled = true
 	_search_edit.text_changed.connect(_on_lobby_search_changed)
@@ -516,9 +607,6 @@ func _lobby_search() -> Control:
 		_apply_lobby_search()
 	)
 	row.add_child(_search_edit)
-	var clear := PlaygroundUI.semantic_icon_button("close", "清空", Color("#99644f"), _clear_lobby_search, "ghost")
-	clear.custom_minimum_size = Vector2(96, 56)
-	row.add_child(clear)
 	return panel
 
 
@@ -531,30 +619,37 @@ func _on_lobby_search_changed(value: String) -> void:
 
 
 func _apply_lobby_search() -> void:
-	if not is_instance_valid(card_grid) or sorting:
+	if sorting:
 		return
 	var matched := {}
 	for game_id in ContentDB.search_games(_lobby_query):
 		matched[str(game_id)] = true
 	var has_query := not _lobby_query.strip_edges().is_empty()
 	var visible_count := 0
-	for card in card_grid.get_children():
-		if card is LobbyGameCard:
-			var search_ok := matched.has(card.game_id) if has_query else true
-			var filter_ok := _game_matches_filter(ContentDB.game(card.game_id), _lobby_filter)
-			var is_visible := search_ok and filter_ok
-			card.visible = is_visible
-			if is_visible:
-				visible_count += 1
+	var section_has_visible: Array[bool] = []
+	for grid in _card_grids:
+		var grid_has_visible := false
+		for card in grid.get_children():
+			if card is LobbyGameCard:
+				var search_ok := matched.has(card.game_id) if has_query else true
+				var filter_ok := _game_matches_filter(ContentDB.game(card.game_id), _lobby_filter)
+				var is_visible := search_ok and filter_ok
+				card.visible = is_visible
+				if is_visible:
+					grid_has_visible = true
+					visible_count += 1
+		section_has_visible.append(grid_has_visible)
+	for index in _section_blocks.size():
+		if index < section_has_visible.size():
+			_section_blocks[index].visible = section_has_visible[index]
 	if is_instance_valid(_search_empty) and is_instance_valid(_search_empty_label):
 		var no_results := visible_count == 0 and (has_query or _lobby_filter != "all")
-		card_grid.visible = not no_results
 		_search_empty.visible = no_results
 		if no_results:
 			if has_query:
 				_search_empty_label.text = "没有找到“%s”这个小游戏\n换个词试试，或者清空搜索。" % _lobby_query.strip_edges()
 			else:
-				_search_empty_label.text = "这个分类里暂时没有小游戏\n可以看看别的分类，或者回到全部。"
+				_search_empty_label.text = "这个主题里暂时没有小游戏\n可以看看别的分类，或者回到全部玩具。"
 
 
 func _clear_lobby_search() -> void:
@@ -567,6 +662,7 @@ func _clear_lobby_search() -> void:
 	for button in _filter_buttons:
 		if is_instance_valid(button):
 			button.set_pressed_no_signal(str(button.get_meta("choice_value", "")) == "all")
+	_update_lobby_title()
 	_apply_lobby_search()
 	if is_instance_valid(_search_edit):
 		_search_edit.grab_focus()
@@ -575,97 +671,92 @@ func _clear_lobby_search() -> void:
 func _lobby_header() -> Control:
 	var metrics := PlaygroundUI.layout_metrics(get_viewport_rect().size)
 	var compact := bool(metrics.compact_cards)
-	var panel := PlaygroundUI.panel(Color("#fff7e7"), 28, Color("#dbc29b"), 2)
-	panel.custom_minimum_size.y = 80 if compact else 88
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 10)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	panel.add_child(row)
-	var mark := PlaygroundUI.panel(Color("#ffd56d"), 20, Color("#dca42c"), 2)
-	mark.custom_minimum_size = Vector2(58, 58)
-	var logo := TextureRect.new()
-	logo.texture = load("res://assets/branding/app-icon-512.png")
-	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	logo.custom_minimum_size = Vector2(46, 46)
-	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mark.add_child(logo)
-	row.add_child(mark)
-	var brand := VBoxContainer.new()
-	brand.add_theme_constant_override("separation", 0)
-	brand.add_child(PlaygroundUI.label("童心游乐场", 24 if compact else 27, PlaygroundUI.INK, 700))
-	if not compact:
-		brand.add_child(PlaygroundUI.label("打开玩具柜，开始今天的发现", 16, PlaygroundUI.INK_SOFT, 500))
-	row.add_child(brand)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(spacer)
-	row.add_child(PlaygroundUI.semantic_icon_button("sound", "声音", Color("#99644f"), _show_settings, "soft"))
-	row.add_child(PlaygroundUI.semantic_icon_button("settings", "家长工具" + (" · 有更新" if not _pending_update.is_empty() else ""), Color("#99644f"), _show_parent_tools, "ghost"))
-	return panel
-
-
-func _greeting() -> String:
-	if not SaveStore.resumable_sessions().is_empty():
-		return "点这里继续上次游戏"
-	return "今天想玩哪一关？"
-
-
-func _profile_chip(profile: Dictionary) -> Control:
-	var tint := PlaygroundUI.color(str(profile.get("color", "#d56c29")))
-	var chip := PlaygroundUI.panel(PlaygroundUI.mix(tint, Color.WHITE, 0.86), 18, PlaygroundUI.mix(tint, Color.WHITE, 0.45), 2)
-	chip.custom_minimum_size = Vector2(122, 52)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 7)
-	row.add_child(ArtLibrary.profile_picture(profile, Vector2(34, 34)))
+	row.add_theme_constant_override("separation", 14)
 	var copy := VBoxContainer.new()
 	copy.add_theme_constant_override("separation", 0)
-	copy.add_child(PlaygroundUI.label(str(profile.get("name", "小朋友")), 15, PlaygroundUI.INK, 700))
-	copy.add_child(PlaygroundUI.label("%s 岁" % int(profile.get("age", 8)), 11, PlaygroundUI.INK_SOFT, 500))
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lobby_title_label = PlaygroundUI.label(_lobby_filter_title(), 30 if compact else 34, PlaygroundUI.INK, 700)
+	copy.add_child(_lobby_title_label)
+	copy.add_child(PlaygroundUI.label(
+		"点开封面卡，再选择一个人或两个人玩" if not sorting else "拖动卡片调整位置，整理完点右侧按钮",
+		15,
+		PlaygroundUI.INK_SOFT,
+		500
+	))
 	row.add_child(copy)
-	chip.add_child(row)
-	return chip
-
-
-func _lobby_heading() -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	var title := VBoxContainer.new()
-	var title_heading := HBoxContainer.new()
-	title_heading.add_theme_constant_override("separation", 8)
-	title_heading.add_child(PlaygroundUI.label("我的玩具柜", 32, PlaygroundUI.INK, 700))
-	title.add_child(title_heading)
-	var entries := SaveStore.resumable_sessions()
-	title.add_child(PlaygroundUI.label("挑一件喜欢的，坐下来玩吧" if entries.is_empty() else _latest_session_caption(entries[0]), 17, PlaygroundUI.INK_SOFT, 500, true))
-	row.add_child(title)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(spacer)
-	if not entries.is_empty() and not sorting:
-		var resume := PlaygroundUI.button("继续上次", Color("#b57926"), _show_continue_dialog)
-		resume.custom_minimum_size = Vector2(154, 60)
-		row.add_child(resume)
-	row.add_child(PlaygroundUI.semantic_icon_button("shuffle", "随机游戏", Color("#99644f"), _show_random_game, "soft"))
 	if sorting:
-		row.add_child(PlaygroundUI.button("整理好了", Color("#99644f"), _toggle_lobby_sort, "primary"))
-	return row
+		var done := PlaygroundUI.button("整理好了", Color("#99644f"), _toggle_lobby_sort, "primary")
+		done.custom_minimum_size = Vector2(142, 52)
+		row.add_child(done)
+	content.add_child(row)
+	_search_holder = _lobby_search()
+	content.add_child(_search_holder)
+	return content
 
 
-func _latest_session_caption(entry: Dictionary) -> String:
-	var meta := ContentDB.game(str(entry.get("gameId", "")))
-	return "%s还在等你" % str(meta.get("title", "上次的游戏"))
+func _lobby_filter_title() -> String:
+	if sorting:
+		return "整理玩具盒"
+	var titles := {
+		"all": "今天玩什么？",
+		"games": "小游戏",
+		"practice": "练习角",
+		"think": "动脑小挑战",
+		"language": "语言小发现",
+		"science": "科学探索",
+		"life": "生活小能手",
+		"board": "棋类对弈",
+		"story": "故事时间",
+	}
+	return str(titles.get(_lobby_filter, "今天玩什么？"))
 
 
-func _show_parent_tools() -> void:
+func _update_lobby_title() -> void:
+	if is_instance_valid(_lobby_title_label):
+		_lobby_title_label.text = _lobby_filter_title()
+
+
+func _show_app_tools() -> void:
 	var tint := Color("#99644f")
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 14)
-	content.add_child(PlaygroundUI.semantic_icon_button("profile", "儿童档案与成长记录", tint, func(): _close_top_modal(); _show_profile_manager(), "soft"))
-	content.add_child(PlaygroundUI.semantic_icon_button("sort", "整理玩具柜", tint, func(): _close_top_modal(); _toggle_lobby_sort(), "soft"))
-	content.add_child(PlaygroundUI.semantic_icon_button("undo", "恢复默认摆放", tint, _confirm_default_order, "ghost"))
-	content.add_child(PlaygroundUI.semantic_icon_button("settings", "声音与应用更新", tint, func(): _close_top_modal(); _show_settings(), "ghost"))
+	content.add_theme_constant_override("separation", 12)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	content.add_child(grid)
+	var organize := PlaygroundUI.semantic_icon_button("sort", "整理卡片", tint, func(): _close_top_modal(); _toggle_lobby_sort(), "soft")
+	organize.custom_minimum_size = Vector2(300, 76)
+	grid.add_child(organize)
+	var reset := PlaygroundUI.semantic_icon_button("undo", "恢复默认摆放", tint, _confirm_default_order, "ghost")
+	reset.custom_minimum_size = Vector2(300, 76)
+	grid.add_child(reset)
+	var settings := PlaygroundUI.semantic_icon_button("settings", "声音与朗读", tint, func(): _close_top_modal(); _show_settings(), "soft")
+	settings.custom_minimum_size = Vector2(300, 76)
+	grid.add_child(settings)
 	if not _pending_update.is_empty():
-		content.add_child(PlaygroundUI.semantic_icon_button("restart", "查看新版本", tint, func(): _close_top_modal(); _show_update_dialog(), "soft"))
-	_open_modal("家长工具", content, [{"text":"返回玩具柜","kind":"primary","callback":func(): _close_top_modal()}], "陪伴与整理", true, {"accent":tint})
+		var update := PlaygroundUI.semantic_icon_button("restart", "安装新版本", tint, func(): _close_top_modal(); _show_update_dialog(), "soft")
+		update.custom_minimum_size = Vector2(300, 76)
+		grid.add_child(update)
+	else:
+		var check_update := PlaygroundUI.semantic_icon_button("restart", "检查新版本", tint, func():
+			_manual_check = true
+			show_toast("正在检查更新…")
+			UpdateService.check_for_updates(true)
+		, "ghost")
+		check_update.custom_minimum_size = Vector2(300, 76)
+		grid.add_child(check_update)
+	_open_modal("应用工具", content, [], "大厅整理与应用设置", true, {
+		"accent": tint,
+		"width": 720.0,
+		"fit_content": true,
+	})
 
 
 func _toggle_lobby_sort() -> void:
@@ -675,7 +766,7 @@ func _toggle_lobby_sort() -> void:
 
 
 func _confirm_default_order() -> void:
-	var content := PlaygroundUI.label("游戏和练习会回到默认位置。每位孩子的进度都会保留。", 20, PlaygroundUI.INK_SOFT, 500, true)
+	var content := PlaygroundUI.label("游戏和练习会回到默认位置。声音与应用设置不会改变。", 20, PlaygroundUI.INK_SOFT, 500, true)
 	_open_modal("重新摆好玩具柜？", content, [
 		{"text":"先不调整","kind":"ghost","callback":func(): _close_top_modal()},
 		{"text":"恢复摆放","kind":"primary","callback":_reset_lobby_order},
@@ -685,22 +776,7 @@ func _confirm_default_order() -> void:
 func _reset_lobby_order() -> void:
 	SaveStore.set_lobby_order(ContentDB.default_order())
 	_close_top_modal()
-	_close_top_modal()
 	_rebuild_lobby()
-
-
-func _sort_note() -> Control:
-	if not sorting:
-		return null
-	var panel := PlaygroundUI.panel(Color("#fff4c8"), 16, Color("#e5c567"), 1)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	var sort_icon := ArtLibrary.semantic_picture("sort", "ui", Vector2(29, 29))
-	sort_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(sort_icon)
-	row.add_child(PlaygroundUI.label("按住游戏卡拖到新位置，松手后会记住。排序不会改变游戏进度。", 15, PlaygroundUI.INK_SOFT, 700, true))
-	panel.add_child(row)
-	return panel
 
 
 func _open_game_picker(game_id: String, chosen_mode: String = "") -> void:
@@ -709,252 +785,347 @@ func _open_game_picker(game_id: String, chosen_mode: String = "") -> void:
 	var meta := ContentDB.game(game_id)
 	if meta.is_empty():
 		return
-	if SaveStore.profiles().is_empty():
-		_pending_preparation_game = game_id
-		_show_profile_manager()
-		return
-	var tint := PlaygroundUI.color(str(meta.accent))
-	var modes := ContentDB.modes(game_id)
-	if modes.is_empty():
+	var options := _start_options(game_id, chosen_mode)
+	if options.is_empty():
 		show_toast("这个游戏暂时没有可用模式")
 		return
-	var mode_id := chosen_mode if not chosen_mode.is_empty() else str(_launch_modes.get(game_id, modes[0].id))
-	var definition := ContentDB.mode(game_id, mode_id)
-	if definition.is_empty() and not modes.is_empty():
-		definition = modes[0]
-	mode_id = str(definition.id)
-	var minimum := int(definition.player_range[0])
-	var maximum := int(definition.player_range[1])
-	var selected := SaveStore.selected_profiles(game_id, minimum, maximum)
-	var chosen_ids: Array = selected.map(func(player): return str(player.id)).slice(0, maximum)
-	_preparation = {
-		"gameId":game_id, "modeId":mode_id, "ids":chosen_ids,
-		"preference":SaveStore.difficulty(game_id, str(chosen_ids[0]) if not chosen_ids.is_empty() else ""),
-		"difficultyTouched":false, "modeButtons":[], "profileButtons":[], "difficultyButtons":[],
-	}
-	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 18)
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 24)
-	content.add_child(columns)
-	var mode_column := VBoxContainer.new()
-	mode_column.custom_minimum_size.x = 280
-	mode_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mode_column.add_theme_constant_override("separation", 12)
-	mode_column.add_child(PlaygroundUI.label("怎么玩", 24, PlaygroundUI.INK, 700))
-	columns.add_child(mode_column)
-	var mode_group := ButtonGroup.new()
-	for entry in modes:
-		var button := PlaygroundUI.choice_button(str(entry.name), tint, mode_group, str(entry.id), str(entry.id) == mode_id, Vector2(0, 64), 21)
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.pressed.connect(_select_preparation_mode.bind(str(entry.id)))
-		mode_column.add_child(button)
-		_preparation.modeButtons.append(button)
-	var mode_description := PlaygroundUI.label("", 17, PlaygroundUI.INK_SOFT, 500, true)
-	mode_column.add_child(mode_description)
-	_preparation.description = mode_description
-	var player_column := VBoxContainer.new()
-	player_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	player_column.size_flags_stretch_ratio = 1.65
-	player_column.add_theme_constant_override("separation", 12)
-	columns.add_child(player_column)
-	var player_heading := PlaygroundUI.label("", 24, PlaygroundUI.INK, 700)
-	player_column.add_child(player_heading)
-	_preparation.playerHeading = player_heading
-	var choices := HFlowContainer.new()
-	choices.add_theme_constant_override("h_separation", 10)
-	choices.add_theme_constant_override("v_separation", 10)
-	player_column.add_child(choices)
-	for profile in SaveStore.profiles():
-		var base_label := "%s · %s 岁" % [profile.name, profile.age]
-		var button := PlaygroundUI.choice_button(base_label, PlaygroundUI.color(str(profile.color)), null, str(profile.id), str(profile.id) in chosen_ids, Vector2(220, 74), 19)
-		button.set_meta("base_label", base_label)
-		var avatar_picture := ArtLibrary.profile_picture(profile, Vector2(38, 38))
-		avatar_picture.position = Vector2(10, 11)
-		button.add_child(avatar_picture)
-		for state in ["normal", "hover", "pressed", "focus", "disabled"]:
-			var box := button.get_theme_stylebox(state)
-			if box is StyleBoxFlat:
-				var copy := box.duplicate() as StyleBoxFlat
-				copy.content_margin_left += 40
-				button.add_theme_stylebox_override(state, copy)
-		button.pressed.connect(_toggle_preparation_profile.bind(str(profile.id)))
-		choices.add_child(button)
-		_preparation.profileButtons.append(button)
-	var difficulty_box := VBoxContainer.new()
-	difficulty_box.add_theme_constant_override("separation", 10)
-	difficulty_box.add_child(PlaygroundUI.label("练习难度", 22, PlaygroundUI.INK, 700))
-	var difficulty_row := HFlowContainer.new()
-	difficulty_row.add_theme_constant_override("h_separation", 8)
-	difficulty_row.add_theme_constant_override("v_separation", 8)
-	difficulty_box.add_child(difficulty_row)
-	var difficulty_group := ButtonGroup.new()
-	for value in ["auto", "easy", "normal", "challenge"]:
-		var choice := PlaygroundUI.choice_button(GameTuning.label(value), tint, difficulty_group, value, value == str(_preparation.preference), Vector2(96, 52), 19)
-		choice.pressed.connect(_select_preparation_difficulty.bind(value))
-		difficulty_row.add_child(choice)
-		_preparation.difficultyButtons.append(choice)
-	difficulty_box.visible = GameTuning.supports(game_id)
-	player_column.add_child(difficulty_box)
-	var summary_panel := PlaygroundUI.panel(PlaygroundUI.color(str(meta.get("soft", "#fff2db"))), 22, PlaygroundUI.mix(tint, Color.WHITE, 0.55), 2)
-	var summary := PlaygroundUI.label("", 20, PlaygroundUI.INK, 700, true)
-	summary_panel.add_child(summary)
-	content.add_child(summary_panel)
-	_preparation.summary = summary
-	var pause_hint := HBoxContainer.new()
-	pause_hint.add_theme_constant_override("separation", 9)
-	pause_hint.add_child(ArtLibrary.semantic_picture("pause", "ui", Vector2(28, 28)))
-	var pause_copy := PlaygroundUI.label("游戏中轻点左右纸边，可以打开暂停、规则和声音。", 17, PlaygroundUI.INK_SOFT, 500, true)
-	pause_copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pause_hint.add_child(pause_copy)
-	content.add_child(pause_hint)
-	var layer := _open_modal(str(meta.title) + " · 开始前", content, [
-		{"text":"返回玩具柜","kind":"ghost","callback":func(): _close_top_modal()},
-		{"text":"开始游戏","kind":"primary","callback":_start_from_preparation},
-	], "选玩法、选伙伴，准备好再出发", true, {"accent":tint,"width":1100.0,"size":"L","max_content_height":570.0})
-	# 保存真正位于固定操作区的按钮，人数变化直接更新这一颗按钮。
-	for control in layer.find_children("*", "Button", true, false):
-		if control is Button and control.text == "开始游戏":
-			_preparation.startButton = control
-			break
-	_refresh_preparation()
+	if options.size() == 1:
+		_launch_start_option(options[0])
+		return
+	if is_instance_valid(_picker_page):
+		_close_game_picker(false)
+	if not is_instance_valid(lobby_root):
+		return
+	var tint := PlaygroundUI.color(str(meta.get("accent", "#d56c29")))
+	var viewport := get_viewport_rect().size
+	var safe := PlaygroundUI.safe_insets(viewport)
+	_picker_page = Control.new()
+	_picker_page.name = "GameStartPage"
+	_picker_page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_picker_page.mouse_filter = Control.MOUSE_FILTER_STOP
+	_picker_page.z_index = 20
+	lobby_root.add_child(_picker_page)
+	var background := ColorRect.new()
+	background.color = PlaygroundUI.mix(tint, Color("#f8ead3"), 0.90)
+	background.mouse_filter = Control.MOUSE_FILTER_STOP
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_picker_page.add_child(background)
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", maxi(20, int(safe.left) + 18))
+	margin.add_theme_constant_override("margin_right", maxi(20, int(safe.right) + 18))
+	margin.add_theme_constant_override("margin_top", maxi(18, int(safe.top) + 14))
+	margin.add_theme_constant_override("margin_bottom", maxi(18, int(safe.bottom) + 14))
+	_picker_page.add_child(margin)
+	_picker_content = HBoxContainer.new()
+	_picker_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_picker_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_picker_content.add_theme_constant_override("separation", 18)
+	margin.add_child(_picker_content)
+	var hero_width := clampf(viewport.x * 0.285, 342.0, 438.0)
+	_picker_content.add_child(_picker_hero(meta, hero_width))
+	var selection := PlaygroundUI.panel(PlaygroundUI.PAPER, 32, PlaygroundUI.mix(tint, Color.WHITE, 0.48), 2)
+	selection.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	selection.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var selection_style := selection.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
+	selection_style.content_margin_left = 24
+	selection_style.content_margin_right = 24
+	selection_style.content_margin_top = 22
+	selection_style.content_margin_bottom = 22
+	selection.add_theme_stylebox_override("panel", selection_style)
+	_picker_content.add_child(selection)
+	var selection_column := VBoxContainer.new()
+	selection_column.add_theme_constant_override("separation", 12)
+	selection.add_child(selection_column)
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 10)
+	var back := PlaygroundUI.semantic_icon_button("back", "返回大厅", tint, func(): _close_game_picker(), "soft", 18)
+	back.custom_minimum_size = Vector2(154, 52)
+	top_row.add_child(back)
+	var top_spacer := Control.new()
+	top_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_row.add_child(top_spacer)
+	top_row.add_child(PlaygroundUI.chip("选择人数与玩法", tint))
+	selection_column.add_child(top_row)
+	selection_column.add_child(PlaygroundUI.label("想怎么玩？", 34, PlaygroundUI.INK_DARK, 700))
+	selection_column.add_child(PlaygroundUI.label(
+		"下面按人数分组。点一张玩法卡，就会直接开始这一局。",
+		16,
+		PlaygroundUI.INK_SOFT,
+		500,
+		true
+	))
+	selection_column.add_child(PlaygroundUI.separator())
+	var mode_scroll := ScrollContainer.new()
+	mode_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mode_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mode_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	mode_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	selection_column.add_child(mode_scroll)
+	var modes := VBoxContainer.new()
+	modes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	modes.add_theme_constant_override("separation", 14)
+	mode_scroll.add_child(modes)
+	mode_scroll.resized.connect(func(): modes.custom_minimum_size.x = maxf(1.0, mode_scroll.size.x))
+	var singles: Array = options.filter(func(option): return int(option.get("playerCount", 1)) == 1)
+	var doubles: Array = options.filter(func(option): return int(option.get("playerCount", 1)) == 2)
+	if not singles.is_empty():
+		modes.add_child(_picker_mode_group(
+			"一个人玩",
+			"自己挑战，或按自己的节奏练习",
+			singles,
+			tint,
+			"game"
+		))
+	if not doubles.is_empty():
+		modes.add_child(_picker_mode_group(
+			"两个人玩",
+			"轮流或一起操作，开局后按座位提示进行",
+			doubles,
+			tint,
+			"next"
+		))
+	_picker_content.resized.connect(func():
+		_picker_content.pivot_offset = _picker_content.size * 0.5
+	)
+	_picker_content.scale = Vector2(0.985, 0.985)
+	var entrance := MotionKit.tween(_picker_content)
+	entrance.tween_property(_picker_content, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-func _select_preparation_mode(mode_id: String) -> void:
-	_preparation.modeId = mode_id
-	var definition := ContentDB.mode(str(_preparation.gameId), mode_id)
-	var ids: Array = _preparation.ids
-	while ids.size() > int(definition.player_range[1]):
-		ids.pop_back()
-	_refresh_preparation()
-
-
-func _toggle_preparation_profile(profile_id: String) -> void:
-	var ids: Array = _preparation.ids
-	var definition := ContentDB.mode(str(_preparation.gameId), str(_preparation.modeId))
-	var maximum := int(definition.player_range[1])
-	if profile_id in ids:
-		ids.erase(profile_id)
+func _picker_hero(meta: Dictionary, hero_width: float) -> Control:
+	var game_id := str(meta.get("id", ""))
+	var tint := PlaygroundUI.color(str(meta.get("accent", "#d56c29")))
+	var foreground := PlaygroundUI.on_accent(tint)
+	var hero := PlaygroundUI.panel(
+		tint,
+		32,
+		PlaygroundUI.mix(tint, Color.BLACK, 0.22),
+		3,
+	)
+	hero.custom_minimum_size.x = hero_width
+	hero.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var hero_style := hero.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
+	hero_style.content_margin_left = 22
+	hero_style.content_margin_right = 22
+	hero_style.content_margin_top = 22
+	hero_style.content_margin_bottom = 22
+	hero.add_theme_stylebox_override("panel", hero_style)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 12)
+	hero.add_child(column)
+	var cover_height := maxf(176.0, roundf(maxf(1.0, hero_width - 44.0) * 9.0 / 16.0))
+	var cover_wrap := PanelContainer.new()
+	cover_wrap.custom_minimum_size.y = cover_height
+	cover_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cover_wrap.clip_contents = true
+	cover_wrap.add_theme_stylebox_override(
+		"panel",
+		PlaygroundUI.style(PlaygroundUI.mix(tint, Color.WHITE, 0.82), 22, Color.TRANSPARENT, 0, 5, Color(0, 0, 0, 0.18))
+	)
+	column.add_child(cover_wrap)
+	var cover_canvas := Control.new()
+	cover_canvas.clip_contents = true
+	cover_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cover_wrap.add_child(cover_canvas)
+	var cover_texture := ArtLibrary.cover_texture(game_id)
+	if cover_texture != null:
+		var cover := TextureRect.new()
+		cover.texture = cover_texture
+		cover.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		cover.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		cover.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cover_canvas.add_child(cover)
 	else:
-		if ids.size() < maximum:
-			ids.append(profile_id)
-		else:
-			show_toast("这一局最多选 %s 位小朋友，先取消一位再选" % maximum)
-	if not bool(_preparation.difficultyTouched):
-		_preparation.preference = SaveStore.difficulty(str(_preparation.gameId), str(ids[0]) if not ids.is_empty() else "")
-	AudioFX.play("select")
-	_refresh_preparation()
+		var fallback := ArtLibrary.semantic_picture(str(meta.get("title", "小游戏")), "cover", Vector2(360, 203))
+		fallback.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		cover_canvas.add_child(fallback)
+	column.add_child(PlaygroundUI.chip(str(meta.get("category", "小游戏")), tint))
+	var title := PlaygroundUI.label(str(meta.get("title", "小游戏")), 38, foreground, 700, true)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(title)
+	column.add_child(PlaygroundUI.label(str(meta.get("subtitle", "")), 18, foreground, 500, true))
+	column.add_child(PlaygroundUI.label(str(meta.get("players", "1–2 人")), 16, foreground, 700))
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(spacer)
+	var help := PlaygroundUI.semantic_icon_button(
+		"rules",
+		"看看怎么玩",
+		tint,
+		_show_game_help.bind(game_id),
+		"soft",
+		18
+	)
+	help.custom_minimum_size = Vector2(0, 54)
+	column.add_child(help)
+	return hero
 
 
-func _select_preparation_difficulty(preference: String) -> void:
-	_preparation.preference = preference
-	_preparation.difficultyTouched = true
-	_refresh_preparation()
+func _picker_mode_group(
+	title: String,
+	hint: String,
+	entries: Array,
+	tint: Color,
+	icon_kind: String
+) -> Control:
+	var group := PlaygroundUI.panel(
+		PlaygroundUI.mix(tint, Color("#fffdf7"), 0.92),
+		23,
+		PlaygroundUI.mix(tint, Color.WHITE, 0.58),
+		2
+	)
+	group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var group_style := group.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
+	group_style.content_margin_left = 15
+	group_style.content_margin_right = 15
+	group_style.content_margin_top = 14
+	group_style.content_margin_bottom = 15
+	group.add_theme_stylebox_override("panel", group_style)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 10)
+	group.add_child(column)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 9)
+	var icon := ArtLibrary.semantic_picture(icon_kind, "ui", Vector2(30, 30))
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header.add_child(icon)
+	var copy := VBoxContainer.new()
+	copy.add_theme_constant_override("separation", 0)
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	copy.add_child(PlaygroundUI.label(title, 21, tint, 700))
+	copy.add_child(PlaygroundUI.label(hint, 14, PlaygroundUI.INK_SOFT, 500))
+	header.add_child(copy)
+	column.add_child(header)
+	var cards := GridContainer.new()
+	cards.columns = 1 if entries.size() == 1 else 2
+	cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cards.add_theme_constant_override("h_separation", 10)
+	cards.add_theme_constant_override("v_separation", 10)
+	for option in entries:
+		cards.add_child(_picker_mode_card(option, tint))
+	column.add_child(cards)
+	return group
 
 
-func _refresh_preparation() -> void:
-	var game_id := str(_preparation.gameId)
-	var definition := ContentDB.mode(game_id, str(_preparation.modeId))
-	var ids: Array = _preparation.ids
-	var minimum := int(definition.player_range[0])
-	var maximum := int(definition.player_range[1])
-	var selected: Array = []
-	for profile_id in ids:
-		selected.append(SaveStore.profile(str(profile_id)))
-	_preparation.playerHeading.text = "谁来玩 · 选 %s 位" % minimum if minimum == maximum else "谁来玩 · 选 %s–%s 位" % [minimum, maximum]
-	_preparation.description.text = str(definition.get("description", ""))
-	for button in _preparation.modeButtons:
-		button.set_pressed_no_signal(str(button.get_meta("choice_value")) == str(_preparation.modeId))
-	for button in _preparation.profileButtons:
-		var profile_id := str(button.get_meta("choice_value"))
-		button.set_pressed_no_signal(profile_id in ids)
-		var base_label := str(button.get_meta("base_label", "小朋友"))
-		if profile_id in ids and ids.size() > 1:
-			var seat := ids.find(profile_id)
-			var seat_label := ""
-			if game_id == "tank":
-				seat_label = "左操作区" if seat == 0 else "右操作区"
-			elif TabletopLayout.enabled(game_id, selected, str(_preparation.modeId)) or game_id in ["chess", "military", "jungle", "gomoku"]:
-				seat_label = "左座" if seat == 0 else "右座"
-			else:
-				seat_label = "先手" if seat == 0 else "后手"
-			button.text = "%s\n%s" % [seat_label, base_label]
-		else:
-			button.text = base_label
-	for button in _preparation.difficultyButtons:
-		var value := str(button.get_meta("choice_value"))
-		button.set_pressed_no_signal(value == str(_preparation.preference))
-		button.text = "自动 · " + GameTuning.label(GameTuning.resolve("auto", selected)) if value == "auto" else GameTuning.label(value)
-	var summary := "再选 %s 位小朋友，就可以出发" % maxi(0, minimum - ids.size())
-	if ids.size() >= minimum:
-		if TabletopLayout.enabled(game_id, selected, str(_preparation.modeId)):
-			summary = "左边：%s　　右边：%s\n两位小朋友坐在平板的左右短边" % [selected[0].name, selected[1].name]
-		elif game_id == "tank":
-			summary = "%s 和 %s\n同坐长边，分别操作左右控制区" % [selected[0].name, selected[1].name]
-		elif selected.size() == 2:
-			summary = "%s 和 %s\n坐在平板下方，一人一次轮流玩" % [selected[0].name, selected[1].name]
-		elif game_id == "poetry":
-			summary = "%s 来背诗，家长拿好平板" % selected[0].name
-		else:
-			summary = "%s · %s" % [selected[0].name, definition.name]
-		if GameTuning.supports(game_id):
-			summary += "　·　" + GameTuning.label(GameTuning.resolve(str(_preparation.preference), selected))
-	_preparation.summary.text = summary
-	var start_button: Button = _preparation.get("startButton")
-	if is_instance_valid(start_button):
-		start_button.disabled = ids.size() < minimum or ids.size() > maximum
-		if ids.size() < minimum:
-			start_button.text = "还差 %s 位小朋友" % (minimum - ids.size())
-		else:
-			var mode_label := str(definition.get("name", "开始"))
-			var difficulty_label := GameTuning.label(GameTuning.resolve(str(_preparation.preference), selected)) if GameTuning.supports(game_id) else "自由玩"
-			start_button.text = "开始游戏 · %s · %s" % [mode_label, difficulty_label]
+func _picker_mode_card(option: Dictionary, tint: Color) -> Button:
+	var title := str(option.get("label", "开始游戏"))
+	var detail := str(option.get("description", "")).strip_edges()
+	var text := title
+	if not detail.is_empty():
+		text += "\n" + detail
+	var button := PlaygroundUI.semantic_icon_button(
+		"play",
+		text,
+		tint,
+		_launch_start_option.bind(option),
+		"soft",
+		20
+	)
+	button.custom_minimum_size = Vector2(0, 120 if not detail.is_empty() else 94)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var base := PlaygroundUI.mix(tint, PlaygroundUI.PAPER, 0.86)
+	var normal := PlaygroundUI.style(
+		base,
+		19,
+		PlaygroundUI.mix(tint, Color.WHITE, 0.38),
+		2,
+		3,
+		Color(0, 0, 0, 0.08)
+	)
+	normal.content_margin_left = 64
+	normal.content_margin_right = 18
+	normal.content_margin_top = 12
+	normal.content_margin_bottom = 12
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = PlaygroundUI.mix(base, Color.WHITE, 0.18)
+	hover.border_color = tint
+	var pressed := PlaygroundUI.style(tint, 19, PlaygroundUI.mix(tint, Color.BLACK, 0.2), 2, 1)
+	pressed.content_margin_left = 64
+	pressed.content_margin_right = 18
+	pressed.content_margin_top = 12
+	pressed.content_margin_bottom = 12
+	var focus := normal.duplicate() as StyleBoxFlat
+	focus.border_color = tint
+	focus.border_width_left = 3
+	focus.border_width_top = 3
+	focus.border_width_right = 3
+	focus.border_width_bottom = 3
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", pressed)
+	button.add_theme_stylebox_override("focus", focus)
+	button.add_theme_color_override("font_color", PlaygroundUI.INK_DARK)
+	button.add_theme_color_override("font_hover_color", PlaygroundUI.INK_DARK)
+	button.add_theme_color_override("font_pressed_color", PlaygroundUI.on_accent(tint))
+	return button
 
 
-func _start_from_preparation() -> void:
-	var game_id := str(_preparation.gameId)
-	var mode_id := str(_preparation.modeId)
-	var definition := ContentDB.mode(game_id, mode_id)
-	var ids: Array = _preparation.ids.duplicate()
-	if ids.size() < int(definition.player_range[0]) or ids.size() > int(definition.player_range[1]):
-		_refresh_preparation()
+func _close_game_picker(play_sound: bool = true) -> void:
+	if not is_instance_valid(_picker_page):
 		return
-	var preference := str(_preparation.preference) if GameTuning.supports(game_id) else "auto"
-	var entry := _matching_session(game_id, mode_id, ids)
-	if not entry.is_empty():
-		var explanation := PlaygroundUI.label("这几位小朋友还有一局正在进行。继续原来的发现，或重新开始？", 21, PlaygroundUI.INK_SOFT, 500, true)
-		_open_modal("这局还在等你", explanation, [
-			{"text":"返回准备","kind":"ghost","callback":func(): _close_top_modal()},
-			{"text":"另开一局","kind":"soft","callback":_commit_prepared_start.bind(game_id, mode_id, ids, preference)},
-			{"text":"继续这局","kind":"primary","callback":func(): _close_lobby_modals(); _resume_entry(entry)},
-		], "另开一局只替换这局进度，成长记录会保留", true, {"accent":PlaygroundUI.color(str(ContentDB.game(game_id).accent))})
-		return
-	_commit_prepared_start(game_id, mode_id, ids, preference)
+	if play_sound:
+		AudioFX.play("back")
+	var page := _picker_page
+	_picker_page = null
+	_picker_content = null
+	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	page.queue_free()
 
 
-func _matching_session(game_id: String, mode_id: String, ids: Array) -> Dictionary:
-	var ordered := ids.duplicate()
-	ordered.sort()
-	for entry in SaveStore.resumable_sessions():
-		var participants: Array = entry.get("participantIds", []).duplicate()
-		participants.sort()
-		if str(entry.get("gameId", "")) == game_id and str(entry.get("modeId", "classic")) == mode_id and participants == ordered:
-			return entry
-	return {}
+func _start_options(game_id: String, chosen_mode: String = "") -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for mode in ContentDB.modes(game_id):
+		var mode_id := str(mode.get("id", "classic"))
+		if not chosen_mode.is_empty() and mode_id != chosen_mode:
+			continue
+		var range_value: Variant = mode.get("player_range", [1, 1])
+		if not range_value is Array or range_value.size() < 2:
+			continue
+		var minimum := maxi(1, int(range_value[0]))
+		var maximum := clampi(int(range_value[1]), minimum, 2)
+		for player_count in range(minimum, maximum + 1):
+			var count_label := "单人" if player_count == 1 else "双人"
+			result.append({
+				"gameId": game_id,
+				"modeId": mode_id,
+				"playerCount": player_count,
+				"label": "%s · %s" % [str(mode.get("name", "开始游戏")), count_label],
+				"description": str(mode.get("description", "")),
+			})
+	return result
 
 
-func _commit_prepared_start(game_id: String, mode_id: String, ids: Array, preference: String) -> void:
+func _launch_start_option(option: Dictionary) -> void:
+	var game_id := str(option.get("gameId", ""))
+	var mode_id := str(option.get("modeId", "classic"))
+	var player_count := int(option.get("playerCount", 1))
+	_close_game_picker(false)
 	_close_lobby_modals()
-	SaveStore.select_profiles(game_id, ids)
-	SaveStore.set_context(game_id, mode_id, ids)
-	SaveStore.clear_state(game_id, str(ids[0]))
+	AudioFX.play("confirm")
+	_start_game(game_id, _synthetic_players(player_count), mode_id, SaveStore.difficulty(game_id))
+
+
+func _synthetic_players(count: int) -> Array:
 	var selected: Array = []
-	for profile_id in ids:
-		selected.append(SaveStore.profile(str(profile_id)))
-	_start_game(game_id, selected, mode_id, preference)
+	for index in range(clampi(count, 1, 2)):
+		selected.append({
+			"id": "seat_%s" % (index + 1),
+			"seat": index,
+			"name": "玩家%s" % ["一", "二"][index],
+			"color": SEAT_COLORS[index],
+			"avatar": "circle" if index == 0 else "diamond",
+		})
+	return selected
 
 
 func _close_lobby_modals() -> void:
+	if is_instance_valid(_picker_page):
+		_close_game_picker(false)
 	while not modal_stack.is_empty():
 		_close_top_modal()
 
@@ -963,8 +1134,8 @@ func _start_game(
 	game_id: String,
 	selected: Array,
 	chosen_mode: String = "",
-	difficulty_pref: String = "auto",
-	resume_existing: bool = false
+	difficulty_pref: String = "normal",
+	_resume_existing: bool = false
 ) -> void:
 	if selected.is_empty() or not GAME_SCRIPTS.has(game_id):
 		return
@@ -978,20 +1149,24 @@ func _start_game(
 		return
 	var meta := ContentDB.game(game_id).duplicate(true)
 	meta.modeId = target_mode
-	meta.resume = resume_existing
-	meta.freshStart = not resume_existing
+	meta.resume = false
+	meta.freshStart = true
 	if not GameTuning.supports(game_id):
-		difficulty_pref = "auto"
+		difficulty_pref = "normal"
 	meta.difficultyPreference = difficulty_pref
 	SaveStore.set_difficulty(game_id, str(selected[0].id), difficulty_pref)
 	Close_previous_screen()
+	SaveStore.begin_session(
+		game_id,
+		target_mode,
+		selected.map(func(player): return str(player.id))
+	)
 	var script = load(GAME_SCRIPTS[game_id])
 	var screen = script.new()
 	screen.setup(meta,selected)
 	screen.back_requested.connect(_return_to_lobby)
 	screen.restart_requested.connect(func():
-		SaveStore.clear_state(game_id,str(selected[0].id))
-		_start_game(game_id,selected,target_mode,difficulty_pref,false)
+		_start_game(game_id,selected,target_mode,SaveStore.difficulty(game_id))
 	)
 	screen.pause_changed.connect(func(is_paused: bool):
 		if is_paused:
@@ -1014,18 +1189,23 @@ func _start_game(
 
 func Close_previous_screen() -> void:
 	if is_instance_valid(current_screen):
+		current_screen.set_process(false)
+		current_screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		current_screen.queue_free()
 	current_screen = null
+	if not _screen_game.is_empty():
+		SaveStore.end_session(_screen_game)
 	_screen_game = ""
 
 
 func _return_to_lobby() -> void:
 	var leaving := current_screen
+	var leaving_game := _screen_game
 	current_screen = null
 	_screen_game = ""
 	Speech.stop()
 	AudioFX.stop_all()
-	SaveStore.flush()
+	SaveStore.end_session(leaving_game)
 	if is_instance_valid(leaving):
 		leaving.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var fade := MotionKit.tween(leaving)
@@ -1053,57 +1233,7 @@ func _show_game_help(game_id: String) -> void:
 	_open_modal("%s怎么玩" % str(meta.title), content, [
 		{"text": "再读一遍", "kind": "soft", "callback": func(): Speech.repeat()},
 		{"text": "知道啦", "kind": "primary", "callback": func(): _close_top_modal()},
-	], "给家长和小玩家")
-
-
-func _show_continue_dialog(game_id_filter: String = "") -> void:
-	var items := SaveStore.resumable_sessions()
-	if not game_id_filter.is_empty():
-		items = items.filter(func(entry): return str(entry.get("gameId", "")) == game_id_filter)
-	if items.is_empty():
-		show_toast("选一张游戏卡，开始新的发现吧")
-		return
-	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation",12)
-	for entry in items:
-		var meta := ContentDB.game(str(entry.gameId))
-		if meta.is_empty():
-			continue
-		var names: Array = []
-		for id in entry.get("participantIds",[]):
-			names.append(str(SaveStore.profile(str(id)).get("name","小朋友")))
-		var title := "%s · %s\n%s · %s" % [meta.title,ContentDB.mode(str(entry.gameId),str(entry.get("modeId","classic"))).get("name","经典模式"),"、".join(names),entry.get("note","已保存")]
-		var button := PlaygroundUI.button(title,PlaygroundUI.color(str(meta.accent)),func(): _close_top_modal(); _resume_entry(entry),"soft")
-		button.custom_minimum_size.y = 80
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		content.add_child(button)
-	_open_modal("继续上次游戏",content,[{"text":"关闭","kind":"ghost","callback":func(): _close_top_modal()}],"每位孩子、每种玩法分别保存")
-
-
-func _resume_entry(entry: Dictionary) -> void:
-	var selected: Array = []
-	for id in entry.get("participantIds",[]):
-		var profile := SaveStore.profile(str(id))
-		if not profile.is_empty():
-			selected.append(profile)
-	if selected.is_empty():
-		_open_game_picker(str(entry.gameId),str(entry.get("modeId","classic")))
-	else:
-		var game_id := str(entry.gameId)
-		var preference := SaveStore.difficulty(game_id, str(selected[0].id))
-		_start_game(game_id, selected, str(entry.get("modeId","classic")), preference, true)
-
-
-func _continue_saved_game(game_id: String) -> void:
-	var matching: Array = SaveStore.resumable_sessions().filter(
-		func(entry): return str(entry.get("gameId", "")) == game_id
-	)
-	if matching.is_empty():
-		_open_game_picker(game_id)
-	elif matching.size() == 1:
-		_resume_entry(matching[0])
-	else:
-		_show_continue_dialog(game_id)
+	], "给大小玩家")
 
 
 func _show_random_game() -> void:
@@ -1162,11 +1292,7 @@ func _play_random_result(game_id: String) -> void:
 	var meta := ContentDB.game(game_id)
 	if meta.is_empty():
 		return
-	var modes: Array = ContentDB.modes(game_id)
-	if modes.is_empty():
-		return
-	var definition: Dictionary = modes[0]
-	_open_game_picker(game_id,str(definition.id))
+	_open_game_picker(game_id)
 
 
 func _reorder_game(from_id: String, to_id: String) -> void:
@@ -1193,278 +1319,16 @@ func _move_game(game_id: String, direction: int) -> void:
 	_rebuild_lobby()
 
 
-func _show_profile_manager() -> void:
-	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 10)
-	for profile in SaveStore.profiles():
-		var tint := PlaygroundUI.color(str(profile.color))
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 9)
-		row.add_child(ArtLibrary.profile_picture(profile, Vector2(44, 44)))
-		var copy := VBoxContainer.new()
-		copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		copy.add_child(PlaygroundUI.label(str(profile.name), 18, PlaygroundUI.INK, 700))
-		copy.add_child(PlaygroundUI.label("%s 岁" % profile.age, 12, PlaygroundUI.INK_SOFT, 500))
-		row.add_child(copy)
-		row.add_child(PlaygroundUI.button("成长", tint, _show_profile_report.bind(profile), "ghost"))
-		row.add_child(PlaygroundUI.button("编辑", tint, _show_profile_form.bind(profile), "soft"))
-		row.add_child(PlaygroundUI.button("删除", PlaygroundUI.DANGER, _confirm_delete_profile.bind(profile), "danger"))
-		content.add_child(row)
-	if SaveStore.profiles().is_empty():
-		content.add_child(PlaygroundUI.label("还没有儿童档案。先给孩子建一个名字和年龄吧。", 17, PlaygroundUI.INK_SOFT, 500, true))
-	var actions := []
-	if SaveStore.profiles().size() < SaveStore.MAX_PROFILES:
-		actions.append({"text": "新建档案", "icon": "profile", "kind": "primary", "callback": func(): _close_top_modal(); _show_profile_form({})})
-	actions.append({"text": "关闭", "kind": "soft", "callback": func(): _pending_preparation_game = ""; _close_top_modal()})
-	_open_modal("儿童档案", content, actions, "最多 8 位，数据只保存在本机", false)
-
-
-func _show_profile_report(profile: Dictionary) -> void:
-	_close_top_modal()
-	var records := SaveStore.records_for(str(profile.id))
-	var skills: Dictionary = records.get("skills", {})
-	var tint := PlaygroundUI.color(str(profile.color))
-	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 10)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 10)
-	head.add_child(ArtLibrary.profile_picture(profile, Vector2(54, 54)))
-	var copy := VBoxContainer.new()
-	copy.add_child(PlaygroundUI.label(str(profile.name), 24, PlaygroundUI.INK, 700))
-	copy.add_child(PlaygroundUI.label("%s 岁 · 最近 40 场保存在本机" % profile.age, 13, PlaygroundUI.INK_SOFT, 500))
-	head.add_child(copy)
-	content.add_child(head)
-	var split := HBoxContainer.new()
-	split.add_theme_constant_override("separation", 14)
-	var radar := ReportRadar.new()
-	radar.configure(skills, tint)
-	split.add_child(radar)
-	var advice := VBoxContainer.new()
-	advice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	advice.add_theme_constant_override("separation", 7)
-	var names := {"math": "数算", "language": "语言", "science": "科学", "logic": "逻辑", "memory": "记忆", "strategy": "策略"}
-	var suggestions := {
-		"math": "可以多用生活里的加减法和购物题练习。",
-		"language": "可以每天读一首短诗，再讲讲诗里的画面。",
-		"science": "可以一起观察动物住在哪里、吃什么。",
-		"logic": "可以玩图形规律和棋类，让孩子说说下一步为什么。",
-		"memory": "翻牌时先说出位置，再做一次回忆。",
-		"strategy": "棋类对局结束后回顾一个关键选择。",
-	}
-	var has_skill := false
-	for key in ["math", "language", "science", "logic", "memory", "strategy"]:
-		var item: Dictionary = skills.get(key, {})
-		var answered := int(item.get("answered", 0))
-		if answered <= 0:
-			continue
-		has_skill = true
-		var ratio := float(item.get("correct", 0)) / float(answered)
-		advice.add_child(PlaygroundUI.label(
-			"%s：%s%% · %s" % [names[key], roundi(ratio * 100), suggestions[key] if ratio < 0.75 else "保持练习，可以试试更丰富的题。"],
-			14,
-			PlaygroundUI.INK_SOFT,
-			500,
-			true
-		))
-	if not has_skill:
-		advice.add_child(PlaygroundUI.label("还没有能力记录。先完成一局游戏，这里会按六个维度显示练习情况。", 15, PlaygroundUI.INK_SOFT, 500, true))
-	split.add_child(advice)
-	content.add_child(split)
-	var shelf_value: Variant = SaveStore.learning(str(profile.id), "stories").get("storyShelf", {})
-	var story_learning: Dictionary = shelf_value if shelf_value is Dictionary else {}
-	if not story_learning.is_empty():
-		var heard: Array = story_learning.get("completed", []) if story_learning.get("completed") is Array else []
-		var favorites: Array = story_learning.get("favorites", []) if story_learning.get("favorites") is Array else []
-		var story_note := HBoxContainer.new()
-		story_note.add_theme_constant_override("separation", 8)
-		var story_icon := ArtLibrary.semantic_picture("story", "ui", Vector2(28, 28))
-		story_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		story_note.add_child(story_icon)
-		var story_text := PlaygroundUI.label("故事听读足迹：读过 %s 篇 · 收藏 %s 篇\n这些是听读记录，不作为语言能力评分；可以请孩子讲讲最喜欢的片段。" % [heard.size(), favorites.size()], 16, PlaygroundUI.INK_SOFT, 500, true)
-		story_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		story_note.add_child(story_text)
-		content.add_child(story_note)
-	_open_modal("%s 的成长报告" % profile.name, content, [
-		{"text": "关闭", "kind": "primary", "callback": func(): _close_top_modal()},
-	], "只用于本机辅导，不显示排行")
-
-
-func _show_profile_form(existing: Dictionary) -> void:
-	var starting_age := int(existing.get("age", 7))
-	var starting_avatar := str(existing.get("avatar", "🦊"))
-	var starting_color := str(existing.get("color", "#d56c29"))
-	var brand := Color("#167d74")
-	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 16)
-	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var intro := HBoxContainer.new()
-	intro.add_theme_constant_override("separation", 10)
-	intro.add_child(ArtLibrary.semantic_picture("profile", "ui", Vector2(26, 26)))
-	var intro_copy := PlaygroundUI.label("给孩子起个名字，再挑一个喜欢的头像和代表色。", 17, PlaygroundUI.INK_SOFT, 500, true)
-	intro_copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	intro.add_child(intro_copy)
-	content.add_child(intro)
-	var name_section := VBoxContainer.new()
-	name_section.add_theme_constant_override("separation", 7)
-	name_section.add_child(PlaygroundUI.label("孩子怎么称呼？", 16, PlaygroundUI.INK, 700))
-	var name_edit := PlaygroundUI.text_field("孩子的名字", str(existing.get("name", "")), brand)
-	name_section.add_child(name_edit)
-	var form_columns := HBoxContainer.new()
-	form_columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	form_columns.add_theme_constant_override("separation", 22)
-	var form_left := VBoxContainer.new()
-	form_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	form_left.add_theme_constant_override("separation", 14)
-	var form_right := VBoxContainer.new()
-	form_right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	form_right.add_theme_constant_override("separation", 14)
-	form_columns.add_child(form_left)
-	form_columns.add_child(form_right)
-	form_left.add_child(name_section)
-	var age_group := ButtonGroup.new()
-	var age_row := HFlowContainer.new()
-	age_row.add_theme_constant_override("h_separation", 8)
-	age_row.add_theme_constant_override("v_separation", 8)
-	for age in range(6, 13):
-		age_row.add_child(PlaygroundUI.choice_button(
-			"%s 岁" % age,
-			brand,
-			age_group,
-			age,
-			age == starting_age,
-			Vector2(72, 50)
-		))
-	form_left.add_child(_profile_form_section("年龄", "会用来匹配适合孩子的题目难度", age_row))
-	var avatar_group := ButtonGroup.new()
-	var avatar_row := HFlowContainer.new()
-	avatar_row.add_theme_constant_override("h_separation", 8)
-	avatar_row.add_theme_constant_override("v_separation", 8)
-	for avatar in AVATARS:
-		var avatar_button := PlaygroundUI.choice_button(
-			"",
-			brand,
-			avatar_group,
-			avatar,
-			avatar == starting_avatar,
-			Vector2(58, 54),
-			27
-		)
-		var avatar_index := maxi(0, AVATARS.find(avatar))
-		var avatar_picture := ArtLibrary.profile_picture(
-			{"avatar": avatar, "color": PROFILE_COLORS[avatar_index % PROFILE_COLORS.size()]},
-			Vector2(40, 40)
-		)
-		var avatar_center := CenterContainer.new()
-		avatar_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		avatar_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		avatar_center.add_child(avatar_picture)
-		avatar_button.add_child(avatar_center)
-		avatar_row.add_child(avatar_button)
-	form_right.add_child(_profile_form_section("头像", "每个孩子都可以选自己的小动物", avatar_row))
-	var color_names := {
-		"#d56c29": "橙色",
-		"#2878c8": "湖蓝",
-		"#64a244": "草绿",
-		"#8657a7": "藤紫",
-		"#c05b8f": "玫粉",
-		"#167d74": "青绿",
-		"#5b63b2": "靛蓝",
-		"#b69014": "明黄",
-	}
-	var color_group := ButtonGroup.new()
-	var color_row := HFlowContainer.new()
-	color_row.add_theme_constant_override("h_separation", 8)
-	color_row.add_theme_constant_override("v_separation", 8)
-	for color in PROFILE_COLORS:
-		var tint := PlaygroundUI.color(str(color))
-		var color_button := PlaygroundUI.choice_button(
-			str(color_names.get(str(color), "代表色")),
-			tint,
-			color_group,
-			str(color),
-			str(color) == starting_color,
-			Vector2(78, 50),
-			16
-		)
-		color_button.tooltip_text = str(color)
-		color_row.add_child(color_button)
-	form_right.add_child(_profile_form_section("代表色", "会用在档案卡片和本局玩家标识上", color_row))
-	content.add_child(form_columns)
-	var save_profile := func():
-		var name := name_edit.text.strip_edges()
-		if name.is_empty():
-			name_edit.grab_focus()
-			show_toast("先给孩子起个名字")
-			return
-		var age := int(_profile_choice_value(age_row, starting_age))
-		var avatar := str(_profile_choice_value(avatar_row, starting_avatar))
-		var tint := str(_profile_choice_value(color_row, starting_color))
-		if existing.is_empty():
-			SaveStore.add_profile(name, age, avatar, tint)
-		else:
-			SaveStore.update_profile(str(existing.id), name, age, avatar, tint)
-		var reopen_game := _pending_preparation_game
-		_pending_preparation_game = ""
-		_close_top_modal()
-		_rebuild_lobby()
-		AudioFX.play("confirm")
-		if not reopen_game.is_empty():
-			call_deferred("_open_game_picker", reopen_game)
-	name_edit.text_submitted.connect(func(_text: String): save_profile.call())
-	_open_modal(
-		"编辑儿童档案" if not existing.is_empty() else "新建儿童档案",
-		content,
-		[
-			{"text": "取消", "kind": "ghost", "callback": func(): _pending_preparation_game = ""; _close_top_modal()},
-			{"text": "保存修改" if not existing.is_empty() else "保存档案", "kind": "primary", "callback": save_profile},
-		],
-		"名字和年龄会用于开局",
-		false,
-		{"size": "L", "width": 1000.0, "fit_content": true, "scroll": false, "separation": 16}
-	)
-
-
-func _profile_form_section(title: String, hint: String, control: Control) -> VBoxContainer:
-	var section := VBoxContainer.new()
-	section.add_theme_constant_override("separation", 6)
-	section.add_child(PlaygroundUI.label(title, 16, PlaygroundUI.INK, 700))
-	section.add_child(PlaygroundUI.label(hint, 13, PlaygroundUI.INK_SOFT, 500))
-	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	section.add_child(control)
-	return section
-
-
-func _profile_choice_value(container: Control, fallback: Variant) -> Variant:
-	for child in container.get_children():
-		var choice := child as Button
-		if choice != null and choice.button_pressed:
-			return choice.get_meta("choice_value", fallback)
-	return fallback
-
-
-func _confirm_delete_profile(profile: Dictionary) -> void:
-	_close_top_modal()
-	var content := VBoxContainer.new()
-	var shared := SaveStore.shared_sessions_for(str(profile.id))
-	var shared_note := ""
-	if not shared.is_empty():
-		shared_note = "\n另有 %s 局和别的孩子共同保存的对局会归档，其他孩子的档案和成绩仍会保留。" % shared.size()
-	content.add_child(PlaygroundUI.label("会删除 %s 的档案、单人游戏进度和成长记录，其他孩子不会受到影响。%s" % [profile.name, shared_note], 17, PlaygroundUI.INK_SOFT, 500, true))
-	_open_modal("删除 %s 的档案？" % profile.name, content, [
-		{"text": "先保留", "kind": "soft", "callback": func(): _close_top_modal()},
-		{"text": "确认删除", "kind": "primary", "callback": _delete_profile_confirmed.bind(profile)},
-	], "请家长确认", false)
-
-
-func _delete_profile_confirmed(profile: Dictionary) -> void:
-	SaveStore.delete_profile(str(profile.id))
-	_close_top_modal()
-	_rebuild_lobby()
-
-
 func _show_settings() -> void:
+	var tint := Color("#99644f")
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 10)
+	content.add_theme_constant_override("separation", 14)
+	content.add_child(PlaygroundUI.label("声音与操作", 18, PlaygroundUI.INK, 700))
+	var toggle_grid := GridContainer.new()
+	toggle_grid.columns = 2
+	toggle_grid.add_theme_constant_override("h_separation", 10)
+	toggle_grid.add_theme_constant_override("v_separation", 10)
+	content.add_child(toggle_grid)
 	var settings := SaveStore.settings()
 	var labels := {
 		"soundOn": {"icon": "sound", "text": "音效"},
@@ -1475,7 +1339,7 @@ func _show_settings() -> void:
 	for key in ["soundOn", "musicOn", "speechOn", "hapticsOn"]:
 		var state := "开" if bool(settings.get(key, true)) else "关"
 		var entry: Dictionary = labels[key]
-		var button := PlaygroundUI.semantic_icon_button(str(entry["icon"]), "%s：%s" % [str(entry["text"]), state], Color("#167d74"), Callable(), "soft")
+		var button := PlaygroundUI.semantic_icon_button(str(entry["icon"]), "%s：%s" % [str(entry["text"]), state], tint, Callable(), "soft")
 		var toggle := func():
 			var value := not bool(SaveStore.settings().get(key, true))
 			SaveStore.set_setting(key, value)
@@ -1483,30 +1347,43 @@ func _show_settings() -> void:
 			AudioFX.refresh_settings()
 			Speech.stop()
 		button.pressed.connect(toggle)
-		content.add_child(button)
-	content.add_child(NativeGameScreen.volume_controls(Color("#167d74")))
-	content.add_child(PlaygroundUI.separator())
-	content.add_child(PlaygroundUI.label("应用更新", 15, PlaygroundUI.INK_SOFT, 700))
-	content.add_child(PlaygroundUI.button("检查新版本", Color("#5b63b2"), func():
-		_manual_check = true
-		show_toast("正在检查更新…")
-		UpdateService.check_for_updates(true)
-	, "soft"))
-	_open_modal("声音与朗读", content, [
-		{"text": "关闭", "kind": "primary", "callback": func(): _close_top_modal()},
-	], "切到后台也会自动暂停音乐")
+		button.custom_minimum_size = Vector2(0, 62)
+		toggle_grid.add_child(button)
+	content.add_child(PlaygroundUI.label("音量", 18, PlaygroundUI.INK, 700))
+	content.add_child(NativeGameScreen.volume_controls(tint))
+	var backup_info := SaveStore.external_backup_info()
+	if not backup_info.is_empty():
+		var restore := PlaygroundUI.semantic_icon_button(
+			"undo",
+			"恢复下载目录中的设置备份",
+			tint,
+			_restore_settings_backup,
+			"soft"
+		)
+		restore.custom_minimum_size.y = 60
+		content.add_child(restore)
+	_open_modal("设置", content, [], "大厅与游戏共用", true, {
+		"accent": tint,
+		"width": 820.0,
+		"fit_content": true,
+	})
 
 
-func _toggle_setting(key: String) -> void:
-	SaveStore.set_setting(key, not bool(SaveStore.settings().get(key, true)))
-	AudioFX.refresh_settings()
-	Speech.stop()
+func _restore_settings_backup() -> void:
+	if SaveStore.restore_external_backup():
+		AudioFX.refresh_settings()
+		_close_top_modal()
+		_rebuild_lobby()
+		show_toast("声音和显示设置已恢复")
+		AudioFX.play("confirm")
+	else:
+		show_toast("设置备份无法读取")
 
 
 func _on_update_available(info: Dictionary) -> void:
 	_pending_update = info
 	if is_instance_valid(lobby_root) and current_screen == null:
-		show_toast("发现新版本，可在“家长工具”中查看")
+		show_toast("发现新版本，可在“应用工具”中查看")
 		_rebuild_lobby()
 
 
@@ -1534,7 +1411,7 @@ func _show_update_dialog() -> void:
 	content.add_child(PlaygroundUI.label("新版本 %s（%s）" % [apk.get("versionName", ""), apk.get("versionCode", "")], 24, PlaygroundUI.INK, 700))
 	if not str(apk.get("notes", "")).is_empty():
 		content.add_child(PlaygroundUI.label(str(apk.get("notes", "")), 15, PlaygroundUI.INK_SOFT, 500, true))
-	content.add_child(PlaygroundUI.label("请选择“更新”覆盖安装，不要卸载旧版。卸载会删除本机儿童档案；应用会额外保存一份系统下载目录备份。", 15, PlaygroundUI.INK_SOFT, 500, true))
+	content.add_child(PlaygroundUI.label("请选择“更新”覆盖安装。声音、显示和大厅排序会保留，正在玩的这一局会结束。", 15, PlaygroundUI.INK_SOFT, 500, true))
 	var actions := [
 		{"text": "稍后更新", "kind": "soft", "callback": func(): _close_top_modal()},
 	]
@@ -1666,6 +1543,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if dialogs != null and dialogs.has_open_dialog():
 			dialogs.close_top(true)
+		elif is_instance_valid(_picker_page):
+			_close_game_picker()
+		elif sorting:
+			_toggle_lobby_sort()
 		elif not modal_stack.is_empty():
 			if bool(modal_stack.back().get_meta("dismissible", true)):
 				_close_top_modal()
@@ -1813,7 +1694,7 @@ func _cancel_sort_drag() -> void:
 
 func _confirm_exit_app() -> void:
 	var content := VBoxContainer.new()
-	content.add_child(PlaygroundUI.label("所有游戏已经自动保存。确定要关闭童心游乐场吗？", 17, PlaygroundUI.INK_SOFT, 500, true))
+	content.add_child(PlaygroundUI.label("正在玩的这一局会在退出后结束。声音和大厅排序会保留。确定要关闭童心游乐场吗？", 17, PlaygroundUI.INK_SOFT, 500, true))
 	_open_modal("退出应用？", content, [
 		{"text": "继续玩", "kind": "soft", "callback": func(): _close_top_modal()},
 		{"text": "退出", "kind": "primary", "callback": _quit_after_save},

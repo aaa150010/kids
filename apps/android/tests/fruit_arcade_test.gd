@@ -1,7 +1,7 @@
 extends Node
 
 const RULES := preload("res://src/games/fruit_rules.gd")
-const PLAYER := {"id":"fruit-test","name":"小果农","age":8,"avatar":"🦊","color":"#c25b42"}
+const PLAYER := {"id":"fruit-test","name":"小果农","avatar":"🦊","color":"#c25b42"}
 
 var failures: Array[String] = []
 var tuning: Dictionary = {}

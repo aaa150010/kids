@@ -6,9 +6,9 @@ const FALLBACK_TITLE := "句子小火车"
 const FALLBACK_ACCENT := "#a35a2d"
 const FALLBACK_SOFT := "#f4e4d8"
 const BAND_NAMES := {
-	"easy": "6–7 岁",
-	"normal": "7–9 岁",
-	"challenge": "10–12 岁",
+	"easy": "短句热身",
+	"normal": "完整句子",
+	"challenge": "长句挑战",
 }
 const SPEECH_CARDS := "sentence-train-cards"
 const SPEECH_PROMPT := "sentence-train-prompt"
@@ -17,11 +17,6 @@ const SPEECH_RESULT := "sentence-train-result"
 
 var engine := SentenceRules.new()
 var board: SentenceTrainBoard
-var game_header: Control
-var title_label: Label
-var progress_label: Label
-var score_label: Label
-var turn_label: Label
 var status_label: Label
 var action_bar: HFlowContainer
 var speech_cards_button: Button
@@ -29,6 +24,7 @@ var prompt_button: Button
 var submit_button: Button
 var speech_sentence_button: Button
 var next_button: Button
+var punctuation_row: HBoxContainer
 var soft_accent := Color("#f4e4d8")
 var _view := "map"
 var _result_visible := false
@@ -52,37 +48,11 @@ func _ready() -> void:
 		mode_id = "classic"
 	elif mode_id == "classic" and players.size() != 2:
 		mode_id = "adventure"
-	SaveStore.set_context(game_id, mode_id, players.map(func(player): return str(player.id)))
 	build_shell()
 	soft_accent = PlaygroundUI.color(str(game_meta.get("soft", FALLBACK_SOFT)))
 	_load_content()
-	var stored := SaveStore.load_state(game_id, players.map(func(player): return str(player.id)))
-	var had_stored := not stored.is_empty()
-	if had_stored:
-		stored.modeId = mode_id
-	if engine.restore(stored):
-		players = engine.state.players.duplicate(true)
-		level_id = int(engine.state.get("levelId", 1))
-		_view = str(engine.state.get("view", "play"))
-		var saved_station := _station_by_id(str(engine.state.get("stationId", "")))
-		if saved_station.is_empty() or _station_number(str(engine.state.get("stationId", ""))) != level_id:
-			engine.state = {}
-			_recover_after_bad_save(stored)
-			return
-		if str(engine.state.get("phase", "")) == "station_result":
-			if bool(engine.state.get("reported", false)) and not bool(stored.get("resume", true)):
-				_show_map()
-			else:
-				_build_play()
-				_refresh()
-			return
-		if _view == "map":
-			_show_map()
-			return
-		_build_play()
-		_refresh()
-		return
-	_recover_after_bad_save(stored)
+	engine.state = {}
+	_show_map()
 
 
 func _load_content() -> void:
@@ -125,38 +95,6 @@ func _station(number: int) -> Dictionary:
 	return stations[number - 1]
 
 
-func _station_by_id(station_id: String) -> Dictionary:
-	for entry in _stations():
-		if entry is Dictionary and str(entry.get("id", "")) == station_id:
-			return entry
-	return {}
-
-
-func _station_number(station_id: String) -> int:
-	var stations := _stations()
-	for index in stations.size():
-		if str(stations[index].get("id", "")) == station_id:
-			return index + 1
-	return 0
-
-
-func _recover_after_bad_save(stored: Dictionary) -> void:
-	engine.state = {}
-	var recovery_level := int(stored.get("levelId", 0)) if not stored.is_empty() else 0
-	if recovery_level >= 1 and recovery_level <= _stations().size():
-		level_id = recovery_level
-		if _start_station(recovery_level):
-			if not stored.is_empty():
-				show_toast("上次的句子存档不完整，已从第 %s 站开头重新开始。" % recovery_level, 3.2)
-			return
-	var message := ""
-	if not stored.is_empty():
-		message = "上次的句子存档不完整，回到车站地图重新选择吧。"
-	_show_map()
-	if not message.is_empty():
-		show_toast(message, 3.2)
-
-
 func _show_map() -> void:
 	Speech.stop_owner(SPEECH_CARDS)
 	Speech.stop_owner(SPEECH_PROMPT)
@@ -164,25 +102,9 @@ func _show_map() -> void:
 	Speech.stop_owner(SPEECH_RESULT)
 	_view = "map"
 	_result_visible = false
+	set_game_tools(null)
+	set_stage_status("")
 	PlaygroundUI.clear(content_root)
-	var heading := HBoxContainer.new()
-	heading.add_theme_constant_override("separation", 12)
-	var title_box := VBoxContainer.new()
-	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_box.add_theme_constant_override("separation", 2)
-	title_box.add_child(PlaygroundUI.label("今天坐火车去哪里？", 30, accent, 700, true))
-	var copy := "每一站有五句话。点词卡接车厢，把句子排通顺。"
-	if mode_id == "classic":
-		copy = "两位小朋友轮流接车厢，一起把每一句话排通顺，不分输赢。"
-		if players.size() == 2:
-			copy = "%s 和 %s 轮流接车厢，一起把每一句话排通顺，不分输赢。" % [
-				str(players[0].get("name", "小朋友")),
-				str(players[1].get("name", "小伙伴")),
-			]
-	title_box.add_child(PlaygroundUI.label(copy, 18, PlaygroundUI.INK_SOFT, 500, true))
-	heading.add_child(title_box)
-	heading.add_child(PlaygroundUI.semantic_icon_button("rules", "怎么玩", accent, show_help, "soft"))
-	content_root.add_child(heading)
 	if _stations().is_empty():
 		var empty := PlaygroundUI.panel(PlaygroundUI.mix(soft_accent, Color.WHITE, 0.35), 22, PlaygroundUI.TOOL_LINE, 2)
 		empty.add_child(PlaygroundUI.label("句子小火车的车站还没有准备好，请稍后再来看看。", 20, PlaygroundUI.INK_SOFT, 600, true))
@@ -190,68 +112,41 @@ func _show_map() -> void:
 		if not engine.state.is_empty():
 			_save("正在选择句子车站")
 		return
-	var scroll := SmoothScrollContainer.create()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	var grid := GridContainer.new()
-	var viewport_width := get_viewport_rect().size.x
-	grid.columns = 3 if viewport_width <= 1180.0 else 4 if viewport_width < 1500.0 else 6
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 14)
-	grid.add_theme_constant_override("v_separation", 14)
-	for index in _stations().size():
+	var entries: Array = []
+	var stations := _stations()
+	for index in stations.size():
 		var number := index + 1
-		var station: Dictionary = _stations()[index]
-		var unlocked := _unlocked(number)
-		var active := _can_resume_station(number)
-		var stars := _stars_for(number)
-		var state_text := "先完成上一站"
-		if active:
-			state_text = "继续 · 第 %s / 5 句" % (int(engine.state.get("sentenceIndex", 0)) + 1)
-		elif unlocked and stars > 0:
-			state_text = "已获 %s / 3 星" % stars
-		elif unlocked:
-			state_text = "双人协作" if mode_id == "classic" else "可以出发"
-		var button := PlaygroundUI.semantic_icon_button(
-			"play" if unlocked or active else "lock",
-			"第 %s 站\n%s\n%s · %s" % [
-				number,
-				str(station.get("title", "句子车站")),
-				_band_age_text(str(station.get("band", ""))),
-				state_text,
-			],
-			accent,
-			_choose_station.bind(number),
-			"soft",
-			17
-		)
-		button.custom_minimum_size = Vector2(0, 138)
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.disabled = not unlocked and not active
-		grid.add_child(button)
-	scroll.add_child(grid)
-	content_root.add_child(scroll)
+		var station: Dictionary = stations[index]
+		entries.append({
+			"id": number,
+			"title": str(station.get("title", "句子车站")),
+			"subtitle": "%s · 5 句话" % _band_label(str(station.get("band", ""))),
+			"locked": not _unlocked(number),
+			"stars": _stars_for(number),
+			"in_progress": _can_resume_station(number),
+		})
+	var browser := GameBrowser.new()
+	browser.configure(entries, {
+		"accent": accent,
+		"title": "今天坐火车去哪里？",
+		"subtitle": "点击词卡接上车厢，再选句末标点，把整句话排通顺。",
+	})
+	browser.entry_selected.connect(func(number: Variant): _choose_station(int(number)))
+	content_root.add_child(browser)
 	if not engine.state.is_empty():
 		_save("正在选择句子车站")
 
 
-func _band_age_text(band: String) -> String:
-	return str(BAND_NAMES.get(band, "适龄"))
+func _band_label(band: String) -> String:
+	return str(BAND_NAMES.get(band, "完整句子"))
 
 
 func _unlocked(number: int) -> bool:
-	if mode_id == "classic":
-		return true
-	var primary := SaveStore.primary_id(game_id)
-	return not primary.is_empty() and SaveStore.level_unlocked(primary, game_id, number, mode_id)
+	return number >= 1 and number <= _stations().size()
 
 
 func _stars_for(number: int) -> int:
-	var stars := 0
-	for player in players:
-		stars = maxi(stars, int(SaveStore.learning(str(player.id), game_id, mode_id).stars.get(str(number), 0)))
-	return clampi(stars, 0, 3)
+	return 0
 
 
 func _can_resume_station(number: int) -> bool:
@@ -319,34 +214,6 @@ func _start_station(number: int, note: String = "") -> bool:
 func _build_play() -> void:
 	_view = "play"
 	PlaygroundUI.clear(content_root)
-	game_header = HBoxContainer.new()
-	game_header.add_theme_constant_override("separation", 10)
-	game_header.add_child(PlaygroundUI.semantic_icon_button("back", "车站", accent, _show_map, "soft"))
-	var heading := VBoxContainer.new()
-	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	heading.add_theme_constant_override("separation", 0)
-	title_label = PlaygroundUI.label(str(engine.state.get("stationTitle", "句子小火车")), 23, accent, 700, true)
-	heading.add_child(title_label)
-	var station := _station(level_id)
-	heading.add_child(PlaygroundUI.label("第 %s 站 · %s" % [level_id, _band_age_text(str(station.get("band", "")))], 15, PlaygroundUI.INK_SOFT, 500))
-	game_header.add_child(heading)
-	progress_label = PlaygroundUI.label("", 16, accent, 700)
-	var progress_panel := PlaygroundUI.panel(PlaygroundUI.mix(soft_accent, Color.WHITE, 0.25), 999, PlaygroundUI.mix(accent, Color.WHITE, 0.5), 1)
-	progress_panel.custom_minimum_size = Vector2(128, 42)
-	progress_panel.add_child(progress_label)
-	progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	game_header.add_child(progress_panel)
-	score_label = PlaygroundUI.label("", 16, accent, 700)
-	var score_panel := PlaygroundUI.panel(PlaygroundUI.mix(accent, Color.WHITE, 0.84), 999, PlaygroundUI.mix(accent, Color.WHITE, 0.42), 1)
-	score_panel.custom_minimum_size = Vector2(128, 42)
-	score_panel.add_child(score_label)
-	score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	game_header.add_child(score_panel)
-	turn_label = PlaygroundUI.label("", 15, PlaygroundUI.INK_SOFT, 600, true)
-	turn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	turn_label.custom_minimum_size.x = 190
-	game_header.add_child(turn_label)
-	content_root.add_child(game_header)
 	board = SentenceTrainBoard.new()
 	board.accent = accent
 	board.soft = soft_accent
@@ -358,33 +225,27 @@ func _build_play() -> void:
 	content_root.add_child(board)
 	status_label = PlaygroundUI.label("", 17, PlaygroundUI.INK_SOFT, 600, true)
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	content_root.add_child(status_label)
 	action_bar = HFlowContainer.new()
 	action_bar.alignment = FlowContainer.ALIGNMENT_CENTER
 	action_bar.add_theme_constant_override("h_separation", 10)
 	action_bar.add_theme_constant_override("v_separation", 8)
 	speech_cards_button = PlaygroundUI.semantic_icon_button("listen", "听词卡", accent, _read_cards, "soft", 18)
 	prompt_button = PlaygroundUI.semantic_icon_button("speech", "听提示", accent, _read_prompt, "ghost", 18)
+	punctuation_row = HBoxContainer.new()
+	punctuation_row.add_theme_constant_override("separation", 7)
 	submit_button = PlaygroundUI.semantic_icon_button("check", "完成句子", accent, _submit_sentence, "primary", 20)
 	speech_sentence_button = PlaygroundUI.semantic_icon_button("speech", "朗读完整句", accent, _read_feedback, "soft", 18)
 	next_button = PlaygroundUI.semantic_icon_button("next", "下一句", accent, _advance_sentence, "primary", 20)
 	action_bar.add_child(speech_cards_button)
 	action_bar.add_child(prompt_button)
+	action_bar.add_child(punctuation_row)
 	action_bar.add_child(submit_button)
 	action_bar.add_child(speech_sentence_button)
 	action_bar.add_child(next_button)
-	content_root.add_child(action_bar)
+	action_bar.add_child(PlaygroundUI.semantic_icon_button("back", "回车站", accent, _show_map, "ghost", 17))
+	set_game_tools(action_bar)
 	board.set_state(engine.state)
-	_on_immersive_changed(immersive)
-
-
-func _on_immersive_changed(_value: bool) -> void:
-	if game_header != null and is_instance_valid(game_header):
-		game_header.show()
-	if status_label != null and is_instance_valid(status_label):
-		status_label.show()
-	if action_bar != null and is_instance_valid(action_bar):
-		action_bar.show()
+	_fill_punctuation_controls()
 
 
 func _refresh() -> void:
@@ -395,38 +256,35 @@ func _refresh() -> void:
 		_finish_station()
 		return
 	board.set_state(engine.state)
-	progress_label.text = "第 %s / 5 句" % (int(engine.state.get("sentenceIndex", 0)) + 1)
 	var correct := int(engine.state.get("correctCount", 0))
-	score_label.text = "排对 %s 句" % correct
-	turn_label.text = _turn_copy()
-	if mode_id == "classic" and players.size() == 2:
-		var turn_index := clampi(int(engine.state.get("turn", 0)), 0, 1)
-		turn_label.add_theme_color_override("font_color", PlaygroundUI.color(str(players[turn_index].get("color", "#a35a2d")), accent))
-	else:
-		turn_label.add_theme_color_override("font_color", PlaygroundUI.INK_SOFT)
 	_update_actions(phase)
+	var facts := "第 %s 站 · %s · 第 %s / 5 句 · 排对 %s 句" % [
+		level_id,
+		str(engine.state.get("stationTitle", "句子车站")),
+		int(engine.state.get("sentenceIndex", 0)) + 1,
+		correct,
+	]
+	if mode_id == "classic" and phase == "playing" and not _current_player_name().is_empty():
+		facts += " · 轮到 %s" % _current_player_name()
 	if phase == "playing":
 		if mode_id == "classic" and _current_player_name() != "":
-			status_label.text = "轮到 %s 选一张词卡，接到下一节车厢。" % _current_player_name()
+			status_label.text = "%s。选一张词卡接到下一节车厢。" % facts
 		else:
-			status_label.text = "点词卡接到下一节车厢；点已放车厢可以取回。"
+			status_label.text = "%s。点词卡接到下一节车厢。" % facts
+		var chunks: Array = engine.state.get("sentence", {}).get("chunks", [])
+		var placed: Array = engine.state.get("placedIds", [])
+		if placed.size() == chunks.size() and engine.selected_punctuation().is_empty():
+			status_label.text = "%s。词卡接好了，再选句末标点。" % facts
 	else:
-		status_label.text = "完整句子和解释会留在这里，点“%s”才继续。" % ("查看成绩" if _is_last_sentence() else "下一句")
+		status_label.text = "%s。点“%s”继续。" % [facts, "查看成绩" if _is_last_sentence() else "下一句"]
+	set_stage_status(status_label.text)
 
 
 func _current_player_name() -> String:
 	if mode_id != "classic" or players.size() != 2:
 		return ""
 	var index := clampi(int(engine.state.get("turn", 0)), 0, players.size() - 1)
-	return str(players[index].get("name", "小朋友"))
-
-
-func _turn_copy() -> String:
-	if mode_id != "classic":
-		return "单人闯关"
-	if str(engine.state.get("phase", "")) == "feedback":
-		return "两个人一起看讲解"
-	return "轮到 %s 接车厢" % _current_player_name()
+	return str(players[index].get("name", "玩家"))
 
 
 func _update_actions(phase: String) -> void:
@@ -434,6 +292,7 @@ func _update_actions(phase: String) -> void:
 	var feedback := phase == "feedback"
 	speech_cards_button.visible = playing
 	prompt_button.visible = playing
+	punctuation_row.visible = playing and not engine.punctuation_options().is_empty()
 	submit_button.visible = playing
 	speech_sentence_button.visible = feedback
 	next_button.visible = feedback
@@ -441,12 +300,39 @@ func _update_actions(phase: String) -> void:
 		var chunks: Array = engine.state.get("sentence", {}).get("chunks", [])
 		var placed: Array = engine.state.get("placedIds", [])
 		var tray: Array = engine.state.get("trayIds", [])
-		submit_button.disabled = placed.size() != chunks.size()
+		var needs_punctuation := not engine.punctuation_options().is_empty()
+		submit_button.disabled = placed.size() != chunks.size() or (needs_punctuation and engine.selected_punctuation().is_empty())
 		speech_cards_button.disabled = tray.is_empty()
-	elif feedback and mode_id == "classic":
-		turn_label.add_theme_color_override("font_color", accent)
 	if feedback:
 		next_button.text = "查看成绩" if _is_last_sentence() else "下一句"
+
+
+func _fill_punctuation_controls() -> void:
+	PlaygroundUI.clear(punctuation_row)
+	var group := ButtonGroup.new()
+	for mark in engine.punctuation_options():
+		var button := PlaygroundUI.choice_button(
+			"句末 " + str(mark),
+			accent,
+			group,
+			str(mark),
+			str(mark) == engine.selected_punctuation(),
+			Vector2(86, 46),
+			18
+		)
+		button.pressed.connect(_on_punctuation_pressed.bind(str(mark)))
+		punctuation_row.add_child(button)
+
+
+func _on_punctuation_pressed(mark: String) -> void:
+	if is_input_blocked():
+		return
+	var result := engine.handle_input({"type": "select_punctuation", "mark": mark})
+	if not bool(result.get("ok", false)):
+		show_toast(str(result.get("message", "这张标点卡不能放在这里")))
+		return
+	SfxMap.play(&"select")
+	_refresh()
 
 
 func _is_last_sentence() -> bool:
@@ -592,33 +478,8 @@ func _chunk_lookup() -> Dictionary:
 func _finish_station() -> void:
 	if engine.state.is_empty():
 		return
-	if not bool(engine.state.get("reported", false)):
-		engine.state.reported = true
-		var stars := engine.stars()
-		engine.state.stars = stars
-		var correct := int(engine.state.get("correctCount", 0))
-		var answered := int(engine.state.get("sentenceCount", 5))
-		var skills := {"language": {"correct": correct, "answered": answered}}
-		var recipients: Array = players if mode_id == "classic" else [players[0]]
-		for player in recipients:
-			var player_id := str(player.get("id", ""))
-			if player_id.is_empty():
-				continue
-			var outcome := "played"
-			if mode_id == "adventure" and stars > 0:
-				outcome = "win"
-			SaveStore.complete_level(player_id, game_id, level_id, stars, mode_id)
-			SaveStore.record_outcome(
-				player_id,
-				game_id,
-				outcome,
-				correct,
-				correct,
-				answered,
-				skills,
-				str(engine.state.get("sessionId", "sentence-train"))
-			)
-		_save("第 %s 站完成" % level_id, false)
+	engine.state.reported = true
+	engine.state.stars = engine.stars()
 	_show_result()
 
 
@@ -659,8 +520,7 @@ func _show_result() -> void:
 		actions.append({"text": "回游戏大厅", "icon": "home", "kind": "primary", "callback": func(): _close_top_modal(); back_requested.emit()})
 	else:
 		actions.append({"text": "再坐一次", "icon": "repeat", "kind": "primary", "callback": func(): _close_top_modal(); _result_visible = false; _start_station(level_id)})
-	var save_note := "本局已自动保存" if SaveStore.last_save_ok else "存档暂时没写完，继续操作时会自动重试"
-	open_modal("句子火车到站", body, actions, save_note, false)
+	open_modal("句子火车到站", body, actions, "成绩只保留在本局", false)
 	if stars > 0:
 		SfxMap.play(&"win")
 		FeedbackKit.haptic(14)
@@ -710,13 +570,14 @@ func show_help() -> void:
 	var lines := [
 		"先看情境小票，再从词卡托盘挑一张词卡。",
 		"词卡会接到下一节车厢；点已经放好的车厢，就能把词卡取回来。",
-		"全部接好后点“完成句子”，只判定一次。",
+		"全部词卡接好后，再选一张句末标点卡。",
+		"词卡和标点都放好后点“完成句子”，只判定一次。",
 		"完整句子、标点和解释会留在这里，读完再点“下一句”或“查看成绩”。",
-		"双人协作时两位小朋友轮流接车厢，一起完成，不分输赢。",
+		"双人协作时两位玩家轮流接车厢和选标点，一起完成，不分输赢。",
 	]
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 12)
-	var icons := ["play", "next", "check", "listen", "repeat"]
+	var icons := ["play", "next", "check", "check", "listen", "repeat"]
 	for index in lines.size():
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
@@ -742,7 +603,8 @@ func _show_rules() -> void:
 	var lines := [
 		"词卡必须一张一张接到紧挨着的下一节车厢。",
 		"点已经放好的词卡车厢可以取回词卡，再重新选择位置。",
-		"只有全部词卡都上车后，才能点“完成句子”。",
+		"全部词卡上车后，还要从三张标点卡里选择句末标点。",
+		"只有词卡和标点都准备好，才能点“完成句子”。",
 		"判定后会保留正确句子、标点和解释，不会自动换句。",
 		"同一句话若有多种通顺顺序，内容里会明确保存为可接受答案。",
 	]
@@ -769,19 +631,13 @@ func begin_lesson(force: bool = false) -> void:
 		_open_pause_tools()
 	lesson_texts = [
 		"先听情境或自己读小票，再从词卡托盘挑一张词卡。",
-		"词卡接到下一节车厢；点已放车厢可以取回，双人协作会轮流放。",
-		"全部接好后点“完成句子”。读完留下的讲解，再点“下一句”或“查看成绩”。",
+		"词卡接到下一节车厢；点已放车厢可以取回，双人协作会轮流放置。",
+		"接好词卡再选句末标点。读完留下的讲解，再点“下一句”或“查看成绩”。",
 	]
 	_lesson_icons = ["listen", "next", "check"]
 	_show_lesson_page(0)
 
 
-func _save(note: String, resume: bool = true) -> void:
-	if engine.state.is_empty() or players.is_empty():
-		return
-	engine.state.view = _view
-	var phase := str(engine.state.get("phase", ""))
-	var can_resume := resume and (_view in ["map", "play"]) and (phase in ["playing", "feedback"])
-	SaveStore.save_state(game_id, str(players[0].id), engine.snapshot(), note, can_resume)
-	if not SaveStore.last_save_ok:
-		show_toast("刚才没记住，我再试一次。", 2.8)
+func _save(_note: String, _resume: bool = true) -> void:
+	if not engine.state.is_empty():
+		engine.state.view = _view

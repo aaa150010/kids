@@ -3,7 +3,6 @@ extends NativeGameScreen
 
 var engine := TangramRules.new()
 var board: TangramBoard
-var game_header: Control
 var status: Label
 var game_tools: Control
 var view := "map"
@@ -13,25 +12,7 @@ var _result_visible := false
 
 func _ready() -> void:
 	build_shell()
-	var stored := SaveStore.load_state(game_id, players.map(func(player): return str(player.id)))
-	stored.modeId = mode_id
-	if stored.get("players") is Array and engine.restore(stored):
-		players = engine.state.players.duplicate(true)
-		level_id = int(engine.state.get("levelId", 1))
-		view = str(engine.state.get("view", "board"))
-		if engine.state.phase == "finished" and not bool(stored.get("resume", true)):
-			engine.state = {}
-			_show_map()
-			return
-		if view == "map":
-			_show_map()
-			return
-	else:
-		_show_map()
-		return
-	_build_board()
-	_refresh()
-	call_deferred("begin_lesson")
+	_show_map()
 
 
 func _content_data() -> Dictionary:
@@ -91,6 +72,8 @@ func _level(number: int = -1) -> Dictionary:
 func _show_map() -> void:
 	view = "map"
 	_result_visible = false
+	set_game_tools(null)
+	set_stage_status("")
 	PlaygroundUI.clear(content_root)
 	var entries: Array = []
 	var levels := _levels()
@@ -98,32 +81,25 @@ func _show_map() -> void:
 	for index in levels.size():
 		var number := index + 1
 		var entry: Dictionary = levels[index]
-		var unlocked := SaveStore.level_unlocked(str(players[0].id), game_id, number, mode_id)
-		var stars := clampi(int(SaveStore.learning(str(players[0].id), game_id, mode_id).stars.get(str(number), 0)), 0, 3)
 		entries.append({
 			"id": number,
 			"title": str(entry.get("title", "七巧板")),
 			"subtitle": str(entry.get("band", "")),
-			"locked": not unlocked,
-			"stars": stars,
+			"locked": false,
+			"stars": 0,
 			"in_progress": number == active_level,
 		})
 	var browser := GameBrowser.new()
 	browser.configure(entries, {
 		"title": "七块积木，拼出想象",
-		"subtitle": "自由拖动、旋转和翻面；积木能停在任意位置，靠近正确轮廓才会吸附。",
+		"subtitle": "所有轮廓都可直接进入；自由拖动、旋转和翻面，靠近正确轮廓才会吸附。",
 		"accent": accent,
 	})
 	browser.entry_selected.connect(func(number: Variant): _choose_level(int(number)))
 	content_root.add_child(browser)
-	if not engine.state.is_empty():
-		_save("正在选择拼图关卡")
 
 
 func _choose_level(number: int) -> void:
-	if not SaveStore.level_unlocked(str(players[0].id), game_id, number, mode_id):
-		show_toast("先完成前一关，再来挑战这一关。")
-		return
 	guard_level_switch(number, func(): _start_level(number), func():
 		view = "board"
 		_build_board()
@@ -162,22 +138,6 @@ func _new_session() -> void:
 func _build_board() -> void:
 	view = "board"
 	PlaygroundUI.clear(content_root)
-	game_header = HBoxContainer.new()
-	game_header.add_theme_constant_override("separation", 10)
-	if players.size() >= 2:
-		game_header.add_child(_player_chip(0))
-		var middle := CenterContainer.new()
-		middle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		middle.add_child(PlaygroundUI.chip("一起拼同一幅", accent))
-		game_header.add_child(middle)
-		game_header.add_child(_player_chip(1))
-	else:
-		game_header.add_child(PlaygroundUI.chip("第 %s 关 · %s" % [level_id, str(_level(level_id).get("title", "七巧板"))], accent))
-		var spacer := Control.new()
-		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		game_header.add_child(spacer)
-		game_header.add_child(PlaygroundUI.chip("单人拼图", accent))
-	content_root.add_child(game_header)
 	board = TangramBoard.new()
 	board.accent = accent
 	board.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -196,40 +156,11 @@ func _build_board() -> void:
 	tools.add_child(PlaygroundUI.semantic_icon_button("undo", "重摆", accent, _confirm_reset, "ghost", 18))
 	if mode_id in ["adventure", "classic"]:
 		tools.add_child(PlaygroundUI.semantic_icon_button("back", "关卡地图", accent, _show_map, "ghost", 18))
-	content_root.add_child(tools)
 	game_tools = tools
+	set_game_tools(tools)
 	status = PlaygroundUI.label("选一块积木，自由拖动、旋转，再靠近轮廓。", 19, accent, 700, true)
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	content_root.add_child(status)
 	board.set_state(engine.state)
-	_on_immersive_changed(immersive)
-
-
-func _on_immersive_changed(value: bool) -> void:
-	if game_header != null and is_instance_valid(game_header):
-		game_header.visible = not value
-	if status != null and is_instance_valid(status):
-		status.visible = not value
-	if game_tools != null and is_instance_valid(game_tools):
-		# 提示、旋转、翻转和重摆是本游戏的必要操作，固定在棋盘下方保留。
-		game_tools.show()
-
-
-func _player_chip(index: int) -> Control:
-	var panel := PlaygroundUI.panel(PlaygroundUI.mix(accent, Color.WHITE, 0.90), 18, PlaygroundUI.mix(accent, Color.WHITE, 0.45), 2)
-	panel.custom_minimum_size = Vector2(230, 62)
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	panel.add_child(row)
-	if index < players.size():
-		row.add_child(ArtLibrary.profile_picture(players[index], Vector2(46, 48)))
-		var copy := VBoxContainer.new()
-		copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		copy.add_child(PlaygroundUI.label(str(players[index].get("name", "小朋友")), 18, PlaygroundUI.INK, 700, true))
-		copy.add_child(PlaygroundUI.label("一起拼图" if players.size() > 1 else "单人拼图", 14, PlaygroundUI.INK_SOFT, 500))
-		row.add_child(copy)
-	return panel
 
 
 func _select(index: int) -> void:
@@ -313,9 +244,19 @@ func _refresh() -> void:
 	var selected := int(engine.state.get("selected", -1))
 	if selected >= 0:
 		var piece: Dictionary = engine.state.pieces[selected]
-		status.text = "选中：%s · 自由挪动，旋转或翻面，靠近轮廓时会提示。" % str(TangramRules.PIECE_NAMES.get(str(piece.get("kind", "")), "积木"))
+		status.text = "第 %s 关 · %s ｜ 选中 %s，拖动后可旋转或翻面。" % [
+			level_id,
+			str(_level(level_id).get("title", "七巧板")),
+			str(TangramRules.PIECE_NAMES.get(str(piece.get("kind", "")), "积木")),
+		]
 	else:
-		status.text = "先选一块积木自由摆放。提示 %s / %s" % [int(engine.state.get("hints", 0)), int(engine.state.get("hintsMax", 3))]
+		status.text = "第 %s 关 · %s ｜ 先选一块积木，提示 %s / %s" % [
+			level_id,
+			str(_level(level_id).get("title", "七巧板")),
+			int(engine.state.get("hints", 0)),
+			int(engine.state.get("hintsMax", 3)),
+		]
+	set_stage_status(status.text)
 	if str(engine.state.get("phase", "")) == "finished" and not _result_visible:
 		_show_result()
 
@@ -328,14 +269,6 @@ func _show_result() -> void:
 		state.reported = true
 		var star_count := engine.stars()
 		state.stars = star_count
-		if mode_id == "adventure":
-			SaveStore.complete_level(str(players[0].id), game_id, level_id, star_count, mode_id)
-			SaveStore.record_outcome(str(players[0].id), game_id, "win", star_count, 1, 1, {"logic": {"correct": 1, "answered": 1}}, str(state.get("sessionId", "tangram")))
-		else:
-			for player in players:
-				SaveStore.complete_level(str(player.id), game_id, level_id, star_count, mode_id)
-				SaveStore.record_outcome(str(player.id), game_id, "played", star_count, 1, 1, {"logic": {"correct": 1, "answered": 1}}, str(state.get("sessionId", "tangram")))
-		_save("拼图完成", false)
 	_result_visible = true
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)
@@ -366,9 +299,6 @@ func _show_result() -> void:
 
 func _next_level() -> void:
 	_close_top_modal()
-	if mode_id == "adventure" and not SaveStore.level_unlocked(str(players[0].id), game_id, level_id + 1, mode_id):
-		_show_map()
-		return
 	level_id += 1
 	_new_session()
 	_build_board()
@@ -409,14 +339,11 @@ func begin_lesson(force: bool = false) -> void:
 	lesson_texts = [
 		"从右边选一块积木，自由拖到左边的轮廓附近。",
 		"点旋转，平行四边形还可以翻面；方向和位置都接近时才会吸附。",
-		"放对会自动保存，拼好七块就完成啦。",
+		"放对会立刻吸附，拼好七块就完成啦。",
 	]
 	_lesson_icons = ["game", "next", "check"]
 	_show_lesson_page(0)
 
 
 func _save(note: String, resume: bool = true) -> void:
-	if engine.state.is_empty():
-		return
-	engine.state.view = view
-	SaveStore.save_state(game_id, str(players[0].id), engine.snapshot(), note, resume and engine.state.phase == "playing" and view == "board")
+	pass

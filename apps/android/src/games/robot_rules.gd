@@ -60,6 +60,10 @@ func handle_input(action: Dictionary) -> Dictionary:
 			return add_command(str(action.get("command", "")))
 		"remove_command":
 			return remove_command(int(action.get("index", -1)))
+		"replace_command":
+			return replace_command(int(action.get("index", -1)), str(action.get("command", "")))
+		"move_command":
+			return move_command(int(action.get("from", -1)), int(action.get("to", -1)))
 		"clear_program":
 			return clear_program()
 		"step":
@@ -85,10 +89,18 @@ func add_command(command: String) -> Dictionary:
 	var slot_limit := int(_level().get("slotLimit", program.size()))
 	if program.size() >= slot_limit:
 		return {"ok": false, "message": "程序条已经排满了，先点一条指令删掉"}
+	var keep_prefix := str(state.get("phase", "")) == "retry" and int(state.get("cursor", 0)) == program.size()
 	var reset := str(state.get("phase", "")) != "program" or int(state.get("cursor", 0)) > 0
 	program.append(command)
 	state.program = program
-	_reset_run(false)
+	if keep_prefix:
+		state.phase = "program"
+		state.reason = ""
+		state.blockedCell = {}
+		state.lastMove = ""
+		reset = false
+	else:
+		_reset_run(false)
 	if _is_coop():
 		var players_value: Variant = state.get("players", [])
 		var player_count := maxi(1, players_value.size() if players_value is Array else 1)
@@ -100,6 +112,7 @@ func add_command(command: String) -> Dictionary:
 		"count": program.size(),
 		"turn": int(state.get("turn", 0)),
 		"reset": reset,
+		"kept_prefix": keep_prefix,
 	}
 
 
@@ -112,6 +125,19 @@ func remove_command(index: int) -> Dictionary:
 	var removed := str(program[index])
 	program.remove_at(index)
 	state.program = program
+	var failed_cursor := int(state.get("cursor", 0))
+	if str(state.get("phase", "")) == "retry" and index == failed_cursor:
+		state.phase = "program"
+		state.reason = ""
+		state.blockedCell = {}
+		return {
+			"ok": true,
+			"event": "removed",
+			"command": removed,
+			"index": index,
+			"count": program.size(),
+			"kept_prefix": true,
+		}
 	_reset_run(false)
 	return {
 		"ok": true,
@@ -119,6 +145,62 @@ func remove_command(index: int) -> Dictionary:
 		"command": removed,
 		"index": index,
 		"count": program.size(),
+	}
+
+
+func replace_command(index: int, command: String) -> Dictionary:
+	if not (str(state.get("phase", "")) in ["program", "retry"]):
+		return {"ok": false, "message": "路线运行中，先暂停再改程序"}
+	var program: Array = state.get("program", [])
+	if index < 0 or index >= program.size():
+		return {"ok": false, "message": "这条指令已经不在程序里了"}
+	if not (command in COMMANDS):
+		return {"ok": false, "message": "请选择一个方向指令"}
+	var allowed: Array = _level().get("allowedCommands", [])
+	if not (command in allowed):
+		return {"ok": false, "message": "这一关没有“%s”指令" % str(DIRECTION_NAMES.get(command, command))}
+	var failed_cursor := int(state.get("cursor", 0))
+	var keep_prefix := str(state.get("phase", "")) == "retry" and index == failed_cursor
+	var previous := str(program[index])
+	program[index] = command
+	state.program = program
+	if not keep_prefix:
+		_reset_run(false)
+	else:
+		state.phase = "program"
+		state.reason = ""
+		state.blockedCell = {}
+		state.lastMove = ""
+	return {
+		"ok": true,
+		"event": "replaced",
+		"index": index,
+		"previous": previous,
+		"command": command,
+		"kept_prefix": keep_prefix,
+	}
+
+
+func move_command(from_index: int, to_index: int) -> Dictionary:
+	if str(state.get("phase", "")) == "result":
+		return {"ok": false, "message": "这条路线已经完成啦"}
+	var program: Array = state.get("program", [])
+	if from_index < 0 or from_index >= program.size():
+		return {"ok": false, "message": "拖动指令已经不在程序里了"}
+	var target := clampi(to_index, 0, program.size() - 1)
+	if target == from_index:
+		return {"ok": true, "event": "moved", "changed": false, "from": from_index, "to": target}
+	var command: Variant = program.pop_at(from_index)
+	program.insert(target, command)
+	state.program = program
+	_reset_run(false)
+	return {
+		"ok": true,
+		"event": "moved",
+		"changed": true,
+		"from": from_index,
+		"to": target,
+		"command": str(command),
 	}
 
 

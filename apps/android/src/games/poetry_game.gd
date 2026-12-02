@@ -140,16 +140,14 @@ func _save_poem_scroll_debounced() -> void:
 	_save("保存诗卡位置")
 
 
-func _restore_snapshot(value: Dictionary, profile_id: String) -> bool:
+func _restore_snapshot(value: Dictionary, seat_id: String) -> bool:
 	if value.is_empty() or not _numeric(value.get("schemaVersion", 1)) or _integer(value.get("schemaVersion", 1)) != 1:
 		return false
 	var saved_player: Variant = value.get("player")
 	if not saved_player is Dictionary:
 		return false
 	var saved_id := str(saved_player.get("id", ""))
-	if saved_id != profile_id:
-		return false
-	if str(saved_player.get("name", "")).strip_edges().is_empty() or not _numeric(saved_player.get("age", 0)) or _integer(saved_player.get("age", 0)) not in range(6, 13):
+	if saved_id != seat_id:
 		return false
 	players = [saved_player.duplicate(true)]
 	var valid_ids := {}
@@ -172,7 +170,7 @@ func _restore_snapshot(value: Dictionary, profile_id: String) -> bool:
 	library_page = maxi(0, _integer(value.get("libraryPage", 0)))
 	route_section = maxi(0, _integer(value.get("routeSection", 0)))
 	var saved_filter := str(value.get("libraryFilter", "all"))
-	library_filter = saved_filter if saved_filter in ["all", "age", "known", "review"] else "all"
+	library_filter = saved_filter if saved_filter in ["all", "level", "known", "review"] else "all"
 	_draw_sequence = maxi(0, _integer(value.get("drawSequence", 0)))
 	_attempt_id = str(value.get("attemptId", "")).strip_edges()
 	if _attempt_id.is_empty() and not current_poem.is_empty():
@@ -273,7 +271,7 @@ func _tabs() -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation",12)
 	row.add_child(ArtLibrary.semantic_picture("poem","ui",Vector2(32,32)))
-	var context := PlaygroundUI.label("家长看诗，%s背诵" % str(players[0].name),22,accent,700,true)
+	var context := PlaygroundUI.label("家长看诗，玩家一背诵",22,accent,700,true)
 	context.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(context)
 	var learned := _count_pool(known_ids)
@@ -321,7 +319,7 @@ func _draw_view() -> Control:
 		var title := PlaygroundUI.label("准备好了吗？", 36, PlaygroundUI.INK, 700, true)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty.add_child(title)
-		var subtitle := PlaygroundUI.label("请家长拿好平板，抽一首适合 %s 的短诗或名篇。" % players[0].name, 18, PlaygroundUI.INK_SOFT, 500, true)
+		var subtitle := PlaygroundUI.label("请家长拿好平板，抽一首当前难度的短诗或名篇。", 18, PlaygroundUI.INK_SOFT, 500, true)
 		subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty.add_child(subtitle)
 		var button := _btn("抽一首，开始背诵", accent, draw_poem,"primary","shuffle")
@@ -361,7 +359,7 @@ func _draw_view() -> Control:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	meta.add_child(spacer)
-	meta.add_child(PlaygroundUI.chip("适合 %s" % players[0].name, accent))
+	meta.add_child(PlaygroundUI.chip("家长抽背", accent))
 	column.add_child(meta)
 	var title := PlaygroundUI.label(str(current_poem.get("title", "")), 44 if poem_font_size >= 36 else 38, PlaygroundUI.INK, 700, true)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -562,7 +560,7 @@ func _library_view() -> Control:
 	, "ghost", "close"))
 	column.add_child(search_row)
 	var filters := HFlowContainer.new()
-	for entry in [["all","全库"],["age","适龄"],["known","已会"],["review","待复习"]]:
+	for entry in [["all","全库"],["level","推荐"],["known","已会"],["review","待复习"]]:
 		var target := str(entry[0])
 		filters.add_child(_btn(str(entry[1]),accent,func(): library_filter = target; library_page = 0; library_scroll_y = 0; _save("切换诗库筛选"); _render(),"primary" if library_filter == target else "soft"))
 	column.add_child(filters)
@@ -571,7 +569,7 @@ func _library_view() -> Control:
 			return false
 		if library_filter == "review" and not (str(poem.id) in review_ids):
 			return false
-		if library_filter == "age" and not ContentDB.poem_for_age(int(players[0].age)).any(func(item): return item.id == poem.id):
+		if library_filter == "level" and not _poem_pool().any(func(item): return item.id == poem.id):
 			return false
 		if query.strip_edges().is_empty():
 			return true
@@ -656,8 +654,7 @@ func draw_poem(transition: String = "flip") -> void:
 		return
 	Speech.stop()
 	lesson_action("draw")
-	var player: Dictionary = players[0]
-	var pool: Array = ContentDB.poem_for_age(int(player.age))
+	var pool: Array = _poem_pool()
 	var candidates := pool.filter(func(poem):
 		return not (str(poem.id) in used_ids) and str(poem.id) != str(current_poem.get("id", ""))
 	)
@@ -778,9 +775,14 @@ func _find_poem(poem_id: String) -> Dictionary:
 
 
 func _count_pool(ids: Array) -> int:
-	var pool := ContentDB.poem_for_age(int(players[0].age))
+	var pool := _poem_pool()
 	var pool_ids := pool.map(func(poem): return str(poem.id))
 	return ids.filter(func(id): return id in pool_ids).size()
+
+
+func _poem_pool() -> Array:
+	var allowed := ["启蒙", "进阶"] if difficulty == "easy" else ["进阶", "挑战"] if difficulty == "challenge" else ["启蒙", "进阶", "挑战"]
+	return ContentDB.poems.filter(func(poem): return str(poem.get("level", "启蒙")) in allowed)
 
 
 func _save(note: String) -> void:
@@ -975,7 +977,7 @@ func _open_route_group(section: int) -> void:
 
 func _confirm_restart() -> void:
 	var content := VBoxContainer.new()
-	content.add_child(PlaygroundUI.label("重新抽一首当前小朋友的适龄诗，已会和待复习记录都会保留。", 17, PlaygroundUI.INK_SOFT, 500, true))
+	content.add_child(PlaygroundUI.label("重新抽一首当前难度的诗，本局的会背与待复习标记都会清空。", 17, PlaygroundUI.INK_SOFT, 500, true))
 	var redraw := func():
 		_close_top_modal()
 		Speech.stop()

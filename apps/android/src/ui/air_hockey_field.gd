@@ -159,10 +159,15 @@ func _gui_input(event: InputEvent) -> void:
 func _begin_pointer(identifier: int, position: Vector2) -> void:
 	if not _rink_rect.grow(18.0).has_point(position):
 		return
+	if _pointers.has(identifier):
+		return
 	var world := _pixel_to_world(position)
 	var seat := 0
 	if str(engine.state.get("modeId", "")) == "classic" and world.x >= 0.5:
 		seat = 1
+	for raw in _pointers.values():
+		if raw is Dictionary and int(raw.get("seat", -1)) == seat:
+			return
 	if _find_paddle(seat).is_empty():
 		return
 	_pointers[identifier] = {"seat": seat, "last": world}
@@ -175,14 +180,17 @@ func _begin_pointer(identifier: int, position: Vector2) -> void:
 func _update_pointer(identifier: int, position: Vector2) -> void:
 	if not _pointers.has(identifier):
 		return
-	var world := _pixel_to_world(position)
 	var pointer: Dictionary = _pointers[identifier]
+	var seat := int(pointer.get("seat", 0))
+	var world := _pixel_to_world(position)
+	if str(engine.state.get("modeId", "")) == "classic":
+		world.x = clampf(world.x, 0.04 if seat == 0 else 0.5, 0.5 if seat == 0 else 0.96)
 	var last: Vector2 = pointer.get("last", world)
 	if last.distance_to(world) < 0.002:
 		return
 	pointer.last = world
 	_pointers[identifier] = pointer
-	_emit_drag(int(pointer.get("seat", 0)), world)
+	_emit_drag(seat, world)
 
 
 func _finish_pointer(identifier: int) -> void:

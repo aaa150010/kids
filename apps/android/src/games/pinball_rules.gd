@@ -524,14 +524,24 @@ func _advance_ball(ball: Dictionary, delta: float, max_speed: float) -> void:
 				var side := str(hit.get("side", ""))
 				var pressed_value: Variant = state.get("flippersPressed", {})
 				var pressed: Dictionary = pressed_value if pressed_value is Dictionary else {}
+				var flippers_value: Variant = _table().get("flippers", {})
+				var flippers: Dictionary = flippers_value if flippers_value is Dictionary else {}
+				var segment: Array = _flipper_segment(side, flippers)
+				var contact_point: Vector2 = hit.get("contact_point", center)
+				var tip_strength := 0.0
+				var segment_start: Vector2 = segment[0]
+				var segment_end: Vector2 = segment[1]
+				var segment_length := maxf(0.001, segment_end.distance_to(segment_start))
+				tip_strength = clampf(contact_point.distance_to(segment_start) / segment_length, 0.0, 1.0)
 				if bool(pressed.get(side, false)):
-					kick = 0.27
+					kick = lerpf(0.18, 0.38, tip_strength)
 				restitution = 0.90
 				_add_event({
 					"type": "flipper_hit",
 					"side": side,
 					"x": center.x,
 					"y": center.y,
+					"power": kick,
 				})
 			"wall":
 				restitution = 0.76

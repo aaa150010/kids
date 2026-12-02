@@ -9,6 +9,8 @@ var soft := Color("#e0eaf7")
 var interactive := true
 
 var _pointer_active := false
+var _touch_index := -1
+var _mouse_down := false
 var _last_touch_msec := -1000
 var _clock := 0.0
 var _effects: Array = []
@@ -31,12 +33,14 @@ func bind(value) -> void:
 func set_interaction_enabled(value: bool) -> void:
 	interactive = value
 	if not value:
-		_pointer_active = false
+		cancel_gesture()
 	queue_redraw()
 
 
 func cancel_gesture() -> void:
 	_pointer_active = false
+	_touch_index = -1
+	_mouse_down = false
 
 
 func consume_events(events: Array) -> void:
@@ -90,23 +94,35 @@ func _gui_input(event: InputEvent) -> void:
 		if event.device == InputEvent.DEVICE_ID_EMULATION:
 			return
 		_last_touch_msec = Time.get_ticks_msec()
-		_pointer_active = event.pressed
 		if event.pressed:
+			if _pointer_active:
+				accept_event()
+				return
+			_touch_index = event.index
+			_pointer_active = true
 			_move_to(event.position)
+		elif event.index == _touch_index:
+			cancel_gesture()
 		accept_event()
 	elif event is InputEventScreenDrag:
 		_last_touch_msec = Time.get_ticks_msec()
-		if _pointer_active:
+		if _pointer_active and event.index == _touch_index:
 			_move_to(event.position)
 		accept_event()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if Time.get_ticks_msec() - _last_touch_msec < 500:
 			return
-		_pointer_active = event.pressed
 		if event.pressed:
+			if _pointer_active:
+				accept_event()
+				return
+			_mouse_down = true
+			_pointer_active = true
 			_move_to(event.position)
+		else:
+			cancel_gesture()
 		accept_event()
-	elif event is InputEventMouseMotion and _pointer_active:
+	elif event is InputEventMouseMotion and _pointer_active and _mouse_down:
 		_move_to(event.position)
 		accept_event()
 

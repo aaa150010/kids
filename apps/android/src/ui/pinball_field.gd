@@ -231,6 +231,9 @@ func _pointer_down(pointer_id: int, point: Vector2) -> void:
 	for side in ["left", "right"]:
 		if not _zone_for(side).has_point(point):
 			continue
+		for active_side in _touch_sides.values():
+			if str(active_side) == side:
+				return
 		_touch_sides[pointer_id] = side
 		action_requested.emit({
 			"type": "flipper",

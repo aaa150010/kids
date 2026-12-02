@@ -21,6 +21,7 @@ var _base_size := 600.0
 var _zoom := 1.0
 var _dragging_brush := false
 var _last_brush_index := -1
+var _last_brush_point := Vector2(-1, -1)
 var _touch_points: Dictionary = {}
 var _two_finger_panning := false
 
@@ -43,6 +44,7 @@ func configure(value: Dictionary, tint: Color, soft_tint: Color) -> void:
 	_pressed = false
 	_dragging_brush = false
 	_last_brush_index = -1
+	_last_brush_point = Vector2(-1, -1)
 	_touch_points.clear()
 	_two_finger_panning = false
 	_update_minimum()
@@ -78,6 +80,8 @@ func set_interaction_enabled(value: bool) -> void:
 		_press_index = -1
 		_pressed = false
 		_dragging_brush = false
+		_last_brush_index = -1
+		_last_brush_point = Vector2(-1, -1)
 		_touch_points.clear()
 		_two_finger_panning = false
 	queue_redraw()
@@ -93,6 +97,7 @@ func cancel_gesture() -> void:
 	_pressed = false
 	_dragging_brush = false
 	_last_brush_index = -1
+	_last_brush_point = Vector2(-1, -1)
 	_touch_points.clear()
 	_two_finger_panning = false
 	queue_redraw()
@@ -256,6 +261,7 @@ func _gui_input(event: InputEvent) -> void:
 				_press_index = -1
 				_pressed = false
 				_dragging_brush = false
+				_last_brush_point = Vector2(-1, -1)
 				accept_event()
 				return
 			_press_index = cell_at(event.position)
@@ -263,6 +269,7 @@ func _gui_input(event: InputEvent) -> void:
 			_press_point = event.position
 			_dragging_brush = false
 			_last_brush_index = -1
+			_last_brush_point = Vector2(-1, -1)
 		else:
 			_touch_points.erase(event.index)
 			if _two_finger_panning:
@@ -286,6 +293,8 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 			return
 		if _pressed and tool_mode in ["paint", "erase"] and _press_point.distance_to(event.position) > 12.0:
+			if not _dragging_brush:
+				_last_brush_point = _press_point
 			_dragging_brush = true
 			_press_index = -1
 			_emit_brush_at(event.position)
@@ -299,12 +308,15 @@ func _gui_input(event: InputEvent) -> void:
 			_press_point = event.position
 			_dragging_brush = false
 			_last_brush_index = -1
+			_last_brush_point = Vector2(-1, -1)
 			accept_event()
 		else:
 			_release(event.position)
 			accept_event()
 	elif event is InputEventMouseMotion and _pressed:
 		if tool_mode in ["paint", "erase"] and _press_point.distance_to(event.position) > 12.0:
+			if not _dragging_brush:
+				_last_brush_point = _press_point
 			_dragging_brush = true
 			_press_index = -1
 			_emit_brush_at(event.position)
@@ -320,10 +332,13 @@ func _release(point: Vector2) -> void:
 		_press_index = -1
 		_dragging_brush = false
 		_last_brush_index = -1
+		_last_brush_point = Vector2(-1, -1)
 		return
 	var pressed_index := _press_index
 	_pressed = false
 	_press_index = -1
+	_last_brush_index = -1
+	_last_brush_point = Vector2(-1, -1)
 	queue_redraw()
 	var released_index := cell_at(point)
 	if released_index >= 0 and released_index == pressed_index:
@@ -331,12 +346,22 @@ func _release(point: Vector2) -> void:
 
 
 func _emit_brush_at(point: Vector2) -> void:
-	var index := cell_at(point)
+	if _last_brush_point.x >= 0.0 and _last_brush_point.distance_to(point) > maxf(4.0, _cell_size * 0.22):
+		var distance := _last_brush_point.distance_to(point)
+		var samples := clampi(ceili(distance / maxf(4.0, _cell_size * 0.45)), 1, 36)
+		for sample in range(1, samples + 1):
+			_emit_brush_cell(cell_at(_last_brush_point.lerp(point, float(sample) / float(samples))))
+	else:
+		_emit_brush_cell(cell_at(point))
+	_last_brush_point = point
+	queue_redraw()
+
+
+func _emit_brush_cell(index: int) -> void:
 	if index < 0 or index == _last_brush_index:
 		return
 	_last_brush_index = index
 	cell_pressed.emit(index)
-	queue_redraw()
 
 
 func _blocked() -> bool:

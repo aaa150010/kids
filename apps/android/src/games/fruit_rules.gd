@@ -322,6 +322,13 @@ func _slice_segment(from_value: Variant, to_value: Variant, tap: bool = false) -
 			state.combo = 0
 			state.lastSliceAt = -99.0
 			state.score = maxi(0, int(state.score) - penalty)
+			var time_penalty := 0.0
+			if str(state.get("modeId", "")) == "challenge":
+				time_penalty = minf(
+					float(state.get("remaining", 0.0)),
+					float(state.config.get("bombTimePenalty", 2.0))
+				)
+				state.remaining = maxf(0.0, float(state.get("remaining", 0.0)) - time_penalty)
 			events.append({
 				"type":"bomb",
 				"x":float(fruit.get("x", 0.5)),
@@ -329,6 +336,7 @@ func _slice_segment(from_value: Variant, to_value: Variant, tap: bool = false) -
 				"radius":float(fruit.get("radius", BOMB_RADIUS)),
 				"delta":-applied,
 				"penalty":penalty,
+				"timePenalty":time_penalty,
 			})
 			continue
 		var now := float(state.elapsed)
@@ -745,6 +753,7 @@ func _sanitize_config(value: Variant, difficulty: String, specials: Dictionary =
 		"challengeWaveSeconds": clampf(_float_or(source.get("challengeWaveSeconds"), _tuning_float(difficulty, "challengeWaveSeconds", 12.0)), 4.0, 30.0),
 		"closingSeconds": clampf(_float_or(source.get("closingSeconds"), _tuning_float(difficulty, "closingSeconds", 5.0)), 2.0, 12.0),
 		"bombPenalty": clampi(_int_or(source.get("bombPenalty"), bomb_penalty_default), 0, 50),
+		"bombTimePenalty": clampf(_float_or(source.get("bombTimePenalty"), 2.0), 0.0, 8.0),
 		"bonusPoints": clampi(_int_or(source.get("bonusPoints"), bonus_points_default), 0, 500),
 		"bombRadius": clampf(_float_or(source.get("bombRadius"), bomb_radius_default), 0.025, 0.10),
 		"bonusRadius": clampf(_float_or(source.get("bonusRadius"), bonus_radius_default), 0.025, 0.10),

@@ -38,6 +38,9 @@ var _press_position := Vector2.ZERO
 var _pressed_target: Dictionary = {}
 var _pointer_index := -999
 var _last_touch_msec := -1000
+var _drag_card := ""
+var _drag_point := Vector2.ZERO
+var _drag_cell := Vector2i(-1, -1)
 
 
 func _ready() -> void:
@@ -62,6 +65,9 @@ func bind(value, screen = null) -> void:
 	_press_position = Vector2.ZERO
 	_pressed_target = {}
 	_pointer_index = -999
+	_drag_card = ""
+	_drag_point = Vector2.ZERO
+	_drag_cell = Vector2i(-1, -1)
 	_style_cache.clear()
 	_layout_rects()
 	queue_redraw()
@@ -85,6 +91,9 @@ func cancel_inputs() -> void:
 	_pointer_index = -999
 	_pressed_target = {}
 	_press_position = Vector2.ZERO
+	_drag_card = ""
+	_drag_point = Vector2.ZERO
+	_drag_cell = Vector2i(-1, -1)
 	queue_redraw()
 
 
@@ -173,7 +182,8 @@ func _gui_input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag:
 		_last_touch_msec = Time.get_ticks_msec()
 		if event.index == _pointer_index:
-			if _press_position.distance_to(event.position) > TAP_SLOP:
+			_update_drag(event.position)
+			if _press_position.distance_to(event.position) > TAP_SLOP and _drag_card.is_empty():
 				_pressed_target = {}
 			accept_event()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -186,7 +196,8 @@ func _gui_input(event: InputEvent) -> void:
 		elif _pointer_index == -1:
 			_pointer_up(event.position)
 	elif event is InputEventMouseMotion and _pointer_index == -1:
-		if _press_position.distance_to(event.position) > TAP_SLOP:
+		_update_drag(event.position)
+		if _press_position.distance_to(event.position) > TAP_SLOP and _drag_card.is_empty():
 			_pressed_target = {}
 		accept_event()
 
@@ -194,16 +205,55 @@ func _gui_input(event: InputEvent) -> void:
 func _pointer_down(point: Vector2) -> void:
 	_press_position = point
 	_pressed_target = _target_at(point)
+	_drag_card = ""
+	_drag_point = point
+	_drag_cell = Vector2i(-1, -1)
+	if not _pressed_target.is_empty() and str(_pressed_target.get("type", "")) == "card":
+		_drag_card = str(_pressed_target.get("id", ""))
 	queue_redraw()
 
 
 func _pointer_up(point: Vector2) -> void:
+	var drag_card := _drag_card
+	var drag_cell := _cell_at(point)
+	_drag_card = ""
+	_drag_point = Vector2.ZERO
+	_drag_cell = Vector2i(-1, -1)
+	if not drag_card.is_empty() and drag_cell.x >= 0 and drag_cell.y >= 0 and _press_position.distance_to(point) > TAP_SLOP:
+		var drag_definition: Dictionary = engine.plant_definition(drag_card) if engine != null else {}
+		if engine == null or not engine.card_is_selectable(drag_card):
+			flash_notice("%s现在还不能种" % str(drag_definition.get("name", "这张灵植卡")))
+			AudioFX.play("wrong")
+			_pointer_index = -999
+			_pressed_target = {}
+			queue_redraw()
+			return
+		selected_card = drag_card
+		shovel_mode = false
+		action_requested.emit({
+			"type": "plant",
+			"row": drag_cell.y,
+			"column": drag_cell.x,
+			"cardId": drag_card,
+		})
+		_pointer_index = -999
+		_pressed_target = {}
+		queue_redraw()
+		return
 	var released := _target_at(point)
 	var pressed := _pressed_target
 	_pointer_index = -999
 	_pressed_target = {}
 	if not pressed.is_empty() and not released.is_empty() and _same_target(pressed, released) and _press_position.distance_to(point) <= TAP_SLOP:
 		_activate_target(pressed)
+	queue_redraw()
+
+
+func _update_drag(point: Vector2) -> void:
+	if _drag_card.is_empty():
+		return
+	_drag_point = point
+	_drag_cell = _cell_at(point)
 	queue_redraw()
 
 
@@ -369,6 +419,7 @@ func _draw() -> void:
 	_draw_bank()
 	_draw_lawn()
 	_draw_selection()
+	_draw_drag_card()
 	_draw_plants()
 	_draw_suns()
 	_draw_enemies()
@@ -577,6 +628,27 @@ func _draw_selection() -> void:
 	var pill := Rect2(Vector2(_lawn_rect.get_center().x - pill_width * 0.5, _lawn_rect.position.y + 5.0), Vector2(pill_width, maxf(30.0, _cell_size * 0.34)))
 	draw_style_box(_style("select-pill", Color(0.13, 0.12, 0.10, 0.76), 14), pill)
 	draw_string(font, pill.position + Vector2(17, pill.size.y * 0.68), text, HORIZONTAL_ALIGNMENT_LEFT, pill.size.x - 34.0, maxi(12, int(_cell_size * 0.24)), Color(1, 0.96, 0.86))
+
+
+func _draw_drag_card() -> void:
+	if _drag_card.is_empty():
+		return
+	var definition: Dictionary = engine.plant_definition(_drag_card)
+	if definition.is_empty():
+		return
+	if _drag_cell.x >= 0 and _drag_cell.y >= 0:
+		var cell_rect := Rect2(
+			_lawn_rect.position + Vector2(float(_drag_cell.x) * _cell_size, float(_drag_cell.y) * _cell_size),
+			Vector2.ONE * _cell_size
+		).grow(-3.0)
+		var available := bool(engine.cell_empty(_drag_cell.y, _drag_cell.x))
+		var tint := Color(accent, 0.22) if available else Color("#a95142", 0.22)
+		draw_style_box(_style("drag-cell", tint, 12, Color(accent if available else Color("#a95142"), 0.74), 3), cell_rect)
+	var radius := clampf(_cell_size * 0.52, 26.0, 54.0)
+	draw_circle(_drag_point + Vector2(0, 6), radius * 1.18, Color(0.12, 0.08, 0.05, 0.16))
+	_draw_plant_shape(_drag_point, radius, definition, 0.94, true)
+	if _drag_cell.x < 0 or _drag_cell.y < 0:
+		draw_arc(_drag_point, radius * 1.35, 0, TAU, 30, Color(accent, 0.55), 3.0, true)
 
 
 func _draw_plants() -> void:

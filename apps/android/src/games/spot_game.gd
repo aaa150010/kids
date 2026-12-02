@@ -12,6 +12,7 @@ var player_row: HBoxContainer
 var game_tools: Control
 var map_button: Control
 var restart_button: Control
+var reset_view_button: Control
 var title_chip: Control
 var view := "map"
 var _scenes_cache: Array = []
@@ -20,48 +21,8 @@ var _result_visible := false
 
 func _ready() -> void:
 	build_shell()
-	var stored := SaveStore.load_state(game_id, players.map(func(player): return str(player.id)))
-	var had_stored := not stored.is_empty()
-	stored.modeId = mode_id
-	var restored := had_stored and stored.get("players") is Array and engine.restore(stored)
-	if restored:
-		players = engine.state.players.duplicate(true)
-		level_id = int(engine.state.get("levelId", 1))
-		view = str(engine.state.get("view", "scene"))
-		var scenes := _scenes()
-		var content_matches := level_id >= 1 and level_id <= scenes.size() and str(engine.state.get("sceneId", "")) == str(scenes[level_id - 1].get("id", ""))
-		if not content_matches:
-			engine.state = {}
-			if level_id >= 1 and level_id <= scenes.size() and _new_session():
-				_build_scene()
-				_refresh()
-				show_toast("上次的画页不完整，已从第 %s 关开头重新开始。" % level_id, 2.8)
-				return
-			_show_map()
-			return
-		if engine.state.phase == "result" and not bool(stored.get("resume", true)):
-			engine.state = {}
-			_show_map()
-			return
-	else:
-		engine.state = {}
-		var recovery_level := int(stored.get("levelId", 0)) if had_stored else 0
-		if recovery_level >= 1 and recovery_level <= _scenes().size():
-			level_id = recovery_level
-			if _new_session():
-				_build_scene()
-				_refresh()
-				show_toast("上次的画页不完整，已从第 %s 关开头重新开始。" % level_id, 2.8)
-				return
-		_show_map()
-		return
-	if view == "map":
-		_show_map()
-	else:
-		_build_scene()
-		_refresh()
-		if engine.state.phase == "result":
-			_show_result()
+	engine.state = {}
+	_show_map()
 
 
 func _scenes() -> Array:
@@ -84,17 +45,11 @@ func _scenes() -> Array:
 
 
 func _unlocked(number: int) -> bool:
-	for player in players:
-		if SaveStore.level_unlocked(str(player.id), game_id, number, mode_id):
-			return true
-	return false
+	return number >= 1 and number <= _scenes().size()
 
 
 func _stars_for(number: int) -> int:
-	var stars := 0
-	for player in players:
-		stars = maxi(stars, int(SaveStore.learning(str(player.id), game_id, mode_id).stars.get(str(number), 0)))
-	return clampi(stars, 0, 3)
+	return 0
 
 
 func _show_map() -> void:
@@ -102,19 +57,9 @@ func _show_map() -> void:
 	Speech.stop_owner("spot-result")
 	view = "map"
 	_result_visible = false
+	set_game_tools(null)
+	set_stage_status("")
 	PlaygroundUI.clear(content_root)
-	var heading := HBoxContainer.new()
-	heading.add_theme_constant_override("separation", 12)
-	var title := PlaygroundUI.label("今天找哪一页？", 30, accent, 700, true)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	heading.add_child(title)
-	heading.add_child(PlaygroundUI.chip("双人一起找" if mode_id == "classic" else "单人侦探", accent))
-	content_root.add_child(heading)
-	var second_name := "小伙伴"
-	if players.size() > 1:
-		second_name = str(players[1].get("name", "小伙伴"))
-	var copy := "左右两张图几乎一样，找出 5 处不同。找到后两张图会一起圈出来。" if mode_id == "adventure" else "%s 和 %s 一起找，找到的不同会同时记在两张图上。" % [players[0].get("name", "小朋友"), second_name]
-	content_root.add_child(PlaygroundUI.label(copy, 18, PlaygroundUI.INK_SOFT, 500, true))
 	var scenes := _scenes()
 	if scenes.is_empty():
 		var empty := PlaygroundUI.panel(PlaygroundUI.mix(accent, Color.WHITE, 0.9), 22, PlaygroundUI.TOOL_LINE, 2)
@@ -126,23 +71,23 @@ func _show_map() -> void:
 		var scene: Dictionary = scenes[index]
 		var number := index + 1
 		var unlocked := _unlocked(number)
-		var stars := _stars_for(number)
 		var resume_here := _can_resume_level(number)
 		entries.append({
 			"id": number,
 			"title": str(scene.get("title", "找不同")),
 			"subtitle": str(scene.get("band", "")),
 			"locked": not unlocked,
-			"stars": stars,
+			"stars": 0,
 			"in_progress": resume_here,
 		})
 	var browser := GameBrowser.new()
-	browser.configure(entries, {"accent": accent})
+	browser.configure(entries, {
+		"accent": accent,
+		"title": "今天找哪一页？",
+		"subtitle": "左右两张图找出 5 处不同，找到的位置会同时圈在两张图上。",
+	})
 	browser.entry_selected.connect(func(number: Variant): _choose_level(int(number)))
 	content_root.add_child(browser)
-	if not engine.state.is_empty():
-		engine.state.view = view
-		_save("正在选择找不同关卡", false)
 
 
 func _choose_level(number: int) -> void:
@@ -215,7 +160,6 @@ func _new_session() -> bool:
 		return false
 	view = "scene"
 	_result_visible = false
-	_save("开始找不同")
 	return true
 
 
@@ -226,7 +170,7 @@ func _player_chip(player: Dictionary) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 9)
 	panel.add_child(row)
-	row.add_child(ArtLibrary.profile_picture(player, Vector2(44, 44)))
+	row.add_child(ArtLibrary.semantic_picture("game", "ui", Vector2(44, 44)))
 	var copy := VBoxContainer.new()
 	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	copy.add_child(PlaygroundUI.label(str(player.get("name", "小朋友")), 17, PlaygroundUI.INK, 700, true))
@@ -253,11 +197,13 @@ func _build_scene() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tools.add_child(spacer)
+	reset_view_button = PlaygroundUI.semantic_icon_button("search", "整图", accent, _reset_view, "ghost")
+	tools.add_child(reset_view_button)
 	tools.add_child(PlaygroundUI.button("看提示", accent, _hint, "soft"))
 	restart_button = PlaygroundUI.button("重新开始", accent, _confirm_restart, "ghost")
 	tools.add_child(restart_button)
-	content_root.add_child(tools)
 	game_tools = tools
+	set_game_tools(tools)
 	player_row = HBoxContainer.new()
 	player_row.add_theme_constant_override("separation", 10)
 	for player in players:
@@ -269,9 +215,8 @@ func _build_scene() -> void:
 	board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	board.point_tapped.connect(_tap)
 	content_root.add_child(board)
-	status = PlaygroundUI.label("左右两张图几乎一样，点出不一样的地方。", 18, PlaygroundUI.INK_SOFT, 600, true)
+	status = PlaygroundUI.label("双指缩放、双指或放大后单指拖动会同步两幅图，点出不一样的地方。", 18, PlaygroundUI.INK_SOFT, 600, true)
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	content_root.add_child(status)
 	board.configure(engine.state.scene, accent)
 	_on_immersive_changed(immersive)
 
@@ -285,6 +230,8 @@ func _on_immersive_changed(value: bool) -> void:
 		map_button.visible = not value
 	if restart_button != null and is_instance_valid(restart_button):
 		restart_button.visible = not value
+	if reset_view_button != null and is_instance_valid(reset_view_button):
+		reset_view_button.visible = true
 	if title_chip != null and is_instance_valid(title_chip):
 		title_chip.visible = not value
 	if status != null and is_instance_valid(status):
@@ -306,6 +253,7 @@ func _refresh(wrong_at: Vector2 = Vector2(-1, -1)) -> void:
 		var turn_index := clampi(int(engine.state.get("currentPlayer", 0)), 0, players.size() - 1)
 		turn_copy = "轮到 %s。" % str(players[turn_index].get("name", "小朋友"))
 	status.text = "%s%s还剩 %s 处不同。" % [prefix, turn_copy, remaining] if remaining > 0 else "%s全部找到啦！" % prefix
+	set_stage_status(status.text)
 	if engine.state.phase == "result":
 		board.stop_interaction()
 
@@ -331,7 +279,6 @@ func _tap(position: Vector2, touch_radius: float, side: String) -> void:
 	if bool(result.get("wrong", false)):
 		SfxMap.play(&"error")
 		FeedbackKit.haptic(12)
-		_save("找不同点时看错了")
 		_refresh(position)
 		show_toast("这里没有不同，再看看别处。", 1.8)
 		return
@@ -341,10 +288,17 @@ func _tap(position: Vector2, touch_radius: float, side: String) -> void:
 	if mode_id == "classic" and players.size() > 1:
 		var finder := clampi(int(result.get("playerIndex", 0)), 0, players.size() - 1)
 		show_toast("%s 找到一处。" % str(players[finder].get("name", "小朋友")), 1.2)
-	_save("找到一处不同")
 	_refresh()
 	if bool(result.get("completed", false)):
 		_show_result()
+
+
+func _reset_view() -> void:
+	if board == null or not is_instance_valid(board):
+		return
+	board.reset_view()
+	AudioFX.play("tap")
+	show_toast("两幅图已经一起回到整页。", 1.2)
 
 
 func _hint() -> void:
@@ -355,7 +309,6 @@ func _hint() -> void:
 		show_toast(str(result.get("message", "现在没有可用的提示。")))
 		return
 	AudioFX.play("whoosh")
-	_save("看了一处提示")
 	_refresh()
 	show_toast("发光的圆圈里有一处不同。", 2.2)
 	Speech.speak("发光的圆圈里有一处不同。", "spot-hint")
@@ -366,21 +319,6 @@ func _show_result() -> void:
 		return
 	if not bool(engine.state.get("reported", false)):
 		engine.state.reported = true
-		var stars := int(engine.state.get("stars", engine.stars()))
-		for player in players:
-			SaveStore.complete_level(str(player.id), game_id, level_id, stars, mode_id)
-			var outcome := "win" if mode_id == "adventure" else "played"
-			SaveStore.record_outcome(
-				str(player.id),
-				game_id,
-				outcome,
-				stars,
-				engine.found_count(),
-				engine.total(),
-				{},
-				str(engine.state.get("sessionId", "spot"))
-			)
-		_save("找不同完成", false)
 	if _result_visible:
 		return
 	_result_visible = true
@@ -406,7 +344,7 @@ func _show_result() -> void:
 		actions.append({"text": "下一关", "icon": "next", "kind": "primary", "callback": func(): _close_top_modal(); _choose_level(level_id + 1)})
 	else:
 		actions.append({"text": "回大厅", "icon": "home", "kind": "primary", "callback": func(): _close_top_modal(); back_requested.emit()})
-	open_modal("找不同完成", body, actions, "本页已自动保存")
+	open_modal("找不同完成", body, actions, "这一页已经完成")
 	SfxMap.play(&"win")
 	FeedbackKit.haptic(14)
 	var spoken_result := "%s一起找到全部不同。" % _player_names() if mode_id == "classic" else "全部不同都找到了。"
@@ -418,7 +356,7 @@ func _confirm_restart() -> void:
 		_close_pause_tools()
 		show_toast("先选一页，再开始寻找。")
 		return
-	open_modal("重新找这一页？", PlaygroundUI.label("这一页找到的不同会重新开始，其他关卡和其他游戏会保留。", 19, PlaygroundUI.INK_SOFT, 500, true), [
+	open_modal("重新找这一页？", PlaygroundUI.label("这一页找到的不同会从头开始。", 19, PlaygroundUI.INK_SOFT, 500, true), [
 		{"text": "继续这一页", "icon": "back", "kind": "soft", "callback": func(): _close_top_modal()},
 		{"text": "重新开始", "icon": "restart", "kind": "primary", "callback": _restart_level},
 	], "找不同侦探")
@@ -447,14 +385,5 @@ func begin_lesson(force: bool = false) -> void:
 	call("_show_lesson_page", 0)
 
 
-func _save(note: String = "自动保存找不同进度", resume: bool = true) -> void:
-	if engine.state.is_empty():
-		return
-	engine.state.view = view
-	SaveStore.save_state(
-		game_id,
-		str(players[0].id),
-		engine.snapshot(),
-		note,
-		resume and engine.state.phase == "playing" and view == "scene"
-	)
+func _save(note: String = "找不同局内状态", resume: bool = true) -> void:
+	pass

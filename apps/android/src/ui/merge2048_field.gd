@@ -17,6 +17,8 @@ var _pointer_used := false
 var _touch_device := -1
 var _last_touch_msec := -1000
 var _mouse_down := false
+var _resolution_time := 0.0
+var _resolution: Dictionary = {}
 
 const TILE_COLORS := {
 	2: Color("#f8f1db"),
@@ -56,10 +58,18 @@ func set_interaction_enabled(value: bool) -> void:
 
 func cancel_gesture() -> void:
 	_pointer_used = false
+	_touch_device = -1
+	_mouse_down = false
+	_resolution_time = 0.0
+	_resolution = {}
 
 
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST]:
+	if what in [
+		NOTIFICATION_APPLICATION_FOCUS_OUT,
+		NOTIFICATION_APPLICATION_PAUSED,
+		NOTIFICATION_WM_CLOSE_REQUEST,
+	]:
 		cancel_gesture()
 
 
@@ -74,16 +84,63 @@ func _layout() -> void:
 	_origin = _board_rect.position
 
 
+func consume_events(events: Array) -> void:
+	for event in events:
+		if event is Dictionary and str(event.get("type", "")) == "resolution":
+			_resolution = event.duplicate(true)
+			_resolution_time = 0.001
+			break
+	queue_redraw()
+
+
+func is_resolving() -> bool:
+	return not _resolution.is_empty() and _resolution_time < 0.52
+
+
+func _process(delta: float) -> void:
+	if _resolution.is_empty():
+		return
+	_resolution_time = minf(0.52, _resolution_time + clampf(delta, 0.0, 0.1))
+	if _resolution_time >= 0.52:
+		_resolution = {}
+	queue_redraw()
+
+
 func _draw() -> void:
 	if engine == null or engine.state.is_empty() or _cell <= 1.0:
 		return
 	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(accent, Color("#1d3d38"), 0.28), 26, PlaygroundUI.mix(accent, Color.WHITE, 0.30), 3), _board_rect.grow(14.0))
 	draw_style_box(PlaygroundUI.style(Color("#f7f4e8"), 20, PlaygroundUI.mix(accent, Color.WHITE, 0.34), 1), _board_rect)
+	var draw_board: Array = engine.state.get("board", [])
+	if is_resolving():
+		if _resolution_time < 0.11:
+			draw_board = _resolution.get("beforeBoard", draw_board)
+		elif _resolution_time < 0.25:
+			draw_board = _resolution.get("slideBoard", draw_board)
+		elif _resolution_time < 0.39:
+			draw_board = _resolution.get("mergedBoard", draw_board)
+		else:
+			draw_board = _resolution.get("finalBoard", draw_board)
 	for y in 4:
 		for x in 4:
-			var value := int(engine.board_cell(x, y))
+			var cell_index := y * 4 + x
+			var value := int(draw_board[cell_index]) if cell_index < draw_board.size() else 0
 			var rect := Rect2(_origin + Vector2(float(x), float(y)) * (_cell + _gap), Vector2.ONE * _cell)
 			_draw_tile(rect, value)
+			if is_resolving() and _resolution_time >= 0.25 and _resolution_time < 0.42:
+				for merge_event in _resolution.get("merges", []):
+					if merge_event is Dictionary and int(merge_event.get("index", -1)) == cell_index:
+						var pulse := 1.0 - clampf((_resolution_time - 0.25) / 0.17, 0.0, 1.0)
+						draw_arc(rect.get_center(), rect.size.x * (0.34 + pulse * 0.22), 0.0, TAU, 28, Color(accent.lightened(0.24), 0.45 + pulse * 0.45), 3.0, true)
+		if is_resolving() and _resolution_time >= 0.39:
+			var spawn_value: Variant = _resolution.get("spawn", {})
+			if spawn_value is Dictionary and not spawn_value.is_empty():
+				var spawn_index := int(spawn_value.get("index", -1))
+				if spawn_index >= 0 and int(spawn_index / 4) == y:
+					var column := spawn_index % 4
+					var spawn_rect := Rect2(_origin + Vector2(float(column), float(y)) * (_cell + _gap), Vector2.ONE * _cell)
+					var scale := clampf((_resolution_time - 0.39) / 0.13, 0.0, 1.0)
+					draw_arc(spawn_rect.get_center(), spawn_rect.size.x * (0.54 - scale * 0.18), 0.0, TAU, 28, Color(accent, 0.75 * (1.0 - scale * 0.35)), 3.0, true)
 	if str(engine.state.get("phase", "")) == "result":
 		draw_string(PlaygroundUI.font(), Vector2(_board_rect.position.x, _board_rect.end.y + 30.0), "没有可以合并的数字啦", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, accent)
 
@@ -104,13 +161,17 @@ func _draw_tile(rect: Rect2, value: int) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if not interactive or engine == null or str(engine.state.get("phase", "")) != "playing":
+	if is_resolving() or not interactive or engine == null or str(engine.state.get("phase", "")) != "playing":
+		cancel_gesture()
 		return
 	if event is InputEventScreenTouch:
 		if event.device == InputEvent.DEVICE_ID_EMULATION:
 			return
 		_last_touch_msec = Time.get_ticks_msec()
 		if event.pressed:
+			if _touch_device >= 0:
+				accept_event()
+				return
 			_touch_device = event.index
 			_pointer_start = event.position
 			_pointer_used = false

@@ -27,6 +27,9 @@ var _pointer_used := false
 var _touch_device := -1
 var _last_touch_msec := -1000
 var _mouse_down := false
+var _held_direction := ""
+var _repeat_remaining := 0.0
+var _repeat_started := false
 
 
 func _ready() -> void:
@@ -52,10 +55,19 @@ func set_interaction_enabled(value: bool) -> void:
 
 func cancel_gesture() -> void:
 	_pointer_used = false
+	_touch_device = -1
+	_mouse_down = false
+	_held_direction = ""
+	_repeat_remaining = 0.0
+	_repeat_started = false
 
 
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST]:
+	if what in [
+		NOTIFICATION_APPLICATION_FOCUS_OUT,
+		NOTIFICATION_APPLICATION_PAUSED,
+		NOTIFICATION_WM_CLOSE_REQUEST,
+	]:
 		cancel_gesture()
 
 
@@ -92,7 +104,19 @@ func _draw() -> void:
 			if cell.y < 0 or cell.y >= 20:
 				continue
 			_draw_piece(Rect2(_origin + Vector2(float(cell.x), float(cell.y)) * _cell, Vector2(_cell, _cell)).grow(-1.2), str(active.get("kind", "")))
+	_draw_hold()
 	_draw_next()
+
+
+func _process(delta: float) -> void:
+	if _held_direction.is_empty() or not _pointer_used:
+		return
+	_repeat_remaining -= clampf(delta, 0.0, 0.1)
+	if _repeat_remaining > 0.0:
+		return
+	action_requested.emit({"type": "move", "dir": _held_direction})
+	_repeat_remaining = 0.055 if _repeat_started else 0.18
+	_repeat_started = true
 
 
 func _draw_cell(rect: Rect2, value: int) -> void:
@@ -141,6 +165,22 @@ func _draw_next() -> void:
 		_draw_piece(Rect2(start + Vector2(float(cell.x - min_x), float(cell.y - min_y)) * size_cell, Vector2.ONE * size_cell).grow(-1.5), next)
 
 
+func _draw_hold() -> void:
+	var held := str(engine.state.get("hold", ""))
+	var panel := Rect2(18.0, 18.0, 108.0, 92.0)
+	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(soft, Color.WHITE, 0.18), 16, Color(accent, 0.30), 1), panel)
+	draw_string(PlaygroundUI.font(), panel.position + Vector2(12, 23), "暂存", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PlaygroundUI.INK_SOFT)
+	if held.is_empty():
+		draw_string(PlaygroundUI.font(), panel.get_center() + Vector2(-24, 8), "空", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(accent, 0.48))
+		return
+	var tint := Color(COLORS.get(held, accent), 0.72 if bool(engine.state.get("holdUsed", false)) else 1.0)
+	var center := panel.get_center() + Vector2(0, 10)
+	draw_style_box(PlaygroundUI.style(tint, 10, tint.darkened(0.28), 2), Rect2(center - Vector2(22, 22), Vector2(44, 44)))
+	var font := PlaygroundUI.font()
+	var text_size := font.get_string_size(held, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+	draw_string(font, center + Vector2(-text_size * 0.5, 8), held, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, PlaygroundUI.INK)
+
+
 func _gui_input(event: InputEvent) -> void:
 	if not interactive or engine == null or str(engine.state.get("phase", "")) != "playing":
 		return
@@ -187,7 +227,10 @@ func _drag_gesture(point: Vector2) -> void:
 		return
 	_pointer_used = true
 	if absf(delta.x) > absf(delta.y):
-		action_requested.emit({"type": "move", "dir": "right" if delta.x > 0.0 else "left"})
+		_held_direction = "right" if delta.x > 0.0 else "left"
+		_repeat_remaining = 0.18
+		_repeat_started = false
+		action_requested.emit({"type": "move", "dir": _held_direction})
 	else:
 		action_requested.emit({"type": "soft_drop"})
 
@@ -196,3 +239,6 @@ func _release_gesture(point: Vector2) -> void:
 	if not _pointer_used and not _pointer_start.is_zero_approx() and point.distance_to(_pointer_start) < 24.0:
 		action_requested.emit({"type": "rotate"})
 	_pointer_used = false
+	_held_direction = ""
+	_repeat_remaining = 0.0
+	_repeat_started = false

@@ -9,6 +9,7 @@ var accent := Color("#7c7a2d")
 var enabled := true
 var stage := "checkout"
 var _pressed_index := -1
+var _pressed_pointer := -1
 var _last_touch_msec := -1000
 var _clock := 0.0
 
@@ -23,6 +24,8 @@ func _ready() -> void:
 func configure(values: Array, tint: Color) -> void:
 	items = values.duplicate(true)
 	accent = tint
+	_pressed_index = -1
+	_pressed_pointer = -1
 	queue_redraw()
 
 
@@ -35,51 +38,84 @@ func set_enabled(value: bool) -> void:
 	enabled = value
 	if not enabled:
 		_pressed_index = -1
+		_pressed_pointer = -1
 	queue_redraw()
 
 
 func set_stage(value: String) -> void:
-	stage = value if value in ["checkout", "scan", "change", "bag_items", "done"] else "checkout"
+	stage = value if value in ["checkout", "scan", "pay", "change", "bag_items", "done"] else "checkout"
 	queue_redraw()
 
 
 func _process(delta: float) -> void:
 	_clock += delta
-	if stage in ["scan", "change", "bag_items"] or not enabled:
+	if stage in ["scan", "pay", "change", "bag_items"] or not enabled:
+		queue_redraw()
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST]:
+		_pressed_index = -1
+		_pressed_pointer = -1
 		queue_redraw()
 
 
 func _gui_input(event: InputEvent) -> void:
-	if not enabled:
+	if not enabled or _blocked():
+		_pressed_index = -1
+		_pressed_pointer = -1
 		return
 	if event is InputEventScreenTouch:
 		if event.device == InputEvent.DEVICE_ID_EMULATION:
 			return
 		_last_touch_msec = Time.get_ticks_msec()
 		if event.pressed:
+			if _pressed_pointer >= 0:
+				return
+			_pressed_pointer = event.index
 			_pressed_index = _hit_index(event.position)
 			accept_event()
 		else:
+			if _pressed_pointer != event.index:
+				return
 			var released_index := _hit_index(event.position)
 			if _pressed_index >= 0 and released_index == _pressed_index:
 				_emit_item(_pressed_index)
 			_pressed_index = -1
+			_pressed_pointer = -1
 			accept_event()
 	elif event is InputEventScreenDrag:
 		_last_touch_msec = Time.get_ticks_msec()
-		_pressed_index = -1
+		if _pressed_pointer == event.index:
+			_pressed_index = -1
+			_pressed_pointer = -1
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if Time.get_ticks_msec() - _last_touch_msec < 500:
 			return
 		if event.pressed:
+			if _pressed_pointer >= 0:
+				return
+			_pressed_pointer = 0
 			_pressed_index = _hit_index(event.position)
 			accept_event()
 		else:
+			if _pressed_pointer != 0:
+				return
 			var released_index := _hit_index(event.position)
 			if _pressed_index >= 0 and released_index == _pressed_index:
 				_emit_item(_pressed_index)
 			_pressed_index = -1
+			_pressed_pointer = -1
 			accept_event()
+
+
+func _blocked() -> bool:
+	var owner := get_parent()
+	while owner != null:
+		if owner is NativeGameScreen:
+			return owner.is_input_blocked()
+		owner = owner.get_parent()
+	return false
 
 
 func _emit_item(index: int) -> void:
@@ -127,6 +163,7 @@ func _draw() -> void:
 	var stage_name: String = {
 		"checkout": "把商品送到收银台",
 		"scan": "收银台正在扫码",
+		"pay": "顾客正在付款",
 		"change": "数清找零再交付",
 		"bag_items": "把商品装进纸袋",
 		"done": "顾客已经把商品带走",
@@ -172,12 +209,19 @@ func _draw_checkout_lane(font: Font) -> void:
 	var lane := Rect2(Vector2(14.0, size.y - 116.0), Vector2(maxf(1.0, size.x - 28.0), 102.0))
 	draw_style_box(PlaygroundUI.style(Color("#f4ead8"), 18, PlaygroundUI.mix(accent, Color.WHITE, 0.55), 1), lane)
 	var pulse := 0.5 + sin(_clock * 5.0) * 0.5
-	var stage_index := ["checkout", "scan", "change", "bag_items", "done"].find(stage)
+	var station_index: int = {
+		"checkout": 0,
+		"scan": 1,
+		"pay": 2,
+		"change": 2,
+		"bag_items": 3,
+		"done": 4,
+	}.get(stage, 0)
 	var slot_width := (lane.size.x - 26.0) / 5.0
 	for index in 5:
 		var rect := Rect2(lane.position + Vector2(10.0 + float(index) * slot_width, 10.0), Vector2(slot_width - 6.0, 82.0))
-		var active := index == stage_index
-		var completed := stage_index >= 0 and index < stage_index
+		var active := index == int(station_index)
+		var completed := index < int(station_index)
 		draw_style_box(
 			PlaygroundUI.style(
 				PlaygroundUI.mix(accent, Color.WHITE, 0.84 if not active else 0.68),

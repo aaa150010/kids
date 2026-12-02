@@ -16,8 +16,18 @@ var _press_position := Vector2.ZERO
 var _press_active := false
 var _tap_ripples: Array = []
 var _scene_textures: Array = []
+var _zoom := 1.0
+var _view_center := Vector2(0.5, 0.5)
+var _touches: Dictionary = {}
+var _multi_touch_active := false
+var _pinch_distance := 0.0
+var _pinch_center := Vector2.ZERO
+var _single_panning := false
+var _last_drag_position := Vector2.ZERO
 const MIN_TOUCH_DIAMETER := 44.0
 const TAP_SLOP := 12.0
+const MIN_ZOOM := 1.0
+const MAX_ZOOM := 2.6
 
 
 func _ready() -> void:
@@ -44,6 +54,11 @@ func configure(value: Dictionary, tint: Color = Color("#526f88")) -> void:
 	_wrong_at = Vector2(-1, -1)
 	_wrong_remaining = 0.0
 	_press_active = false
+	_zoom = 1.0
+	_view_center = Vector2(0.5, 0.5)
+	_touches.clear()
+	_multi_touch_active = false
+	_single_panning = false
 	set_process(false)
 	queue_redraw()
 
@@ -63,7 +78,20 @@ func update_progress(found: Array, hint: String, wrong_at: Vector2 = Vector2(-1,
 
 func stop_interaction() -> void:
 	interactive = false
+	_touches.clear()
+	_multi_touch_active = false
+	_single_panning = false
 	set_process(false)
+	queue_redraw()
+
+
+func reset_view() -> void:
+	_zoom = 1.0
+	_view_center = Vector2(0.5, 0.5)
+	_touches.clear()
+	_multi_touch_active = false
+	_single_panning = false
+	_press_active = false
 	queue_redraw()
 
 
@@ -85,6 +113,9 @@ func _process(delta: float) -> void:
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST]:
 		_press_active = false
+		_touches.clear()
+		_multi_touch_active = false
+		_single_panning = false
 		queue_redraw()
 
 
@@ -105,10 +136,14 @@ func normalized_at(point: Vector2) -> Dictionary:
 	for side in rects.size():
 		var rect := content_rect(rects[side])
 		if rect.has_point(point):
+			var view := (point - rect.position) / rect.size
+			var scene_point := _view_center + (view - Vector2(0.5, 0.5)) / _zoom
+			if scene_point.x < 0.0 or scene_point.x > 1.0 or scene_point.y < 0.0 or scene_point.y > 1.0:
+				return {}
 			return {
 				"side": side,
-				"x": clampf((point.x - rect.position.x) / rect.size.x, 0.0, 1.0),
-				"y": clampf((point.y - rect.position.y) / rect.size.y, 0.0, 1.0),
+				"x": scene_point.x,
+				"y": scene_point.y,
 			}
 	return {}
 
@@ -119,7 +154,7 @@ func touch_radius_normalized() -> float:
 		return 0.06
 	var rect := content_rect(rects[0])
 	var shortest := maxf(1.0, minf(rect.size.x, rect.size.y))
-	return clampf((MIN_TOUCH_DIAMETER * 0.5) / shortest, 0.025, 0.2)
+	return clampf((MIN_TOUCH_DIAMETER * 0.5) / shortest / _zoom, 0.018, 0.2)
 
 
 func content_rect(panel: Rect2) -> Rect2:
@@ -135,33 +170,142 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		_last_touch_msec = Time.get_ticks_msec()
 		if event.pressed:
-			_press_position = event.position
-			_press_active = true
+			_touches[event.index] = event.position
+			if _touches.size() >= 2:
+				_multi_touch_active = true
+				_press_active = false
+				_single_panning = false
+				_begin_multi_touch()
+			else:
+				_press_position = event.position
+				_last_drag_position = event.position
+				_single_panning = false
+				_press_active = true
 		else:
+			_touches.erase(event.index)
+			if event.canceled:
+				_press_active = false
+				_single_panning = false
+				_multi_touch_active = _touches.size() >= 2
+				accept_event()
+				return
+			if _multi_touch_active:
+				if _touches.size() < 2:
+					_multi_touch_active = false
+				_press_active = false
+				_single_panning = false
+				accept_event()
+				return
 			_release_tap(event.position)
 			_press_active = false
+			_single_panning = false
+		accept_event()
 	elif event is InputEventScreenDrag:
 		_last_touch_msec = Time.get_ticks_msec()
+		if _touches.has(event.index):
+			_touches[event.index] = event.position
+		if _multi_touch_active or _touches.size() >= 2:
+			_update_multi_touch()
+			accept_event()
+			return
 		if _press_active and _press_position.distance_to(event.position) > TAP_SLOP:
 			_press_active = false
+			_single_panning = _zoom > 1.01
+		if _single_panning:
+			var rect := content_rect(panel_rects()[0])
+			_view_center -= (event.position - _last_drag_position) / Vector2(maxf(1.0, rect.size.x), maxf(1.0, rect.size.y)) / _zoom
+			_clamp_view()
+			_last_drag_position = event.position
+			queue_redraw()
+			accept_event()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if Time.get_ticks_msec() - _last_touch_msec < 500:
 			return
 		if event.pressed:
 			_press_position = event.position
+			_last_drag_position = event.position
+			_single_panning = false
 			_press_active = true
 		else:
 			_release_tap(event.position)
 			_press_active = false
+			_single_panning = false
 	elif event is InputEventMouseMotion and _press_active:
 		if _press_position.distance_to(event.position) > TAP_SLOP:
 			_press_active = false
+			_single_panning = _zoom > 1.01
+	elif event is InputEventMouseMotion and _single_panning:
+		var rect := content_rect(panel_rects()[0])
+		_view_center -= (event.position - _last_drag_position) / Vector2(maxf(1.0, rect.size.x), maxf(1.0, rect.size.y)) / _zoom
+		_clamp_view()
+		_last_drag_position = event.position
+		queue_redraw()
+		accept_event()
+	elif event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and event.pressed:
+		var factor := 1.14 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 0.88
+		_zoom_around(event.position, factor)
+		accept_event()
+	elif event is InputEventMagnifyGesture:
+		_zoom_around(event.position, event.factor)
+		accept_event()
 
 
 func _release_tap(point: Vector2) -> void:
 	if not _press_active or _press_position.distance_to(point) > TAP_SLOP:
 		return
 	_emit_tap(point)
+
+
+func _begin_multi_touch() -> void:
+	var values: Array = _touches.values()
+	if values.size() < 2:
+		return
+	var first: Vector2 = values[0]
+	var second: Vector2 = values[1]
+	_pinch_distance = first.distance_to(second)
+	_pinch_center = (first + second) * 0.5
+
+
+func _update_multi_touch() -> void:
+	var values: Array = _touches.values()
+	if values.size() < 2:
+		return
+	var first: Vector2 = values[0]
+	var second: Vector2 = values[1]
+	var distance := first.distance_to(second)
+	var center := (first + second) * 0.5
+	var rect := content_rect(panel_rects()[0])
+	if _pinch_distance > 0.0:
+		_zoom = clampf(_zoom * distance / _pinch_distance, MIN_ZOOM, MAX_ZOOM)
+	_view_center -= (center - _pinch_center) / Vector2(maxf(1.0, rect.size.x), maxf(1.0, rect.size.y)) / _zoom
+	_clamp_view()
+	_pinch_distance = distance
+	_pinch_center = center
+	queue_redraw()
+
+
+func _zoom_around(screen_point: Vector2, factor: float) -> void:
+	var rects := panel_rects()
+	var rect := content_rect(rects[0] if not rects.is_empty() else Rect2())
+	for candidate in rects:
+		var content := content_rect(candidate)
+		if content.has_point(screen_point):
+			rect = content
+			break
+	if not rect.has_point(screen_point):
+		screen_point = rect.get_center()
+	var safe_size := Vector2(maxf(1.0, rect.size.x), maxf(1.0, rect.size.y))
+	var before := _view_center + ((screen_point - rect.position) / safe_size - Vector2(0.5, 0.5)) / _zoom
+	_zoom = clampf(_zoom * factor, MIN_ZOOM, MAX_ZOOM)
+	_view_center = before - ((screen_point - rect.position) / safe_size - Vector2(0.5, 0.5)) / _zoom
+	_clamp_view()
+	queue_redraw()
+
+
+func _clamp_view() -> void:
+	var half := Vector2(0.5, 0.5) / _zoom
+	_view_center.x = clampf(_view_center.x, half.x, 1.0 - half.x)
+	_view_center.y = clampf(_view_center.y, half.y, 1.0 - half.y)
 
 
 func _emit_tap(point: Vector2) -> void:
@@ -227,7 +371,13 @@ func _draw_panel(rect: Rect2, side: int) -> void:
 	var picture := content_rect(rect)
 	draw_rect(picture.grow(5.0), Color(0.16, 0.12, 0.08, 0.08))
 	if side < _scene_textures.size() and _scene_textures[side] is Texture2D:
-		draw_texture_rect(_scene_textures[side], picture, false, Color.WHITE)
+		var texture: Texture2D = _scene_textures[side]
+		var texture_size := texture.get_size()
+		var region_size := texture_size / _zoom
+		var region_position := (_view_center - Vector2(0.5, 0.5) / _zoom) * texture_size
+		region_position.x = clampf(region_position.x, 0.0, maxf(0.0, texture_size.x - region_size.x))
+		region_position.y = clampf(region_position.y, 0.0, maxf(0.0, texture_size.y - region_size.y))
+		draw_texture_rect_region(texture, picture, Rect2(region_position, region_size))
 	else:
 		draw_rect(picture, sky)
 		var ground_rect := Rect2(picture.position + Vector2(0, picture.size.y * 0.7), Vector2(picture.size.x, picture.size.y * 0.3))
@@ -245,17 +395,26 @@ func _draw_panel(rect: Rect2, side: int) -> void:
 			if not difference is Dictionary:
 				continue
 			var identifier := str(difference.get("id", ""))
-			var center := _point_in_panel(picture, difference)
-			var radius := maxf(24.0, float(difference.get("radius", 0.07)) * minf(picture.size.x, picture.size.y))
+			var center := _point_in_view(picture, difference)
+			var radius := maxf(18.0, float(difference.get("radius", 0.07)) * minf(picture.size.x, picture.size.y) * _zoom)
+			if not picture.grow(radius).has_point(center):
+				continue
 			if identifier in found_ids:
 				draw_arc(center, radius, 0.0, TAU, 40, accent, 4.0, true)
 				draw_circle(center, 6.0, accent)
 			elif identifier == hint_id:
 				draw_arc(center, radius + 4.0 + sin(_clock * 7.0) * 4.0, 0.0, TAU, 40, Color("#e7b04b"), 4.0, true)
 	if _wrong_remaining > 0.0:
-		var wrong_center := _point_in_panel(picture, {"x": _wrong_at.x, "y": _wrong_at.y})
-		draw_arc(wrong_center, 21.0, 0.0, TAU, 24, Color("#d66b52"), 3.0, true)
+		var wrong_center := _point_in_view(picture, {"x": _wrong_at.x, "y": _wrong_at.y})
+		if picture.grow(24.0).has_point(wrong_center):
+			draw_arc(wrong_center, 21.0, 0.0, TAU, 24, Color("#d66b52"), 3.0, true)
 	draw_rect(picture, PlaygroundUI.mix(accent, Color.WHITE, 0.35), false, 1.0)
+	if _zoom > 1.01:
+		var zoom_text := "%.1f×" % _zoom
+		var badge := Rect2(picture.end - Vector2(58, 28), Vector2(50, 24))
+		draw_style_box(PlaygroundUI.style(Color(1, 1, 1, 0.88), 10, accent, 1), badge)
+		var width := PlaygroundUI.font().get_string_size(zoom_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		draw_string(PlaygroundUI.font(), badge.position + Vector2((badge.size.x - width) * 0.5, 17), zoom_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, accent)
 
 
 func _draw_backdrop(theme_name: String, rect: Rect2, side: int) -> void:
@@ -289,8 +448,10 @@ func _draw_scene_object(rect: Rect2, object: Dictionary, side: int) -> void:
 	var visible_value: Variant = _property(object, side, "visible", true)
 	if visible_value is bool and not visible_value:
 		return
-	var center := _point_in_panel(rect, object)
-	var u := maxf(18.0, float(_property(object, side, "size", 0.12)) * minf(rect.size.x, rect.size.y))
+	var center := _point_in_view(rect, object)
+	var u := maxf(12.0, float(_property(object, side, "size", 0.12)) * minf(rect.size.x, rect.size.y) * _zoom)
+	if not rect.grow(u).has_point(center):
+		return
 	var color := PlaygroundUI.color(str(_property(object, side, "color", "#ffffff")))
 	var angle := deg_to_rad(float(_property(object, side, "angle", 0.0)))
 	var flip_value: Variant = _property(object, side, "flip", false)
@@ -446,5 +607,7 @@ func _property(object: Dictionary, side: int, key: String, fallback: Variant) ->
 	return object.get(key, fallback)
 
 
-func _point_in_panel(rect: Rect2, value: Dictionary) -> Vector2:
-	return rect.position + Vector2(float(value.get("x", 0.0)), float(value.get("y", 0.0))) * rect.size
+func _point_in_view(rect: Rect2, value: Dictionary) -> Vector2:
+	var scene_point := Vector2(float(value.get("x", 0.0)), float(value.get("y", 0.0)))
+	var view := (scene_point - _view_center) * _zoom + Vector2(0.5, 0.5)
+	return rect.position + view * rect.size

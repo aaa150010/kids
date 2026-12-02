@@ -3,6 +3,7 @@ extends Control
 
 signal command_selected(command: String)
 signal program_item_selected(index: int)
+signal program_item_moved(from_index: int, to_index: int)
 
 const COMMAND_ORDER := ["up", "left", "right", "down"]
 const COMMAND_NAMES := {
@@ -33,6 +34,10 @@ var _press: Dictionary = {}
 var _last_touch_msec := -1000
 var _clock := 0.0
 var _robot_offset := Vector2.ZERO
+var _drag_program_index := -1
+var _drag_start := Vector2.ZERO
+var _drag_position := Vector2.ZERO
+var _drag_active := false
 
 
 func _ready() -> void:
@@ -53,6 +58,7 @@ func configure(value: Dictionary, tint: Color, soft_tint: Color) -> void:
 	auto_running = false
 	_press.clear()
 	_robot_offset = Vector2.ZERO
+	_clear_program_drag()
 	_layout()
 	queue_redraw()
 
@@ -66,6 +72,7 @@ func set_state(value: Dictionary) -> void:
 	if state.get("level") is Dictionary:
 		level = state.get("level").duplicate(true)
 	_press.clear()
+	_clear_program_drag()
 	_layout()
 	queue_redraw()
 
@@ -82,12 +89,15 @@ func set_interaction_enabled(value: bool) -> void:
 	interactive = value
 	if not value:
 		_press.clear()
+		_clear_program_drag()
 	queue_redraw()
 
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST]:
 		_press.clear()
+		_clear_program_drag()
+		queue_redraw()
 
 
 func _blocked() -> bool:
@@ -114,24 +124,40 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		_last_touch_msec = Time.get_ticks_msec()
 		if event.pressed:
-			_press_at(event.position, event.index)
+			if _press.is_empty():
+				_press_at(event.position, event.index)
 		else:
-			_release(event.position, event.index)
+			if int(_press.get("screen_index", -1)) == event.index:
+				_release(event.position, event.index)
 		accept_event()
 	elif event is InputEventScreenDrag:
 		_last_touch_msec = Time.get_ticks_msec()
-		if int(_press.get("screen_index", -1)) == event.index:
+		if _drag_program_index >= 0 and int(_press.get("screen_index", -1)) == event.index:
+			_drag_position = event.position
+			if not _drag_active and _drag_start.distance_to(event.position) > 12.0:
+				_drag_active = true
+			queue_redraw()
+		elif int(_press.get("screen_index", -1)) == event.index:
 			_press.clear()
 		accept_event()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if Time.get_ticks_msec() - _last_touch_msec < 500:
 			return
 		if event.pressed:
-			_press_at(event.position, 0)
+			if _press.is_empty():
+				_press_at(event.position, 0)
 		else:
-			_release(event.position, 0)
+			if int(_press.get("screen_index", -1)) == 0:
+				_release(event.position, 0)
 		accept_event()
 	elif event is InputEventMouseMotion and not _press.is_empty():
+		if _drag_program_index >= 0:
+			_drag_position = event.position
+			if not _drag_active and _drag_start.distance_to(event.position) > 12.0:
+				_drag_active = true
+			queue_redraw()
+			accept_event()
+			return
 		var target := _target_at(event.position, 0)
 		if not _same_target(target, _press):
 			_press.clear()
@@ -141,6 +167,11 @@ func _gui_input(event: InputEvent) -> void:
 
 func _press_at(position: Vector2, screen_index: int) -> void:
 	_press = _target_at(position, screen_index)
+	_clear_program_drag()
+	if str(_press.get("kind", "")) == "program":
+		_drag_program_index = int(_press.get("index", -1))
+		_drag_start = position
+		_drag_position = position
 	queue_redraw()
 
 
@@ -151,8 +182,15 @@ func _release(position: Vector2, screen_index: int) -> void:
 		return
 	var target := _target_at(position, screen_index)
 	var matched := _same_target(target, _press)
+	var dragged_index := _drag_program_index
+	var was_dragging := _drag_active
 	_press.clear()
+	_clear_program_drag()
 	queue_redraw()
+	if was_dragging:
+		if str(target.get("kind", "")) == "program":
+			program_item_moved.emit(dragged_index, int(target.get("index", -1)))
+		return
 	if not matched:
 		return
 	match str(target.get("kind", "")):
@@ -160,6 +198,13 @@ func _release(position: Vector2, screen_index: int) -> void:
 			command_selected.emit(str(target.get("command", "")))
 		"program":
 			program_item_selected.emit(int(target.get("index", -1)))
+
+
+func _clear_program_drag() -> void:
+	_drag_program_index = -1
+	_drag_start = Vector2.ZERO
+	_drag_position = Vector2.ZERO
+	_drag_active = false
 
 
 func _same_target(first: Dictionary, second: Dictionary) -> bool:
@@ -390,7 +435,7 @@ func _draw_program_card(font: Font) -> void:
 	draw_string(
 		font,
 		_program_rect.position + Vector2(18, _program_rect.size.y - 12),
-		"点已经排好的指令可以删除" if not program.is_empty() else "程序还空着，先从右边选方向",
+		"轻点指令删除，左右拖动指令可调整顺序" if not program.is_empty() else "程序还空着，先从右边选方向",
 		HORIZONTAL_ALIGNMENT_LEFT,
 		_program_rect.size.x - 36,
 		12,
@@ -410,6 +455,8 @@ func _draw_program_card(font: Font) -> void:
 			Color(PlaygroundUI.INK_SOFT, 0.55)
 		)
 	var cursor := int(state.get("cursor", 0))
+	var drag_target := _target_at(_drag_position, -1) if _drag_active else {}
+	var drag_target_index := int(drag_target.get("index", -1)) if str(drag_target.get("kind", "")) == "program" else -1
 	for index in program.size():
 		if index >= _program_rects.size():
 			break
@@ -440,6 +487,10 @@ func _draw_program_card(font: Font) -> void:
 		)
 		if is_next:
 			draw_circle(rect.position + Vector2(rect.size.x - 11, 11), 4.0, accent)
+		if _drag_program_index == index:
+			draw_rect(rect, Color(0, 0, 0, 0.16))
+		elif drag_target_index == index:
+			draw_style_box(PlaygroundUI.style(Color(accent, 0.10), 13, accent, 3), rect.grow(3.0))
 
 
 func _is_pressed_program(index: int) -> bool:

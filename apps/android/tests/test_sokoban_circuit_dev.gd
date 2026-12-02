@@ -1,7 +1,7 @@
 extends SceneTree
 
-const PLAYER_A := {"id": "fixture-a", "name": "测试一号", "age": 8, "avatar": "🦊", "color": "#d56c29"}
-const PLAYER_B := {"id": "fixture-b", "name": "测试二号", "age": 9, "avatar": "🐼", "color": "#2878c8"}
+const PLAYER_A := {"id": "fixture-a", "name": "测试一号", "avatar": "🦊", "color": "#d56c29"}
+const PLAYER_B := {"id": "fixture-b", "name": "测试二号", "avatar": "🐼", "color": "#2878c8"}
 
 var failures: Array[String] = []
 

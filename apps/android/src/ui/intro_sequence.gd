@@ -65,7 +65,7 @@ func _build() -> void:
 	var subtitle := PlaygroundUI.label("一家人一起玩的本地益智游戏", 23, Color("#dcebdc"), 500)
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_group.add_child(subtitle)
-	var tagline := PlaygroundUI.label("无广告 · 实时保存 · 一家人一起玩", 16, Color("#a9c9b9"), 500)
+	var tagline := PlaygroundUI.label("无广告 · 轻松开局 · 一家人一起玩", 16, Color("#a9c9b9"), 500)
 	tagline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_group.add_child(tagline)
 	stack.add_child(_title_group)

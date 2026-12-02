@@ -183,6 +183,9 @@ func _handle_pointer(index: int, position: Vector2, pressed: bool, touch: bool) 
 	if pressed:
 		if lane < 0:
 			return
+		for held_lane in _pointer_lanes.values():
+			if int(held_lane) == lane:
+				return
 		_pointer_lanes[index] = lane
 		_lane_held[lane] = true
 		action_requested.emit({"type": "press", "lane": lane, "seat": _seat_for_lane(lane), "touch": touch})

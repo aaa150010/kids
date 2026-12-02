@@ -247,6 +247,8 @@ func _gui_input(event: InputEvent) -> void:
 		if event.index != _touch_index and not event.pressed:
 			return
 		if event.pressed:
+			if _touch_index >= 0:
+				return
 			_touch_index = event.index
 			_pressing = true
 			_press_point = event.position
@@ -263,6 +265,8 @@ func _gui_input(event: InputEvent) -> void:
 		if Time.get_ticks_msec() - _last_touch_msec < 500:
 			return
 		if event.pressed:
+			if _touch_index >= 0:
+				return
 			_pressing = true
 			_press_point = event.position
 		else:
@@ -874,7 +878,7 @@ func _sync_dock() -> void:
 		_dock_label.text = "选一关安全电路，从低压电池出发"
 		return
 	if str(engine.state.get("phase", "")) == "finished":
-		_dock_label.text = "全部小电器都亮啦  ·  本局已自动保存"
+		_dock_label.text = "全部小电器都亮啦  ·  本局完成"
 	elif engine.is_cooperative():
 		_dock_label.text = "两个人轮流操作  ·  点导线转，点开关合"
 	else:

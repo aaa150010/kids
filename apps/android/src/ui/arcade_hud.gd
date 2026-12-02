@@ -9,35 +9,68 @@ var _best := 0
 var _elapsed := 0.0
 var _status := ""
 var _extra := ""
-var _title_label: Label
 var _score_label: Label
 var _best_label: Label
 var _time_label: Label
 var _status_label: Label
+var _extra_label: Label
+var _score_caption: Label
 var _last_values := ""
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(0, 56)
+	custom_minimum_size = Vector2(0, 50)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	add_child(row)
-	_title_label = PlaygroundUI.label("", 19, PlaygroundUI.INK, 700, true)
-	_title_label.custom_minimum_size.x = 190
-	row.add_child(_title_label)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(spacer)
-	_score_label = PlaygroundUI.label("", 19, accent, 700, true)
-	_best_label = PlaygroundUI.label("", 15, PlaygroundUI.INK_SOFT, 600, true)
-	_time_label = PlaygroundUI.label("", 17, accent, 700, true)
-	_status_label = PlaygroundUI.label("", 15, PlaygroundUI.INK_SOFT, 600, true)
-	for label in [_score_label, _best_label, _time_label, _status_label]:
-		label.custom_minimum_size.x = 110
+	var accent_bar := ColorRect.new()
+	accent_bar.color = accent
+	accent_bar.custom_minimum_size = Vector2(6, 32)
+	accent_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	accent_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(accent_bar)
+	var state_box := VBoxContainer.new()
+	state_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	state_box.add_theme_constant_override("separation", 0)
+	state_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status_label = PlaygroundUI.label("", 16, PlaygroundUI.INK, 700, false)
+	_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_status_label.custom_minimum_size = Vector2(260, 24)
+	_status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_extra_label = PlaygroundUI.label("", 12, PlaygroundUI.INK_SOFT, 600, false)
+	_extra_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_extra_label.custom_minimum_size.y = 18
+	_extra_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	state_box.add_child(_status_label)
+	state_box.add_child(_extra_label)
+	row.add_child(state_box)
+	var score_block := VBoxContainer.new()
+	score_block.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	score_block.alignment = BoxContainer.ALIGNMENT_CENTER
+	score_block.add_theme_constant_override("separation", 0)
+	_score_label = PlaygroundUI.label("", 22, accent, 700, false)
+	_score_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_score_label.custom_minimum_size.x = 112
+	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_score_caption = PlaygroundUI.label("本局得分", 11, PlaygroundUI.INK_SOFT, 600)
+	_score_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_score_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	score_block.add_child(_score_label)
+	score_block.add_child(_score_caption)
+	row.add_child(score_block)
+	var metrics := VBoxContainer.new()
+	metrics.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	metrics.alignment = BoxContainer.ALIGNMENT_CENTER
+	metrics.add_theme_constant_override("separation", 0)
+	_time_label = PlaygroundUI.label("", 14, accent, 700, false)
+	_best_label = PlaygroundUI.label("", 11, PlaygroundUI.INK_SOFT, 600, false)
+	for label in [_time_label, _best_label]:
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.custom_minimum_size.x = 128
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		row.add_child(label)
-	_status_label.custom_minimum_size.x = 230
+		metrics.add_child(label)
+	row.add_child(metrics)
 	_refresh_style()
 	refresh()
 
@@ -65,31 +98,30 @@ func set_values(score: int, best: int, elapsed: float, status: String, extra: St
 
 
 func refresh() -> void:
-	if _title_label == null:
+	if _score_label == null:
 		return
-	_title_label.text = _title
-	_score_label.text = "得分 %s" % _score
-	_best_label.text = "最高 %s" % _best
+	_score_label.text = str(_score)
+	_best_label.text = "峰值 %s" % _best
+	_best_label.visible = _best > 0
 	_time_label.text = "时间 %s" % _format_time(_elapsed)
-	var right := _status
-	if not _extra.is_empty():
-		right = "%s · %s" % [right, _extra] if not right.is_empty() else _extra
-	_status_label.text = right
+	_status_label.text = _status if not _status.is_empty() else "准备开始"
+	_extra_label.text = _extra
+	_extra_label.visible = not _extra.is_empty()
 
 
 func _refresh_style() -> void:
 	add_theme_stylebox_override("panel", PlaygroundUI.style(
-		PlaygroundUI.mix(soft, Color.WHITE, 0.18),
-		18,
-		PlaygroundUI.mix(accent, Color.WHITE, 0.52),
+		PlaygroundUI.mix(soft, Color.WHITE, 0.24),
+		20,
+		PlaygroundUI.mix(accent, Color.WHITE, 0.58),
 		1,
-		5,
-		Color(0.08, 0.06, 0.04, 0.08)
+		4,
+		Color(0.08, 0.06, 0.04, 0.06)
 	))
 	add_theme_constant_override("margin_left", 18)
-	add_theme_constant_override("margin_right", 18)
-	add_theme_constant_override("margin_top", 8)
-	add_theme_constant_override("margin_bottom", 8)
+	add_theme_constant_override("margin_right", 16)
+	add_theme_constant_override("margin_top", 5)
+	add_theme_constant_override("margin_bottom", 5)
 	if _score_label != null:
 		_score_label.add_theme_color_override("font_color", accent)
 		_time_label.add_theme_color_override("font_color", accent)

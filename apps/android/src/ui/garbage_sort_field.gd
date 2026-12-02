@@ -41,11 +41,20 @@ func bind(rules: GarbageSortRules, tint: Color, soft_color: Color) -> void:
 	queue_redraw()
 
 
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST]:
+		_drag_active = false
+		_drag_pointer = -1
+		_hover_bin = -1
+		queue_redraw()
+
+
 func set_paused(value: bool) -> void:
 	paused = value
 	if paused:
 		_drag_active = false
 		_drag_pointer = -1
+	queue_redraw()
 
 
 func show_notice(message: String, seconds: float = 1.7) -> void:
@@ -71,7 +80,10 @@ func _process(delta: float) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if paused or engine == null or str(engine.state.get("phase", "")) != "sorting":
+	if paused or engine == null or str(engine.state.get("phase", "")) != "sorting" or _blocked():
+		_drag_active = false
+		_drag_pointer = -1
+		_hover_bin = -1
 		return
 	get_viewport().set_input_as_handled()
 	if event is InputEventScreenTouch:
@@ -92,6 +104,8 @@ func _gui_input(event: InputEvent) -> void:
 
 func _handle_pointer(pointer: int, position: Vector2, pressed: bool) -> void:
 	if pressed:
+		if _drag_pointer >= 0:
+			return
 		if _item_rect.grow(18.0).has_point(position):
 			_drag_pointer = pointer
 			_drag_origin = position
@@ -101,7 +115,7 @@ func _handle_pointer(pointer: int, position: Vector2, pressed: bool) -> void:
 			action_requested.emit({"type": "pick"})
 		return
 	if _drag_pointer != pointer:
-		if pointer == 0 and not pressed:
+		if _drag_pointer < 0 and not pressed:
 			var direct_bin := _bin_at(position)
 			if direct_bin >= 0:
 				action_requested.emit({"type": "sort", "binId": _bin_id(direct_bin)})
@@ -145,6 +159,15 @@ func _bin_id(index: int) -> String:
 	if index < 0 or index >= categories.size() or not categories[index] is Dictionary:
 		return ""
 	return str(categories[index].get("id", ""))
+
+
+func _blocked() -> bool:
+	var owner := get_parent()
+	while owner != null:
+		if owner is NativeGameScreen:
+			return owner.is_input_blocked()
+		owner = owner.get_parent()
+	return false
 
 
 func _draw() -> void:

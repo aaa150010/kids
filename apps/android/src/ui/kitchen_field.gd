@@ -20,6 +20,11 @@ var _notice := ""
 var _notice_until := 0.0
 var _clock := 0.0
 var _hover_rect := Rect2()
+var _press_pointer := -1
+var _press_position := Vector2.ZERO
+var _press_action: Dictionary = {}
+var _drag_position := Vector2.ZERO
+var _drag_active := false
 
 
 func _ready() -> void:
@@ -35,11 +40,21 @@ func bind(rules: KitchenRules, tint: Color, soft_color: Color) -> void:
 	soft = soft_color
 	_notice = ""
 	_hover_rect = Rect2()
+	_clear_pointer()
 	queue_redraw()
 
 
 func set_paused(value: bool) -> void:
 	paused = value
+	if paused:
+		_clear_pointer()
+	queue_redraw()
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST]:
+		_clear_pointer()
+		queue_redraw()
 
 
 func show_notice(message: String, seconds: float = 1.8) -> void:
@@ -69,13 +84,13 @@ func _process(delta: float) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if paused or engine == null or str(engine.state.get("phase", "")) != "cooking":
+	if paused or engine == null or str(engine.state.get("phase", "")) != "cooking" or _blocked():
+		_clear_pointer()
 		return
 	get_viewport().set_input_as_handled()
 	var pointer := Vector2(-1, -1)
 	var pressed := false
 	var pointer_id := 0
-	var is_touch := false
 	if event is InputEventScreenTouch:
 		if event.device == InputEvent.DEVICE_ID_EMULATION:
 			return
@@ -83,34 +98,81 @@ func _gui_input(event: InputEvent) -> void:
 		pointer = event.position
 		pressed = event.pressed
 		pointer_id = event.index
-		is_touch = true
+	elif event is InputEventScreenDrag:
+		_last_touch_msec = Time.get_ticks_msec()
+		if _press_pointer == event.index:
+			_drag_position = event.position
+			if not _drag_active and _press_position.distance_to(event.position) > 12.0:
+				_drag_active = true
+			queue_redraw()
+		get_viewport().set_input_as_handled()
+		return
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if Time.get_ticks_msec() - _last_touch_msec < 500:
 			return
 		pointer = event.position
 		pressed = event.pressed
 	elif event is InputEventMouseMotion:
+		if _press_pointer == 0:
+			_drag_position = event.position
+			if not _drag_active and _press_position.distance_to(event.position) > 12.0:
+				_drag_active = true
+			queue_redraw()
+			return
 		_hover_rect = _action_rect_at(event.position)
 		queue_redraw()
 		return
 	else:
 		return
 	if pressed:
+		if _press_pointer >= 0:
+			return
+		_press_pointer = pointer_id
+		_press_position = pointer
+		_drag_position = pointer
+		_press_action = _action_at(pointer)
+		_drag_active = false
 		return
-	_activate_at(pointer, pointer_id, is_touch)
+	if _press_pointer != pointer_id:
+		return
+	var released_action := _action_at(pointer)
+	var should_emit := not _drag_active and _same_action(_press_action, released_action)
+	_clear_pointer()
+	if should_emit and not released_action.is_empty():
+		action_requested.emit(released_action)
 
 
-func _activate_at(position: Vector2, _pointer_id: int, _is_touch: bool) -> void:
+func _action_at(position: Vector2) -> Dictionary:
 	for index in _ingredient_rects.size():
 		if _ingredient_rects[index].grow(6.0).has_point(position):
-			action_requested.emit({"type": "grab", "ingredientId": _ingredient_ids[index]})
-			return
+			return {"type": "grab", "ingredientId": _ingredient_ids[index]}
 	for index in _tool_rects.size():
 		if _tool_rects[index].grow(6.0).has_point(position):
-			action_requested.emit({"type": "process", "toolId": _tool_ids[index]})
-			return
+			return {"type": "process", "toolId": _tool_ids[index]}
 	if _plate_rect.grow(6.0).has_point(position):
-		action_requested.emit({"type": "plate"})
+		return {"type": "plate"}
+	return {}
+
+
+func _same_action(first: Dictionary, second: Dictionary) -> bool:
+	return not first.is_empty() and JSON.stringify(first) == JSON.stringify(second)
+
+
+func _clear_pointer() -> void:
+	_press_pointer = -1
+	_press_position = Vector2.ZERO
+	_press_action = {}
+	_drag_position = Vector2.ZERO
+	_drag_active = false
+
+
+func _blocked() -> bool:
+	var owner := get_parent()
+	while owner != null:
+		if owner is NativeGameScreen:
+			return owner.is_input_blocked()
+		owner = owner.get_parent()
+	return false
 
 
 func _action_rect_at(position: Vector2) -> Rect2:
@@ -134,7 +196,19 @@ func _draw() -> void:
 	_draw_header()
 	_draw_recipe()
 	_draw_stations()
+	_draw_drag_ghost()
 	_draw_notice()
+
+
+func _draw_drag_ghost() -> void:
+	if not _drag_active or _press_action.is_empty():
+		return
+	var target := _action_at(_drag_position)
+	var valid := _same_action(_press_action, target)
+	var tint := accent if valid else Color("#b65a43")
+	draw_circle(_drag_position, 30.0, Color(tint, 0.15))
+	draw_arc(_drag_position, 30.0, 0.0, TAU, 40, tint, 3.0, true)
+	draw_circle(_drag_position, 8.0, tint)
 
 
 func _layout() -> void:

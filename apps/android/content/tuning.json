@@ -1,19 +1,5 @@
 {
   "schemaVersion": 1,
-  "ageBands": [
-    {
-      "maxAge": 7,
-      "difficulty": "easy"
-    },
-    {
-      "maxAge": 9,
-      "difficulty": "normal"
-    },
-    {
-      "maxAge": 12,
-      "difficulty": "challenge"
-    }
-  ],
   "games": {
     "math": {
       "kind": "quiz",

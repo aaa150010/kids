@@ -76,6 +76,9 @@ func create_session(context: Dictionary) -> Dictionary:
 		"active": {},
 		"bag": [],
 		"next": "",
+		"nextQueue": [],
+		"hold": "",
+		"holdUsed": false,
 		"score": 0,
 		"lines": 0,
 		"level": 1,
@@ -85,6 +88,8 @@ func create_session(context: Dictionary) -> Dictionary:
 		"perfectClears": 0,
 		"elapsed": 0.0,
 		"dropTimer": 0.0,
+		"lockTimer": 0.0,
+		"lockResets": 0,
 		"softDropping": false,
 		"config": config,
 		"winner": -1,
@@ -92,7 +97,7 @@ func create_session(context: Dictionary) -> Dictionary:
 		"reported": false,
 	}, true)
 	_refill_bag()
-	state.next = _take_bag()
+	_ensure_next_queue()
 	_spawn_piece()
 	_drop_accum = 0.0
 	return state
@@ -123,6 +128,8 @@ func handle_input(action: Dictionary) -> Dictionary:
 			return move_piece(str(action.get("dir", "")))
 		"rotate":
 			return rotate_piece(int(action.get("steps", 1)))
+		"hold":
+			return hold_piece()
 		"soft_drop":
 			return soft_drop()
 		"hard_drop":
@@ -153,6 +160,7 @@ func move_piece(direction: String) -> Dictionary:
 		return {"ok": true, "changed": false, "message": "这边是墙，换一边"}
 	active.x = x
 	state.active = active
+	_reset_lock_delay()
 	return {"ok": true, "changed": true, "event": "move", "dir": direction}
 
 
@@ -170,6 +178,7 @@ func rotate_piece(steps: int = 1) -> Dictionary:
 			active.rotation = rotation
 			active.x = int(active.get("x", 0)) + int(kick)
 			state.active = active
+			_reset_lock_delay()
 			return {"ok": true, "changed": true, "event": "rotate", "rotation": rotation}
 	return {"ok": true, "changed": false, "message": "这里转不开，先往旁边移一格"}
 
@@ -183,6 +192,26 @@ func soft_drop() -> Dictionary:
 	state.softDropping = false
 	_lock_piece()
 	return {"ok": true, "changed": true, "event": "lock"}
+
+
+func hold_piece() -> Dictionary:
+	if not _playing():
+		return {"ok": false, "changed": false, "message": "这一局已经结束了"}
+	if bool(state.get("holdUsed", false)):
+		return {"ok": false, "changed": false, "message": "这一块落地后，才能再用暂存块"}
+	var active: Dictionary = state.get("active", {})
+	if active.is_empty():
+		return {"ok": false, "changed": false, "message": "下一块积木还在准备"}
+	var current := str(active.get("kind", ""))
+	var held := str(state.get("hold", ""))
+	state.hold = current
+	state.active = {}
+	if held.is_empty():
+		_spawn_piece()
+	else:
+		_activate_kind(held)
+	state.holdUsed = true
+	return {"ok": true, "changed": true, "event": "hold", "kind": current}
 
 
 func hard_drop() -> Dictionary:
@@ -207,10 +236,16 @@ func tick(delta: float) -> bool:
 	while _drop_accum >= interval:
 		_drop_accum -= interval
 		if not _try_down(false):
-			_lock_piece()
 			break
 		if not _playing():
 			break
+	if _playing() and _grounded():
+		state.lockTimer = float(state.get("lockTimer", 0.0)) + clampf(delta, 0.0, 0.25)
+		if float(state.lockTimer) >= float(config.get("lockDelay", 0.46)):
+			_lock_piece()
+	else:
+		state.lockTimer = 0.0
+		state.lockResets = 0
 	state.softDropping = false
 	return true
 
@@ -304,6 +339,16 @@ func restore(value: Dictionary) -> bool:
 	state.level = maxi(1, _strict_int(state.get("level", 1)))
 	state.elapsed = maxf(0.0, float(state.get("elapsed", 0.0)))
 	state.dropTimer = 0.0
+	state.lockTimer = maxf(0.0, float(state.get("lockTimer", 0.0)))
+	state.lockResets = clampi(int(state.get("lockResets", 0)), 0, int(config.get("maxLockResets", 15)))
+	state.hold = str(state.get("hold", ""))
+	state.holdUsed = bool(state.get("holdUsed", false))
+	state.nextQueue = state.get("nextQueue", []) if state.get("nextQueue", []) is Array else []
+	if not state.hold.is_empty() and not str(state.hold) in KINDS:
+		return _reject()
+	for queued in state.nextQueue:
+		if not str(queued) in KINDS:
+			return _reject()
 	state.reported = bool(state.get("reported", false))
 	state.gameId = "tetris"
 	state.modeId = "arcade"
@@ -358,6 +403,8 @@ func _lock_piece() -> void:
 		state.score = int(state.score) + int(config.get("perfectClearBonus", 1200))
 	state.active = {}
 	_drop_accum = 0.0
+	state.lockTimer = 0.0
+	state.lockResets = 0
 	_spawn_piece()
 
 
@@ -402,16 +449,58 @@ func _is_board_empty() -> bool:
 
 
 func _spawn_piece() -> void:
-	if str(state.get("next", "")).is_empty():
-		_refill_bag()
-	var kind := str(state.get("next", _take_bag()))
-	state.next = _take_bag()
+	_ensure_next_queue()
+	var kind := str(state.get("next", "T"))
+	var queue: Array = state.get("nextQueue", [])
+	if not queue.is_empty():
+		queue.pop_front()
+	state.nextQueue = queue
+	_ensure_next_queue()
+	_activate_kind(kind)
+
+
+func _activate_kind(kind: String) -> void:
 	var rotation_count := _rotation_count(kind)
 	var rotation := int(random.generator.randi_range(0, rotation_count - 1))
 	var active := {"kind": kind, "rotation": rotation, "x": 3, "y": 0}
 	state.active = active
+	state.lockTimer = 0.0
+	state.lockResets = 0
+	state.holdUsed = false
 	if _collides(kind, rotation, 3, 0):
 		_finish("积木堆到顶端，本局结束")
+
+
+func _ensure_next_queue() -> void:
+	var queue: Array = state.get("nextQueue", []) if state.get("nextQueue", []) is Array else []
+	while queue.size() < 3:
+		if (state.get("bag", []) as Array).is_empty():
+			_refill_bag()
+		queue.append(_take_bag())
+	state.nextQueue = queue
+	state.next = str(queue[0])
+
+
+func _grounded() -> bool:
+	var active: Dictionary = state.get("active", {})
+	if active.is_empty():
+		return false
+	return _collides(
+		str(active.get("kind", "")),
+		int(active.get("rotation", 0)),
+		int(active.get("x", 0)),
+		int(active.get("y", 0)) + 1
+	)
+
+
+func _reset_lock_delay() -> void:
+	if not _grounded():
+		return
+	var resets := int(state.get("lockResets", 0))
+	if resets >= int(config.get("maxLockResets", 15)):
+		return
+	state.lockTimer = 0.0
+	state.lockResets = resets + 1
 
 
 func _collides(kind: String, rotation: int, x: int, y: int) -> bool:
@@ -493,6 +582,8 @@ func _sanitize_config(value: Variant, difficulty: String) -> Dictionary:
 		"linesPerLevel": clampi(int(table.get("linesPerLevel", source.get("linesPerLevel", 10))), 4, 30),
 		"perfectClearBonus": clampi(int(table.get("perfectClearBonus", source.get("perfectClearBonus", 1200))), 0, 5000),
 		"milestoneBonus": clampi(int(table.get("milestoneBonus", source.get("milestoneBonus", 200))), 0, 1000),
+		"lockDelay": clampf(float(table.get("lockDelay", source.get("lockDelay", 0.46))), 0.18, 0.80),
+		"maxLockResets": clampi(int(table.get("maxLockResets", source.get("maxLockResets", 15))), 0, 30),
 	}
 
 

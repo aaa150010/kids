@@ -7,7 +7,7 @@ const ROBOT_RULES := preload("res://src/games/robot_rules.gd")
 const SENTENCE_RULES := preload("res://src/games/sentence_rules.gd")
 const QUIZ_RULES := preload("res://src/games/quiz_rules.gd")
 
-const PLAYER := {"id":"remaining-a","name":"小探险家","age":8,"avatar":"🦊","color":"#4266a8"}
+const PLAYER := {"id":"remaining-a","name":"小探险家","avatar":"🦊","color":"#4266a8"}
 
 var failures: Array[String] = []
 
@@ -44,7 +44,7 @@ func _json(name: String) -> Variant:
 func _players(two: bool = false) -> Array:
 	var result := [PLAYER.duplicate(true)]
 	if two:
-		result.append({"id":"remaining-b","name":"小搭档","age":9,"avatar":"🐼","color":"#a35a2d"})
+		result.append({"id":"remaining-b","name":"小搭档","avatar":"🐼","color":"#a35a2d"})
 	return result
 
 

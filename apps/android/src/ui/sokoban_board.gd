@@ -316,7 +316,8 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		_last_touch_msec = Time.get_ticks_msec()
 		if event.pressed:
-			_begin_pointer(event.position, event.index)
+			if _press_index < 0:
+				_begin_pointer(event.position, event.index)
 		else:
 			_end_pointer(event.position, event.index, event.canceled)
 		accept_event()
@@ -328,7 +329,8 @@ func _gui_input(event: InputEvent) -> void:
 		if Time.get_ticks_msec() - _last_touch_msec < 500:
 			return
 		if event.pressed:
-			_begin_pointer(event.position, 0)
+			if _press_index < 0:
+				_begin_pointer(event.position, 0)
 		else:
 			_end_pointer(event.position, 0, false)
 		accept_event()
@@ -806,7 +808,7 @@ func _draw_turn_badge(font: Font, rect: Rect2) -> void:
 		var index := clampi(int(state.get("turn", 0)), 0, players_value.size() - 1)
 		if players_value[index] is Dictionary:
 			var player: Dictionary = players_value[index]
-			name = str(player.get("name", "小朋友"))
+			name = str(player.get("name", "玩家"))
 			tint = PlaygroundUI.color(str(player.get("color", accent.to_html(false))))
 	draw_style_box(
 		_cached_style("turn_" + tint.to_html(false), PlaygroundUI.mix(tint, Color.WHITE, 0.87), 14, PlaygroundUI.mix(tint, Color.WHITE, 0.48), 1),

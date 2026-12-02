@@ -19,6 +19,8 @@ const DIRECTION_VECTORS := {
 }
 const SOLUTION_LETTERS := {"u": "up", "d": "down", "l": "left", "r": "right"}
 const MAX_PATROL_STEPS := 24
+const PARTNER_ASSIST_MAX := 2
+const PARTNER_ASSIST_GOAL := 1
 const INVALID_INT := -2147483648
 
 var level_definition: Dictionary = {}
@@ -78,6 +80,9 @@ func create_session(context: Dictionary) -> Dictionary:
 		"moves": 0,
 		"hints": 0,
 		"patrolResets": 0,
+		"partnerAssistMax": PARTNER_ASSIST_MAX if mode == "classic" else 0,
+		"partnerAssistsUsed": 0,
+		"partnerGoalComplete": mode != "classic",
 		"turn": 0,
 		"lastMove": "",
 		"hintDirection": "",
@@ -109,6 +114,9 @@ func _empty_state(level_id: int, mode: String, message: String) -> Dictionary:
 		"moves": 0,
 		"hints": 0,
 		"patrolResets": 0,
+		"partnerAssistMax": 0,
+		"partnerAssistsUsed": 0,
+		"partnerGoalComplete": true,
 		"turn": 0,
 		"phase": "empty",
 		"loadError": message,
@@ -125,6 +133,8 @@ func handle_input(action: Dictionary) -> Dictionary:
 			return move(str(action.get("direction", "")))
 		"hint":
 			return hint()
+		"assist":
+			return partner_assist()
 		"restart":
 			return restart()
 	return {"ok": false, "message": "这个操作现在不能用"}
@@ -264,11 +274,28 @@ func hint() -> Dictionary:
 	var current := _cell(state.get("player", {}))
 	var positions := _solution_positions()
 	var found := -1
+	var preferred_index := mini(int(state.get("moves", 0)), maxi(0, positions.size() - 1))
 	for index in positions.size():
-		if _cell(positions[index]) == current:
+		if _cell(positions[index]) == current and (found < 0 or absi(index - preferred_index) < absi(found - preferred_index)):
 			found = index
-			break
 	var solution := _solution_directions()
+	if found == positions.size() - 1:
+		var final_used := int(state.get("partnerAssistsUsed", 0)) + 1
+		state.partnerAssistsUsed = final_used
+		state.partnerGoalComplete = final_used >= PARTNER_ASSIST_GOAL
+		state.hintDirection = ""
+		state.hintText = "伙伴确认终点安全，可以一起完成探险。"
+		state.lastEvent = "assist"
+		if _goal_ready():
+			_finish()
+		return {
+			"ok": true,
+			"event": "finished" if str(state.get("phase", "")) == "finished" else "assist",
+			"used": final_used,
+			"max": int(state.get("partnerAssistMax", PARTNER_ASSIST_MAX)),
+			"goalComplete": bool(state.get("partnerGoalComplete", false)),
+			"message": str(state.hintText),
+		}
 	if found < 0 or found >= solution.size():
 		state.hintDirection = ""
 		state.hintText = "这一步离开了作者路线。先回到检查点，再沿星徽的方向重新探路。"
@@ -295,6 +322,63 @@ func hint() -> Dictionary:
 	}
 
 
+func partner_assist() -> Dictionary:
+	if not is_cooperative():
+		return {"ok": false, "message": "伙伴指引只在双人探路中使用"}
+	if str(state.get("phase", "")) != "playing":
+		return {"ok": false, "message": "这一局现在不能使用伙伴指引"}
+	if not partner_assist_available():
+		return {"ok": false, "message": "等玩家二行动时，再由伙伴选择安全指引"}
+	if bool(state.get("partnerGoalComplete", false)):
+		return {
+			"ok": true,
+			"event": "assist_ready",
+			"used": int(state.get("partnerAssistsUsed", 0)),
+			"max": int(state.get("partnerAssistMax", PARTNER_ASSIST_MAX)),
+			"goalComplete": true,
+			"message": "伙伴目标已经完成，可以一起向终点前进",
+		}
+	if int(state.get("partnerAssistsUsed", 0)) >= int(state.get("partnerAssistMax", PARTNER_ASSIST_MAX)):
+		return {"ok": false, "message": "这一局的伙伴指引次数已经用完"}
+	var current := _cell(state.get("player", {}))
+	var positions := _solution_positions()
+	var found := -1
+	var preferred_index := mini(int(state.get("moves", 0)), maxi(0, positions.size() - 1))
+	for index in positions.size():
+		if _cell(positions[index]) == current and (found < 0 or absi(index - preferred_index) < absi(found - preferred_index)):
+			found = index
+	var solution := _solution_directions()
+	if found < 0 or found >= solution.size():
+		state.hintDirection = ""
+		state.hintText = "当前位置不在作者路线上，先回到附近的安全格，伙伴才能为你指路。"
+		return {"ok": false, "message": state.hintText}
+	var direction := str(solution[found])
+	var used := int(state.get("partnerAssistsUsed", 0)) + 1
+	state.partnerAssistsUsed = used
+	state.partnerGoalComplete = used >= PARTNER_ASSIST_GOAL
+	state.hintDirection = direction
+	state.hintText = "伙伴发现前面安全，下一格向%s走。" % str(DIRECTION_NAMES.get(direction, ""))
+	state.lastEvent = "assist"
+	return {
+		"ok": true,
+		"event": "assist",
+		"direction": direction,
+		"directionName": str(DIRECTION_NAMES.get(direction, "")),
+		"used": used,
+		"max": int(state.get("partnerAssistMax", PARTNER_ASSIST_MAX)),
+		"goalComplete": bool(state.get("partnerGoalComplete", false)),
+		"message": str(state.hintText),
+	}
+
+
+func partner_assist_available() -> bool:
+	if not is_cooperative() or str(state.get("phase", "")) != "playing" or bool(state.get("partnerGoalComplete", false)):
+		return false
+	if int(state.get("turn", 0)) == 1:
+		return true
+	return _cell(state.get("player", {})) == _cell(level_definition.get("goal", {}))
+
+
 func restart() -> Dictionary:
 	if str(state.get("phase", "")) == "empty":
 		return {"ok": false, "message": str(state.get("loadError", "这一张迷宫还没有准备好"))}
@@ -309,6 +393,9 @@ func restart() -> Dictionary:
 	state.moves = 0
 	state.hints = 0
 	state.patrolResets = 0
+	state.partnerAssistMax = PARTNER_ASSIST_MAX if is_cooperative() else 0
+	state.partnerAssistsUsed = 0
+	state.partnerGoalComplete = not is_cooperative()
 	state.turn = 0
 	state.lastMove = ""
 	state.hintDirection = ""
@@ -359,6 +446,9 @@ func result() -> Dictionary:
 		"parMoves": int(level_definition.get("parMoves", 0)),
 		"hints": int(state.get("hints", 0)),
 		"patrolResets": int(state.get("patrolResets", 0)),
+		"partnerAssistsUsed": int(state.get("partnerAssistsUsed", 0)),
+		"partnerAssistMax": int(state.get("partnerAssistMax", PARTNER_ASSIST_MAX)),
+		"partnerGoalComplete": bool(state.get("partnerGoalComplete", false)),
 		"keys": state.get("keysCollected", []).size(),
 		"starsCollected": state.get("starsCollected", []).size(),
 		"levelId": int(state.get("levelId", 1)),
@@ -468,6 +558,22 @@ func restore(value: Dictionary) -> bool:
 		state[field] = field_value
 	if int(state.turn) > (1 if mode == "classic" else 0):
 		return _reject_restore()
+	var expected_assist_max := PARTNER_ASSIST_MAX if mode == "classic" else 0
+	var assist_max := _int_value(state.get("partnerAssistMax", expected_assist_max), expected_assist_max)
+	var assists_used := _int_value(state.get("partnerAssistsUsed", 0), 0)
+	if assist_max != expected_assist_max or assists_used < 0 or assists_used > assist_max:
+		return _reject_restore()
+	state.partnerAssistMax = assist_max
+	state.partnerAssistsUsed = assists_used
+	var expected_partner_complete := mode != "classic" or assists_used >= PARTNER_ASSIST_GOAL
+	if state.has("partnerGoalComplete"):
+		if not state.get("partnerGoalComplete") is bool:
+			return _reject_restore()
+		if bool(state.get("partnerGoalComplete")) != expected_partner_complete:
+			return _reject_restore()
+		state.partnerGoalComplete = expected_partner_complete
+	else:
+		state.partnerGoalComplete = expected_partner_complete or phase == "finished"
 	var last_move := str(state.get("lastMove", ""))
 	if not last_move.is_empty() and not last_move in DIRECTIONS:
 		return _reject_restore()
@@ -531,7 +637,11 @@ func goal_ready() -> bool:
 func _goal_ready() -> bool:
 	if state.get("keysCollected", []).size() < key_total():
 		return false
-	return state.get("starsCollected", []).size() >= required_stars()
+	if state.get("starsCollected", []).size() < required_stars():
+		return false
+	if is_cooperative() and not bool(state.get("partnerGoalComplete", false)):
+		return false
+	return true
 
 
 func _goal_locked_message() -> String:
@@ -542,6 +652,8 @@ func _goal_locked_message() -> String:
 		parts.append("还差 %s 把钥匙" % missing_keys)
 	if missing_stars > 0:
 		parts.append("还差 %s 颗星徽" % missing_stars)
+	if is_cooperative() and not bool(state.get("partnerGoalComplete", false)):
+		parts.append("伙伴还差一次安全指引")
 	return "终点小门还没亮：%s。" % "、".join(parts)
 
 

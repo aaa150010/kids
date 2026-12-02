@@ -88,17 +88,15 @@ func _show_map() -> void:
 	_result_visible = false
 	field = null
 	portrait = null
+	set_game_tools(null)
+	set_stage_status("")
 	Speech.stop()
 	PlaygroundUI.clear(content_root)
-	var heading := HBoxContainer.new()
-	heading.add_theme_constant_override("separation", 12)
-	var title := PlaygroundUI.label("小鳄鱼的地下水世界", 32, accent, 700, true)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	heading.add_child(title)
-	heading.add_child(PlaygroundUI.semantic_icon_button("favorite", "收藏", accent, _show_collections, "soft"))
-	heading.add_child(PlaygroundUI.semantic_icon_button("rules", "怎么玩", accent, show_help, "soft"))
-	content_root.add_child(heading)
-	var source_note := PlaygroundUI.label(_catalog_note(), 18, PlaygroundUI.INK_SOFT, 500, true)
+	var map_tools := HFlowContainer.new()
+	map_tools.alignment = FlowContainer.ALIGNMENT_CENTER
+	map_tools.add_child(PlaygroundUI.semantic_icon_button("favorite", "收藏册", accent, _show_collections, "soft", 17))
+	set_game_tools(map_tools)
+	var source_note := PlaygroundUI.label(_catalog_note(), 15, PlaygroundUI.INK_SOFT, 500, true)
 	content_root.add_child(source_note)
 	if not engine.available():
 		var notice := PlaygroundUI.panel(Color("#fff9ed"), 18, Color("#d9c9a8"), 2)
@@ -194,17 +192,7 @@ func _level_card(level: Dictionary, samples: bool) -> Control:
 
 
 func _level_unlocked(identifier: String) -> bool:
-	for index in _levels.size():
-		var level := _levels[index]
-		if str(level.id) != identifier:
-			continue
-		if index == 0 or bool(level.get("unlocked", false)):
-			return true
-		var previous := _levels[index - 1]
-		if _is_sample(previous) != _is_sample(level):
-			return true
-		return bool(_progress().get("levels", {}).get(str(previous.id), {}).get("cleared", false))
-	return false
+	return _levels.any(func(level): return str(level.get("id", "")) == identifier)
 
 
 func _open_level_options(level: Dictionary) -> void:
@@ -239,7 +227,7 @@ func _request_start(level: Dictionary, variant: String) -> void:
 		_save("继续引水")
 		return
 	if str(engine.state.get("phase", "")) in ["ready", "playing"]:
-		var body := PlaygroundUI.label("当前水流已经保存。进入另一个关卡后，本局水流会重新开始，已收集的通关成绩继续保留。", 20, PlaygroundUI.INK, 500, true)
+		var body := PlaygroundUI.label("进入另一个关卡后，本局水流会重新开始。所有关卡始终可以挑战。", 20, PlaygroundUI.INK, 500, true)
 		open_modal("换一个地下水世界？", body, [
 			{"text": "继续本关", "icon": "continue", "kind": "soft", "callback": func(): _close_top_modal(); _build_board()},
 			{"text": "进入新关", "icon": "next", "kind": "primary", "callback": func(): _close_top_modal(); _start_level(level, variant)},
@@ -332,9 +320,10 @@ func _build_board() -> void:
 	_hint_label = PlaygroundUI.label("", 18, PlaygroundUI.INK_SOFT, 500, true)
 	right.add_child(_hint_label)
 	right.add_child(PlaygroundUI.semantic_icon_button("hint", "分步提示", accent, _hint, "soft", 21))
-	var tool_row := HBoxContainer.new()
-	tool_row.add_theme_constant_override("separation", 10)
-	content_root.add_child(tool_row)
+	var tool_row := HFlowContainer.new()
+	tool_row.add_theme_constant_override("h_separation", 10)
+	tool_row.add_theme_constant_override("v_separation", 6)
+	set_game_tools(tool_row)
 	_tool_buttons.clear()
 	for kind in ["vacuum", "dropper", "absorber"]:
 		var button := PlaygroundUI.semantic_icon_button("game", str(TOOL_NAMES[kind]), accent, func(): _select_tool(kind), "soft", 20)

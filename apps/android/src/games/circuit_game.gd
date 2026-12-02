@@ -8,12 +8,10 @@ const FALLBACK_SOFT := "#f6e7d9"
 const SINGLE_LEVEL_COUNT := 24
 const COOP_LEVEL_COUNT := 8
 const BAND_LABELS := {"easy": "轻松小台", "normal": "标准工作台", "challenge": "挑战检修台"}
-const BAND_AGES := {"easy": "推荐 6–7 岁", "normal": "推荐 7–9 岁", "challenge": "推荐 10–12 岁"}
+const BAND_NOTES := {"easy": "单回路", "normal": "多开关", "challenge": "并联工作台"}
 
 var engine := CircuitRules.new()
 var board: CircuitBoard
-var status: Label
-var status_icon: Control
 var view := "map"
 var soft_accent := Color(FALLBACK_SOFT)
 var _levels_cache: Array = []
@@ -34,30 +32,9 @@ func _ready() -> void:
 	if mode_id not in ["adventure", "classic"]:
 		mode_id = "classic" if players.size() == 2 else "adventure"
 	levels_loaded()
-	SaveStore.set_context(game_id, mode_id, players.map(func(player): return str(player.id)))
 	build_shell()
-	var stored := SaveStore.load_state(game_id, players.map(func(player): return str(player.id)))
-	var had_stored := not stored.is_empty()
-	stored.modeId = mode_id
-	if stored.get("players") is Array and engine.restore(stored):
-		players = engine.state.players.duplicate(true)
-		level_id = int(engine.state.get("levelId", 1))
-		view = str(engine.state.get("view", "board"))
-		if engine.state.phase == "finished" and not bool(stored.get("resume", true)):
-			_show_map()
-		elif view == "map":
-			_show_map()
-		else:
-			_build_board()
-			_refresh()
-	else:
-		engine.state = {}
-		var recovery_level := int(stored.get("levelId", 0)) if had_stored else 0
-		if recovery_level >= 1 and recovery_level <= _level_count():
-			if _start_level(recovery_level, int(stored.get("retries", 0))):
-				show_toast("上次的安全电路存档不完整，已从第 %s 关开头重新开始。" % recovery_level, 3.0)
-		else:
-			_show_map()
+	engine.state = {}
+	_show_map()
 
 
 func _show_initial_resume_pause() -> void:
@@ -120,6 +97,8 @@ func _show_map() -> void:
 	_result_visible = false
 	Speech.stop()
 	board = null
+	set_game_tools(null)
+	set_stage_status("")
 	PlaygroundUI.clear(content_root)
 	var levels := _levels_for_mode()
 	if levels.is_empty():
@@ -131,31 +110,11 @@ func _show_map() -> void:
 		empty.add_child(empty_box)
 		content_root.add_child(empty)
 		return
-	var heading := HBoxContainer.new()
-	heading.add_theme_constant_override("separation", 12)
-	var title := PlaygroundUI.label("今天拧哪一颗小螺丝？" if mode_id == "adventure" else "两个人修哪一条电路？", 30, accent, 700, true)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	heading.add_child(title)
-	heading.add_child(PlaygroundUI.chip("%s 关" % levels.size(), accent))
-	heading.add_child(PlaygroundUI.semantic_icon_button("rules", "怎么玩", accent, show_help, "soft"))
-	content_root.add_child(heading)
-	var mode_copy := ""
-	if mode_id == "classic":
-		if players.size() >= 2:
-			mode_copy = "%s 和 %s 一起看着同一块电路板。每转一次导线或扳一次开关，就换另一位小伙伴。" % [
-				str(players[0].get("name", "小朋友")),
-				str(players[1].get("name", "小伙伴")),
-			]
-		else:
-			mode_copy = "两人共享同一块安全电路，轮流转动导线和开关，不比较输赢。"
-	else:
-		mode_copy = "从 3 伏玩具电池出发，接通灯泡、风扇和蜂鸣器。每一段都接好，这一关就完成。"
-	content_root.add_child(PlaygroundUI.label(mode_copy, 18, PlaygroundUI.INK_SOFT, 500, true))
 	var browser := GameBrowser.new()
 	browser.configure(_map_entries(levels), {
 		"accent": accent,
-		"title": "安全电路地图",
-		"subtitle": "点导线转 90°，点开关合上或断开。断开的接头会亮起提示。",
+		"title": "今天修哪一条电路？" if mode_id == "adventure" else "两个人修哪一条电路？",
+		"subtitle": "从 3 伏玩具电池出发，转导线、扳开关，接通灯泡、风扇和蜂鸣器。" if mode_id == "adventure" else "两个人共享同一块电路板，轮流转动导线和开关。",
 	})
 	browser.entry_selected.connect(func(number: Variant): _choose_level(int(number)))
 	content_root.add_child(browser)
@@ -176,7 +135,7 @@ func _map_entries(levels: Array) -> Array:
 		entries.append({
 			"id": number,
 			"title": str(level.get("title", "安全电路")),
-			"subtitle": "%s · %s" % [str(BAND_LABELS.get(band, band)), str(BAND_AGES.get(band, ""))],
+			"subtitle": "%s · %s" % [str(BAND_LABELS.get(band, band)), str(BAND_NOTES.get(band, ""))],
 			"locked": not unlocked,
 			"stars": stars,
 			"in_progress": in_progress,
@@ -185,18 +144,11 @@ func _map_entries(levels: Array) -> Array:
 
 
 func _level_unlocked(number: int) -> bool:
-	if mode_id == "classic":
-		return true
-	if players.is_empty():
-		return false
-	return SaveStore.level_unlocked(str(players[0].id), game_id, number, mode_id)
+	return number >= 1 and number <= _level_count()
 
 
 func _level_stars(number: int) -> int:
-	var stars := 0
-	for player in players:
-		stars = maxi(stars, int(SaveStore.learning(str(player.id), game_id, mode_id).stars.get(str(number), 0)))
-	return clampi(stars, 0, 3)
+	return 0
 
 
 func _can_resume_level(number: int) -> bool:
@@ -268,17 +220,6 @@ func _speak_level_intro() -> void:
 func _build_board() -> void:
 	view = "board"
 	PlaygroundUI.clear(content_root)
-	var status_row := HBoxContainer.new()
-	status_row.add_theme_constant_override("separation", 10)
-	status_icon = ArtLibrary.semantic_picture("hint", "ui", Vector2(28, 28))
-	status_row.add_child(status_icon)
-	status = PlaygroundUI.label("", 18, PlaygroundUI.INK, 600, true)
-	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	status.custom_minimum_size.y = 45
-	status_row.add_child(status)
-	var goal_chip := PlaygroundUI.chip("第 %s 关 · %s" % [level_id, engine.level_title()], accent)
-	status_row.add_child(goal_chip)
-	content_root.add_child(status_row)
 	board = CircuitBoard.new()
 	board.accent = accent
 	board.soft = soft_accent
@@ -288,14 +229,6 @@ func _build_board() -> void:
 	board.hint_requested.connect(_hint)
 	content_root.add_child(board)
 	board.bind(engine)
-	_on_immersive_changed(immersive)
-
-
-func _on_immersive_changed(_value: bool) -> void:
-	if status != null and is_instance_valid(status):
-		status.show()
-	if status_icon != null and is_instance_valid(status_icon):
-		status_icon.show()
 
 
 func _on_part_tapped(index: int) -> void:
@@ -371,21 +304,15 @@ func _refresh() -> void:
 		]
 	if engine.is_cooperative() and str(engine.state.get("phase", "")) == "playing":
 		headline = "轮到 %s · %s" % [_player_name(engine.current_player_index()), headline]
-	status.text = headline
+	set_stage_status("第 %s 关 · %s ｜ %s" % [level_id, engine.level_title(), headline])
 	if str(engine.state.get("phase", "")) == "finished" and not _result_visible:
 		call_deferred("_show_result")
 
 
 func _player_name(index: int) -> String:
 	if index >= 0 and index < players.size():
-		return str(players[index].get("name", "小朋友"))
-	return "小朋友"
-
-
-func _extra_topbar_actions(row: HBoxContainer) -> void:
-	var rules := PlaygroundUI.button("规则", accent, show_game_rules, "soft")
-	rules.custom_minimum_size = Vector2(72, 48)
-	row.add_child(rules)
+		return str(players[index].get("name", "玩家"))
+	return "玩家"
 
 
 func show_game_rules() -> void:
@@ -573,13 +500,13 @@ func _show_result() -> void:
 			"kind": "primary",
 			"callback": func(): Speech.stop_owner("circuit-result"); _close_all_game_dialogs(); back_requested.emit(),
 		})
-	open_modal("电路小工坊完成", body, actions, SaveStore.save_status_text())
+	open_modal("电路小工坊完成", body, actions, "成绩只保留在本局")
 	SfxMap.play(&"win")
 	FeedbackKit.haptic(14)
 	var spoken := engine.level_explanation()
 	if mode_id == "classic" and players.size() >= 2:
 		spoken = "%s和%s一起把安全电路接通啦。%s" % [
-			str(players[0].get("name", "小朋友")),
+			str(players[0].get("name", "玩家")),
 			str(players[1].get("name", "小伙伴")),
 			engine.level_explanation(),
 		]
@@ -589,39 +516,10 @@ func _show_result() -> void:
 func _record_completion_if_needed() -> bool:
 	if engine.state.is_empty() or str(engine.state.get("phase", "")) != "finished":
 		return false
-	if bool(engine.state.get("reported", false)):
-		return false
-	var stars := int(engine.state.get("stars", engine.stars()))
-	var all_recorded := true
-	for index in players.size():
-		var player_id := str(players[index].id)
-		SaveStore.complete_level(player_id, game_id, level_id, stars, mode_id)
-		var recorded := SaveStore.record_outcome(
-			player_id,
-			game_id,
-			"win" if mode_id == "adventure" else "played",
-			stars,
-			engine.goal_count(),
-			engine.goal_count(),
-			{"science": {"correct": engine.goal_count(), "answered": engine.goal_count()}},
-			str(engine.state.get("sessionId", "circuit"))
-		)
-		if not recorded:
-			all_recorded = false
-	if all_recorded:
-		engine.state.reported = true
-	return all_recorded
+	engine.state.reported = true
+	return true
 
 
-func _save(note: String = "实时自动保存电路进度", resume: bool = true) -> void:
-	if engine.state.is_empty() or players.is_empty():
-		return
-	_record_completion_if_needed()
-	engine.state.view = view
-	SaveStore.save_state(
-		game_id,
-		str(players[0].id),
-		engine.snapshot(),
-		note,
-		resume and str(engine.state.get("phase", "")) == "playing" and view in ["board", "map"]
-	)
+func _save(_note: String = "实时自动保存电路进度", _resume: bool = true) -> void:
+	if not engine.state.is_empty():
+		engine.state.view = view

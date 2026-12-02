@@ -9,7 +9,7 @@ const FALLBACK_ACCENT := "#b35f36"
 const FALLBACK_SOFT := "#f7e7dc"
 const BREAKOUT_VERSION := 1
 const BAND_LABELS := {"easy": "轻松", "normal": "标准", "challenge": "挑战"}
-const BAND_AGES := {"easy": "推荐 6–7 岁", "normal": "推荐 7–9 岁", "challenge": "推荐 10–12 岁"}
+const BAND_NOTES := {"easy": "入门练习", "normal": "标准挑战", "challenge": "高手挑战"}
 const FALLBACK_MODES := {
 	"adventure": {"id": "adventure", "name": "砖堡闯关", "player_range": [1, 1], "description": "18 座固定砖堡，挡板接球、砖块和道具"},
 	"classic": {"id": "classic", "name": "双人守护", "player_range": [2, 2], "description": "两块挡板一起守护小球，共享爱心与进度"},
@@ -150,21 +150,9 @@ func _show_map() -> void:
 	Speech.stop()
 	view = "map"
 	_result_visible = false
+	set_game_tools(null)
+	set_stage_status("")
 	PlaygroundUI.clear(content_root)
-	var heading := HBoxContainer.new()
-	heading.add_theme_constant_override("separation", 12)
-	var copy := VBoxContainer.new()
-	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	copy.add_theme_constant_override("separation", 2)
-	copy.add_child(PlaygroundUI.label("砖块城堡大门", 30, accent, 700, true))
-	var subtitle := "拖动挡板接住小球，敲下彩色砖块，守住每一颗爱心。"
-	if mode_id == "classic":
-		subtitle = "两位小朋友各守一块挡板，共享砖块、分数和爱心，不比较输赢。"
-	copy.add_child(PlaygroundUI.label(subtitle, 18, PlaygroundUI.INK_SOFT, 500, true))
-	heading.add_child(copy)
-	heading.add_child(PlaygroundUI.chip("18 座砖堡" if mode_id == "adventure" else "6 座双人砖堡", accent))
-	heading.add_child(PlaygroundUI.semantic_icon_button("rules", "怎么玩", accent, show_help, "soft"))
-	content_root.add_child(heading)
 	if not _catalog_issues.is_empty():
 		var warning := PlaygroundUI.panel(PlaygroundUI.mix(soft_accent, Color.WHITE, 0.28), 16, PlaygroundUI.mix(accent, Color.WHITE, 0.45), 1)
 		warning.add_child(PlaygroundUI.label("砖堡图纸有 %s 处需要检查，暂时只显示可玩的城堡。" % _catalog_issues.size(), 16, PlaygroundUI.INK_SOFT, 600, true))
@@ -187,7 +175,7 @@ func _show_map() -> void:
 			"title": str(entry.get("title", "砖块城堡")),
 			"subtitle": "%s · %s" % [
 				str(BAND_LABELS.get(str(entry.get("band", "")), "轻松")),
-				str(BAND_AGES.get(str(entry.get("band", "")), "")),
+				str(BAND_NOTES.get(str(entry.get("band", "")), "")),
 			],
 			"locked": not _level_unlocked(number),
 			"stars": _star_count(number),
@@ -197,7 +185,7 @@ func _show_map() -> void:
 	browser.configure(entries, {
 		"accent": accent,
 		"title": "选择一座砖块城堡",
-		"subtitle": "每座城堡的砖墙都固定，接住小球再找下一处缺口。",
+		"subtitle": "拖动挡板接住小球，敲下彩色砖块，守住每一颗爱心。",
 	})
 	browser.entry_selected.connect(func(number: Variant): _choose_level(int(number)))
 	content_root.add_child(browser)
@@ -237,7 +225,7 @@ func _resume_level(number: int) -> void:
 
 func _start_level(number: int, announce: bool = true) -> bool:
 	if players.is_empty():
-		show_toast("先选择小朋友，再来守护砖堡。")
+		show_toast("砖堡还没有准备好，请返回大厅重新选择玩法。")
 		return false
 	var entry := _level_for(number)
 	if entry.is_empty():
@@ -425,7 +413,7 @@ func _show_result() -> void:
 	if not success:
 		title_text = "爱心用完啦，再看看落点"
 	elif mode_id == "classic" and players.size() >= 2:
-		title_text = "两位小朋友一起守住了砖堡！"
+		title_text = "两位玩家一起守住了砖堡！"
 	var title := PlaygroundUI.label(title_text, 27, accent, 700, true)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.add_child(title)
@@ -474,7 +462,7 @@ func _show_result() -> void:
 	var spoken := "砖块城堡完成，获得 %s 颗评价星。" % int(summary.get("stars", 0)) if success else "这一座砖堡还没有完成，再试一次就会更熟练。"
 	if success and mode_id == "classic" and players.size() >= 2:
 		spoken = "%s和%s一起守住了砖块城堡。" % [
-			str(players[0].get("name", "小朋友")),
+			str(players[0].get("name", "玩家一")),
 			str(players[1].get("name", "小伙伴")),
 		]
 	Speech.speak(spoken, "breakout-result")
@@ -515,7 +503,7 @@ func _confirm_restart() -> void:
 		_close_pause_tools()
 		show_toast("先选一座砖块城堡，再重新开始。")
 		return
-	var text := PlaygroundUI.label("本关会回到最初的砖墙；其他城堡、已获得星星和儿童档案不会受影响。", 19, PlaygroundUI.INK_SOFT, 500, true)
+	var text := PlaygroundUI.label("本关会回到最初的砖墙。所有城堡始终开放，退出后不会保留本局成绩。", 19, PlaygroundUI.INK_SOFT, 500, true)
 	open_modal("重开这一关？", text, [
 		{"text": "继续这局", "icon": "back", "kind": "soft", "callback": func(): _close_top_modal()},
 		{"text": "重新开始", "icon": "restart", "kind": "primary", "callback": _restart_from_confirm},
@@ -543,7 +531,7 @@ func show_help() -> void:
 		"按住并左右拖动挡板，让小球落在挡板中央。",
 		"小球碰到砖块会反弹；把全部砖块敲下来，就完成这一座城堡。",
 		"接住道具会有宽挡板、慢球或额外爱心，失效前尽快用上。",
-		"双人守护时，左边小朋友管左半场，右边小朋友管右半场，共享爱心和进度。",
+		"双人守护时，左边玩家管左半场，右边玩家管右半场，共享爱心和进度。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 12)

@@ -1,7 +1,7 @@
 class_name SentenceRules
 extends GameSession
 
-const VERSION := 1
+const VERSION := 2
 const STATION_SENTENCE_COUNT := 5
 const BANDS := ["easy", "normal", "challenge"]
 const BAND_RANGES := {
@@ -27,6 +27,7 @@ func create_session(context: Dictionary) -> Dictionary:
 	var station: Dictionary = station_input.duplicate(true)
 	var sentences: Array = station.sentences
 	var first: Dictionary = sentences[0]
+	var punctuation := _punctuation_data(first)
 	state.merge({
 		"sentenceTrainVersion": VERSION,
 		"view": "play",
@@ -41,6 +42,9 @@ func create_session(context: Dictionary) -> Dictionary:
 		"sentence": first.duplicate(true),
 		"placedIds": [],
 		"trayIds": _tray_order(first),
+		"punctuationChoice": "",
+		"punctuationOptions": punctuation.options,
+		"expectedPunctuation": punctuation.expected,
 		"turn": 0,
 		"correctCount": 0,
 		"wrongCount": 0,
@@ -98,6 +102,15 @@ func restore(value: Dictionary) -> bool:
 	var source_sentence: Dictionary = sentences[sentence_index]
 	if JSON.stringify(sentence) != JSON.stringify(source_sentence):
 		return false
+	var punctuation := _punctuation_data(sentence)
+	var options_value: Variant = state.get("punctuationOptions", [])
+	if not options_value is Array or options_value != punctuation.options:
+		return false
+	if str(state.get("expectedPunctuation", "")) != str(punctuation.expected):
+		return false
+	var punctuation_choice := str(state.get("punctuationChoice", ""))
+	if not punctuation_choice.is_empty() and not (punctuation_choice in punctuation.options):
+		return false
 	if str(state.get("view", "play")) not in ["map", "play"]:
 		return false
 	var chunks: Array = sentence.get("chunks", [])
@@ -130,6 +143,8 @@ func restore(value: Dictionary) -> bool:
 		return false
 	if phase in ["feedback", "station_result"] and placed_ids.size() != chunks.size():
 		return false
+	if phase in ["feedback", "station_result"] and punctuation_choice != punctuation.expected:
+		return false
 	var judgement: Variant = state.get("judgement", {})
 	if not judgement is Dictionary:
 		return false
@@ -139,6 +154,8 @@ func restore(value: Dictionary) -> bool:
 			return false
 	else:
 		if not _valid_judgement(judgement_map, sentence, placed_ids):
+			return false
+		if punctuation_choice != str(judgement_map.get("attemptPunctuation", "")):
 			return false
 	var correct_count := _integer(state.get("correctCount", -1))
 	var wrong_count := _integer(state.get("wrongCount", -1))
@@ -265,6 +282,18 @@ func remove_chunk(chunk_id: String) -> Dictionary:
 	return {"ok": true, "removedIndex": placed_index}
 
 
+func select_punctuation(mark: String) -> Dictionary:
+	if str(state.get("phase", "")) != "playing":
+		return {"ok": false, "message": "先看完这一句，再继续接车厢。"}
+	var options: Array = state.get("punctuationOptions", [])
+	if mark.is_empty() or not (mark in options):
+		return {"ok": false, "message": "这张标点卡不在这里。"}
+	state.punctuationChoice = mark
+	if _is_coop():
+		state.turn = 1 - clampi(_integer(state.get("turn", 0)), 0, 1)
+	return {"ok": true, "punctuation": mark, "turn": int(state.get("turn", 0))}
+
+
 func submit() -> Dictionary:
 	if str(state.get("phase", "")) != "playing":
 		return {"ok": false, "message": "这一句已经排好了。"}
@@ -273,12 +302,17 @@ func submit() -> Dictionary:
 	var placed_ids: Array = state.get("placedIds", [])
 	if placed_ids.size() != chunks.size():
 		return {"ok": false, "message": "把词卡都接上车，再点完成句子。"}
+	var punctuation := str(state.get("punctuationChoice", ""))
+	var options: Array = state.get("punctuationOptions", [])
+	if punctuation.is_empty() and not options.is_empty():
+		return {"ok": false, "message": "最后选一张句末标点卡。"}
 	var attempt_text := _sentence_text(sentence, placed_ids)
-	var correct := _matches_accepted(sentence, placed_ids)
+	var correct := _matches_accepted(sentence, placed_ids) and punctuation == str(state.get("expectedPunctuation", ""))
 	var judgement := {
 		"correct": correct,
 		"attemptOrder": placed_ids.duplicate(),
-		"attemptText": attempt_text,
+		"attemptText": attempt_text + punctuation,
+		"attemptPunctuation": punctuation,
 		"fullSentence": str(sentence.get("fullSentence", "")),
 		"explanation": str(sentence.get("explanation", "")),
 	}
@@ -293,7 +327,8 @@ func submit() -> Dictionary:
 		"sentenceId": str(sentence.get("id", "")),
 		"correct": correct,
 		"attemptOrder": placed_ids.duplicate(),
-		"attemptText": attempt_text,
+		"attemptText": attempt_text + punctuation,
+		"attemptPunctuation": punctuation,
 	})
 	state.history = history
 	return {
@@ -301,7 +336,7 @@ func submit() -> Dictionary:
 		"correct": correct,
 		"fullSentence": str(sentence.get("fullSentence", "")),
 		"explanation": str(sentence.get("explanation", "")),
-		"attemptText": attempt_text,
+		"attemptText": attempt_text + punctuation,
 		"correctCount": int(state.correctCount),
 		"wrongCount": int(state.wrongCount),
 		"last": int(state.get("sentenceIndex", 0)) >= int(state.get("sentenceCount", 0)) - 1,
@@ -333,6 +368,10 @@ func next_sentence() -> Dictionary:
 	state.sentence = next_sentence_value.duplicate(true)
 	state.placedIds = []
 	state.trayIds = _tray_order(next_sentence_value)
+	var punctuation := _punctuation_data(next_sentence_value)
+	state.punctuationChoice = ""
+	state.punctuationOptions = punctuation.options
+	state.expectedPunctuation = punctuation.expected
 	state.judgement = {}
 	state.phase = "playing"
 	state.reason = ""
@@ -353,6 +392,8 @@ func handle_input(action: Dictionary) -> Dictionary:
 			return move_chunk_to(str(action.get("chunkId", "")), _integer(action.get("index", -1)))
 		"remove_chunk":
 			return remove_chunk(str(action.get("chunkId", "")))
+		"select_punctuation":
+			return select_punctuation(str(action.get("mark", "")))
 		"submit":
 			return submit()
 		"next":
@@ -415,6 +456,15 @@ func full_sentence() -> String:
 	return str(state.get("sentence", {}).get("fullSentence", ""))
 
 
+func punctuation_options() -> Array:
+	var options: Array = state.get("punctuationOptions", [])
+	return options.duplicate()
+
+
+func selected_punctuation() -> String:
+	return str(state.get("punctuationChoice", ""))
+
+
 func explanation() -> String:
 	return str(state.get("sentence", {}).get("explanation", ""))
 
@@ -433,6 +483,21 @@ func _tray_order(sentence: Dictionary) -> Array:
 		var first: Variant = shuffled.pop_front()
 		shuffled.append(first)
 	return shuffled
+
+
+func _punctuation_data(sentence: Dictionary) -> Dictionary:
+	var full_text := str(sentence.get("fullSentence", "")).strip_edges()
+	var expected := ""
+	if not full_text.is_empty():
+		var last := full_text.substr(full_text.length() - 1, 1)
+		if last in ["。", "！", "？", "!", "?"]:
+			expected = "？" if last in ["？", "?"] else "！" if last in ["！", "!"] else "。"
+	if expected.is_empty():
+		return {"expected": "", "options": []}
+	var options := ["。", "？", "！"]
+	if expected not in options:
+		options.append(expected)
+	return {"expected": expected, "options": options}
 
 
 func _is_coop() -> bool:
@@ -586,13 +651,22 @@ func _valid_judgement(judgement: Dictionary, sentence: Dictionary, placed_ids: A
 		return false
 	if judgement.attemptOrder != placed_ids:
 		return false
-	if str(judgement.get("attemptText", "")) != _sentence_text(sentence, placed_ids):
+	if str(judgement.get("attemptText", "")) != (
+		_sentence_text(sentence, placed_ids) + str(judgement.get("attemptPunctuation", ""))
+	):
 		return false
 	if str(judgement.get("fullSentence", "")) != str(sentence.get("fullSentence", "")):
 		return false
 	if str(judgement.get("explanation", "")) != str(sentence.get("explanation", "")):
 		return false
-	return bool(judgement.correct) == _matches_accepted(sentence, placed_ids)
+	var punctuation := _punctuation_data(sentence)
+	if str(judgement.get("attemptPunctuation", "")) != str(punctuation.expected):
+		if bool(judgement.get("correct", false)):
+			return false
+	return bool(judgement.correct) == (
+		_matches_accepted(sentence, placed_ids)
+		and str(judgement.get("attemptPunctuation", "")) == str(punctuation.expected)
+	)
 
 
 func _valid_history(history: Array, sentences: Array) -> bool:
@@ -615,6 +689,8 @@ func _valid_history(history: Array, sentences: Array) -> bool:
 			return false
 		if not entry.get("attemptText", null) is String:
 			return false
+		if not entry.get("attemptPunctuation", null) is String:
+			return false
 		var sentence: Dictionary = sentence_map[sentence_id]
 		var order: Array = entry.attemptOrder
 		var chunk_ids := {}
@@ -623,9 +699,12 @@ func _valid_history(history: Array, sentences: Array) -> bool:
 				chunk_ids[str(chunk.get("id", ""))] = true
 		if not _valid_order(order, chunk_ids):
 			return false
-		if str(entry.attemptText) != _sentence_text(sentence, order):
+		var punctuation := _punctuation_data(sentence)
+		if not (str(entry.attemptPunctuation) in punctuation.options):
 			return false
-		if bool(entry.correct) != _matches_accepted(sentence, order):
+		if str(entry.attemptText) != _sentence_text(sentence, order) + str(entry.attemptPunctuation):
+			return false
+		if bool(entry.correct) != (_matches_accepted(sentence, order) and str(entry.attemptPunctuation) == str(punctuation.expected)):
 			return false
 	return true
 

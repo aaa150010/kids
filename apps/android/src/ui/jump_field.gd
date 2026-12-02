@@ -3,12 +3,14 @@ extends Control
 
 signal charge_pressed
 signal charge_released
+signal charge_cancelled
 
 var engine: JumpRules
 var accent := Color("#b25f3f")
 var soft := Color("#f5e1d7")
 var interactive := true
 var _pressed := false
+var _touch_index := -1
 var _last_touch_msec := -1000
 
 
@@ -26,10 +28,21 @@ func bind(value: JumpRules) -> void:
 
 func set_interaction_enabled(value: bool) -> void:
 	interactive = value
+	if not value:
+		cancel_gesture()
 
 
 func cancel_gesture() -> void:
+	var was_pressed := _pressed
 	_pressed = false
+	_touch_index = -1
+	if was_pressed:
+		charge_cancelled.emit()
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST]:
+		cancel_gesture()
 
 
 func _draw() -> void:
@@ -91,10 +104,15 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		_last_touch_msec = Time.get_ticks_msec()
 		if event.pressed:
+			if _pressed:
+				accept_event()
+				return
+			_touch_index = event.index
 			_pressed = true
 			charge_pressed.emit()
 		else:
-			if _pressed:
+			if event.index == _touch_index:
+				_touch_index = -1
 				_pressed = false
 				charge_released.emit()
 		accept_event()
@@ -102,10 +120,14 @@ func _gui_input(event: InputEvent) -> void:
 		if Time.get_ticks_msec() - _last_touch_msec < 500:
 			return
 		if event.pressed:
+			if _pressed:
+				accept_event()
+				return
 			_pressed = true
 			charge_pressed.emit()
 		else:
 			if _pressed:
+				_touch_index = -1
 				_pressed = false
 				charge_released.emit()
 		accept_event()

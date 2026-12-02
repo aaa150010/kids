@@ -12,8 +12,15 @@ var accent := Color("#167d74")
 var paused := false
 var immersive := false
 var content_root: VBoxContainer
+var stage_frame: PanelContainer
+var game_identity: PanelContainer
+var game_identity_title: Label
+var game_identity_detail: Label
+var stage_status: PanelContainer
+var stage_status_label: Label
+var tools_dock: PanelContainer
+var tools_root: HFlowContainer
 var overlay_root: Control
-var topbar: Control
 var layout_root: VBoxContainer
 var _toast_canvas: Control
 var _interaction_seat := -1
@@ -21,7 +28,6 @@ var _last_actor_seat := -1
 var _last_touch_msec := -1000
 var toast_label: Label
 var _toast_tween: Tween
-var settings_button: Button
 var _modal_stack: Array[Control] = []
 var _pause_root_layer: Control
 var _pause_origin_seat := -1
@@ -55,18 +61,13 @@ func setup(meta: Dictionary, selected_players: Array) -> void:
 	players = selected_players
 	accent = PlaygroundUI.color(str(meta.get("accent", "#167d74")))
 	mode_id = str(meta.get("modeId", "classic"))
-	difficulty_pref = str(meta.get("difficultyPreference", "auto"))
-	difficulty = GameTuning.resolve(difficulty_pref, players)
+	difficulty_pref = str(meta.get("difficultyPreference", "normal"))
+	var normalized_difficulty := GameTuning.normalize(difficulty_pref)
+	difficulty = "normal" if normalized_difficulty == "auto" else normalized_difficulty
 	if not GameTuning.supports(game_id):
-		difficulty_pref = "auto"
+		difficulty_pref = "normal"
 	SaveStore.set_context(game_id, mode_id, players.map(func(player): return str(player.id)))
-	if bool(meta.get("resume", false)):
-		_resume_on_start = true
-	elif bool(meta.get("freshStart", false)):
-		_resume_on_start = false
-	else:
-		var stored := SaveStore.load_state(game_id, players.map(func(player): return str(player.id)))
-		_resume_on_start = not stored.is_empty() and bool(stored.get("resume", true))
+	_resume_on_start = false
 
 
 func build_shell() -> void:
@@ -77,22 +78,18 @@ func build_shell() -> void:
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var metrics := PlaygroundUI.layout_metrics(get_viewport_rect().size)
 	var safe := PlaygroundUI.safe_insets(get_viewport_rect().size)
-	var side_margin := maxf(metrics.margin, float(safe.left) + SYSTEM_GESTURE_GUARD + RAIL_WIDTH + 8.0)
-	var opposite_margin := maxf(metrics.margin, float(safe.right) + SYSTEM_GESTURE_GUARD + RAIL_WIDTH + 8.0)
+	var side_margin := maxf(metrics.margin - 4.0, float(safe.left) + SYSTEM_GESTURE_GUARD + RAIL_WIDTH + 4.0)
+	var opposite_margin := maxf(metrics.margin - 4.0, float(safe.right) + SYSTEM_GESTURE_GUARD + RAIL_WIDTH + 4.0)
 	margin.add_theme_constant_override("margin_left", int(side_margin))
 	margin.add_theme_constant_override("margin_right", int(opposite_margin))
-	margin.add_theme_constant_override("margin_top", int(maxf(10.0,float(safe.top)+6.0)))
-	margin.add_theme_constant_override("margin_bottom", int(maxf(10.0,float(safe.bottom)+6.0)))
+	margin.add_theme_constant_override("margin_top", int(maxf(8.0,float(safe.top)+4.0)))
+	margin.add_theme_constant_override("margin_bottom", int(maxf(8.0,float(safe.bottom)+4.0)))
 	add_child(margin)
 	layout_root = VBoxContainer.new()
 	layout_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	layout_root.add_theme_constant_override("separation", 12)
-	margin.add_child(layout_root)
-	topbar = _build_topbar()
-	layout_root.add_child(topbar)
-	immersive = true
-	topbar.visible = false
 	layout_root.add_theme_constant_override("separation", 6)
+	margin.add_child(layout_root)
+	immersive = true
 	lesson_banner = PlaygroundUI.panel(PlaygroundUI.mix(accent, Color.WHITE, 0.85), 18, accent, 2)
 	var lesson_row := HBoxContainer.new()
 	lesson_label = PlaygroundUI.label("", 18, PlaygroundUI.INK, 700, true)
@@ -102,10 +99,57 @@ func build_shell() -> void:
 	lesson_banner.add_child(lesson_row)
 	layout_root.add_child(lesson_banner)
 	lesson_banner.hide()
+	stage_frame = PanelContainer.new()
+	stage_frame.name = "GameStage"
+	stage_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stage_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stage_frame.mouse_filter = Control.MOUSE_FILTER_PASS
+	stage_frame.add_theme_stylebox_override("panel", PlaygroundUI.style(
+		PlaygroundUI.mix(PlaygroundUI.PAPER, accent, 0.035),
+		28,
+		Color(accent, 0.20),
+		1,
+		6,
+		Color(0.08, 0.05, 0.03, 0.08)
+	))
+	layout_root.add_child(stage_frame)
+	var stage_pad := MarginContainer.new()
+	stage_pad.add_theme_constant_override("margin_left", 4)
+	stage_pad.add_theme_constant_override("margin_right", 4)
+	stage_pad.add_theme_constant_override("margin_top", 4)
+	stage_pad.add_theme_constant_override("margin_bottom", 4)
+	stage_frame.add_child(stage_pad)
+	var stage_column := VBoxContainer.new()
+	stage_column.add_theme_constant_override("separation", 4)
+	stage_pad.add_child(stage_column)
+	_build_game_identity()
+	stage_column.add_child(game_identity)
+	stage_status = PlaygroundUI.panel(PlaygroundUI.mix(accent, Color.WHITE, 0.88), 14, Color(accent, 0.34), 1)
+	stage_status.custom_minimum_size.y = 38
+	stage_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage_status_label = PlaygroundUI.label("", 16, PlaygroundUI.INK, 700)
+	stage_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stage_status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	stage_status.add_child(stage_status_label)
+	stage_status.hide()
+	stage_column.add_child(stage_status)
 	content_root = VBoxContainer.new()
+	content_root.name = "GameContent"
+	content_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content_root.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	content_root.add_theme_constant_override("separation", 12)
-	layout_root.add_child(content_root)
+	content_root.add_theme_constant_override("separation", 4)
+	stage_column.add_child(content_root)
+	tools_dock = PlaygroundUI.panel(PlaygroundUI.CREAM, 18, Color(accent, 0.30), 1)
+	tools_dock.name = "GameTools"
+	tools_dock.visible = false
+	tools_dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tools_root = HFlowContainer.new()
+	tools_root.alignment = FlowContainer.ALIGNMENT_CENTER
+	tools_root.add_theme_constant_override("h_separation", 8)
+	tools_root.add_theme_constant_override("v_separation", 6)
+	tools_dock.add_child(tools_root)
+	stage_column.add_child(tools_dock)
 	overlay_root = Control.new()
 	overlay_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -125,8 +169,68 @@ func build_shell() -> void:
 	toast_label.position = Vector2(0, 24)
 	_toast_canvas.add_child(toast_label)
 	resized.connect(_layout_pause_rails)
-	if _resume_on_start:
-		call_deferred("_show_initial_resume_pause")
+
+
+func _build_game_identity() -> void:
+	game_identity = PanelContainer.new()
+	game_identity.name = "GameIdentity"
+	game_identity.custom_minimum_size.y = 50
+	game_identity.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var identity_style := PlaygroundUI.style(
+		PlaygroundUI.mix(accent, Color.WHITE, 0.88),
+		16,
+		Color(accent, 0.34),
+		1,
+		2,
+		Color(0.08, 0.05, 0.03, 0.05)
+	)
+	identity_style.content_margin_left = 12
+	identity_style.content_margin_right = 14
+	identity_style.content_margin_top = 5
+	identity_style.content_margin_bottom = 5
+	game_identity.add_theme_stylebox_override("panel", identity_style)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	game_identity.add_child(row)
+	var color_rail := ColorRect.new()
+	color_rail.color = accent
+	color_rail.custom_minimum_size = Vector2(6, 32)
+	color_rail.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	color_rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(color_rail)
+	var icon_token := "practice" if str(game_meta.get("group", "games")) == "practice" else "game"
+	row.add_child(ArtLibrary.semantic_picture(icon_token, "ui", Vector2(28, 28)))
+	game_identity_title = PlaygroundUI.label(
+		str(game_meta.get("title", "小游戏")),
+		19,
+		PlaygroundUI.INK_DARK,
+		700,
+		false
+	)
+	game_identity_title.custom_minimum_size = Vector2(250, 28)
+	game_identity_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	game_identity_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	game_identity_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(game_identity_title)
+	var mode_name := str(ContentDB.mode(game_id, mode_id).get("name", "开始游戏"))
+	var seat_label := "单人" if players.size() == 1 else "双人"
+	game_identity_detail = PlaygroundUI.label(
+		"%s · %s" % [mode_name, seat_label],
+		13,
+		PlaygroundUI.INK_SOFT,
+		600,
+		false
+	)
+	game_identity_detail.custom_minimum_size = Vector2(160, 24)
+	game_identity_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	game_identity_detail.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	game_identity_detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(game_identity_detail)
+	if GameTuning.supports(game_id):
+		var difficulty_chip := PlaygroundUI.chip(GameTuning.label(difficulty), accent)
+		difficulty_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(difficulty_chip)
 
 
 func _build_pause_rails() -> void:
@@ -267,40 +371,6 @@ func _overlay_angle() -> float:
 	return TabletopLayout.facing_angle(_interaction_seat if _interaction_seat >= 0 else _current_seat(), face_to_face())
 
 
-func _build_topbar() -> Control:
-	var bar := PlaygroundUI.panel(Color(1, 1, 1, 0.76), 24, PlaygroundUI.mix(accent, Color.WHITE, 0.6), 1)
-	var metrics := PlaygroundUI.layout_metrics(get_viewport_rect().size)
-	var compact := bool(metrics.compact_cards)
-	bar.custom_minimum_size.y = metrics.topbar
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	bar.add_child(row)
-	var back := PlaygroundUI.semantic_icon_button("back", "返回", accent, _handle_back, "soft", 18)
-	back.custom_minimum_size = Vector2(92, 48)
-	row.add_child(back)
-	var title_box := VBoxContainer.new()
-	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_box.add_theme_constant_override("separation", 0)
-	title_box.add_child(PlaygroundUI.label(str(game_meta.get("title", "小游戏")), 22 if compact else 24, PlaygroundUI.INK, 700))
-	if not compact:
-		var subtitle := str(game_meta.get("subtitle", ""))
-		if GameTuning.supports(game_id):
-			subtitle += " · " + GameTuning.label(difficulty)
-		title_box.add_child(PlaygroundUI.label(subtitle, 12, PlaygroundUI.INK_SOFT, 500))
-	row.add_child(title_box)
-	if compact and GameTuning.supports(game_id):
-		row.add_child(PlaygroundUI.chip(GameTuning.label(difficulty), accent))
-	_extra_topbar_actions(row)
-	var pause := PlaygroundUI.semantic_icon_button("pause", "暂停", accent, toggle_pause, "soft", 18)
-	pause.custom_minimum_size = Vector2(92, 48)
-	row.add_child(pause)
-	return bar
-
-
-func _extra_topbar_actions(_row: HBoxContainer) -> void:
-	pass
-
-
 func show_game_rules() -> void:
 	show_help()
 
@@ -321,20 +391,45 @@ func _player_pill(player: Dictionary, first: bool) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	pill.add_child(row)
-	var avatar := ArtLibrary.profile_picture(player, Vector2(34, 34))
-	row.add_child(avatar)
+	var seat_badge := PlaygroundUI.label("1" if first else "2", 18, tint, 700)
+	seat_badge.custom_minimum_size = Vector2(34, 34)
+	seat_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	seat_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(seat_badge)
 	var text := VBoxContainer.new()
 	text.add_theme_constant_override("separation", 0)
-	text.add_child(PlaygroundUI.label(str(player.get("name", "小朋友")), 16, PlaygroundUI.INK, 700))
-	text.add_child(PlaygroundUI.label("%s 岁" % int(player.get("age", 8)), 11, PlaygroundUI.INK_SOFT))
+	text.add_child(PlaygroundUI.label(str(player.get("name", "玩家一" if first else "玩家二")), 16, PlaygroundUI.INK, 700))
+	text.add_child(PlaygroundUI.label("先手" if first else "后手", 11, PlaygroundUI.INK_SOFT))
 	row.add_child(text)
 	return pill
 
 
 func set_content(node: Control) -> void:
 	PlaygroundUI.clear(content_root)
+	set_stage_status("")
+	set_game_tools(null)
+	node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	node.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content_root.add_child(node)
+
+
+func set_stage_status(text: String) -> void:
+	if not is_instance_valid(stage_status) or not is_instance_valid(stage_status_label):
+		return
+	stage_status_label.text = text.strip_edges()
+	stage_status.visible = not stage_status_label.text.is_empty()
+
+
+func set_game_tools(node: Control) -> void:
+	if not is_instance_valid(tools_root) or not is_instance_valid(tools_dock):
+		return
+	PlaygroundUI.clear(tools_root)
+	if node == null:
+		tools_dock.hide()
+		return
+	node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tools_root.add_child(node)
+	tools_dock.show()
 
 
 func show_help() -> void:
@@ -417,13 +512,7 @@ func _open_pause_tools() -> void:
 	)
 	summary_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	summary_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var pause_status := SaveStore.save_status_text()
-	if not SaveStore.last_save_ok:
-		pause_status = "存档暂时没有写完，继续操作时会自动重试"
-	elif not _resume_on_start:
-		pause_status = "已保存，可以放心休息"
-	else:
-		pause_status = "已接着上次进度，准备好再继续"
+	var pause_status := "本局不会跨启动保留"
 	var primary_action := {
 		"text": "接着读" if game_id == "stories" else "继续游戏",
 		"icon": "play",
@@ -487,12 +576,37 @@ func _show_settings() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	var settings := SaveStore.settings()
+	if GameTuning.supports(game_id):
+		box.add_child(PlaygroundUI.label("本局难度", 17, PlaygroundUI.INK, 700))
+		var difficulty_row := HFlowContainer.new()
+		difficulty_row.add_theme_constant_override("h_separation", 8)
+		difficulty_row.add_theme_constant_override("v_separation", 8)
+		var difficulty_group := ButtonGroup.new()
+		for value in ["easy", "normal", "challenge"]:
+			var choice := PlaygroundUI.choice_button(
+				GameTuning.label(value),
+				accent,
+				difficulty_group,
+				value,
+				value == difficulty,
+				Vector2(112, 52),
+				17
+			)
+			choice.pressed.connect(_change_difficulty.bind(value))
+			difficulty_row.add_child(choice)
+		box.add_child(difficulty_row)
+		box.add_child(PlaygroundUI.label("换难度会重新开始这一局，并记住该游戏的选择。", 14, PlaygroundUI.INK_SOFT, 500, true))
+		box.add_child(PlaygroundUI.separator())
 	var buttons := [
 		{"icon": "sound", "label": "音效", "key": "soundOn"},
 		{"icon": "music", "label": "音乐", "key": "musicOn"},
 		{"icon": "speech", "label": "中文朗读", "key": "speechOn"},
 		{"icon": "haptics", "label": "触感", "key": "hapticsOn"},
 	]
+	var toggle_grid := GridContainer.new()
+	toggle_grid.columns = 2
+	toggle_grid.add_theme_constant_override("h_separation", 8)
+	toggle_grid.add_theme_constant_override("v_separation", 8)
 	for entry in buttons:
 		var key := str(entry["key"])
 		var button := PlaygroundUI.semantic_icon_button(str(entry["icon"]), "%s：%s" % [str(entry["label"]), "开" if bool(settings.get(key, true)) else "关"], accent, Callable(), "soft")
@@ -503,11 +617,45 @@ func _show_settings() -> void:
 			AudioFX.refresh_settings()
 			Speech.stop()
 		button.pressed.connect(toggle)
-		box.add_child(button)
+		button.custom_minimum_size = Vector2(0, 54)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		toggle_grid.add_child(button)
+	box.add_child(toggle_grid)
 	box.add_child(volume_controls(accent))
-	open_modal("声音与朗读", box, [
+	open_modal("游戏设置", box, [
 		{"text": "回到暂停", "icon": "back", "kind": "primary", "callback": func(): _close_top_modal()},
 	], "开关会立即生效")
+
+
+func _change_difficulty(value: String) -> void:
+	var normalized := GameTuning.normalize(value)
+	if normalized == "auto" or normalized == difficulty:
+		return
+	var tint := accent
+	var body := PlaygroundUI.label(
+		"切换到“%s”会结束当前局面并重新开始。声音、朗读和大厅排序不会改变。" % GameTuning.label(normalized),
+		18,
+		PlaygroundUI.INK_SOFT,
+		500,
+		true
+	)
+	open_modal("重新开始这一局？", body, [
+		{"text": "继续当前难度", "icon": "back", "kind": "soft", "callback": func(): _close_top_modal()},
+		{"text": "换难度重开", "icon": "restart", "kind": "primary", "callback": func(): _apply_difficulty_and_restart(normalized)},
+	], "难度", true, {"accent": tint})
+
+
+func _apply_difficulty_and_restart(normalized: String) -> void:
+	SaveStore.set_difficulty(game_id, str(players[0].get("id", "seat_1")), normalized)
+	difficulty_pref = normalized
+	difficulty = normalized
+	_suppress_resume_on_close = true
+	_close_all_game_dialogs()
+	paused = false
+	_pause_root_layer = null
+	MotionKit.set_paused_tree(self, false)
+	pause_changed.emit(false)
+	restart_requested.emit()
 
 
 static func volume_controls(tint: Color) -> Control:
@@ -657,7 +805,7 @@ func _open_modal_fallback(
 		func(): _close_top_modal()
 	)
 	var card: PanelContainer = panel.card
-	card.modulate.a = 0.0
+	card.modulate.a = 1.0
 	card.scale = Vector2(0.97, 0.97)
 	card.pivot_offset = Vector2(card.size.x * 0.5, 0)
 	center.add_child(card)
@@ -666,7 +814,6 @@ func _open_modal_fallback(
 	_update_fallback_panel(panel, available, panel_opts)
 	var animation := MotionKit.tween(self)
 	animation.set_parallel(true)
-	animation.tween_property(card, "modulate:a", 1.0, MotionKit.MODAL_IN)
 	animation.tween_property(card, "scale", Vector2.ONE, MotionKit.MODAL_IN).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var controls := card.find_children("*", "Button", true, false).filter(
 		func(control):
@@ -720,7 +867,7 @@ func _exit_tree() -> void:
 
 
 func _confirm_restart() -> void:
-	var text := PlaygroundUI.label("这局当前进度会被清空，重新开始。儿童档案和已获得成绩会保留。", 18, PlaygroundUI.INK_SOFT, 500, true)
+	var text := PlaygroundUI.label("这一局会从头开始，本局分数和关卡状态都会清空。", 18, PlaygroundUI.INK_SOFT, 500, true)
 	var restart_action := func():
 		_suppress_resume_on_close = true
 		_close_all_game_dialogs()
@@ -736,10 +883,8 @@ func _confirm_restart() -> void:
 
 
 func _confirm_exit() -> void:
-	checkpoint("返回大厅前保存")
-	var text := PlaygroundUI.label("当前进度已经保存。回大厅后可以从游戏卡片继续。", 18, PlaygroundUI.INK_SOFT, 500, true)
+	var text := PlaygroundUI.label("回大厅会结束这一局，下次进入从头开始。声音和大厅排序设置会保留。", 18, PlaygroundUI.INK_SOFT, 500, true)
 	var back_action := func():
-		SaveStore.flush()
 		Speech.stop()
 		AudioFX.stop_music()
 		_suppress_resume_on_close = true
@@ -748,7 +893,7 @@ func _confirm_exit() -> void:
 	open_modal("回游戏大厅？", text, [
 		{"text": "留在这里", "icon": "back", "kind": "soft", "callback": func(): _close_top_modal()},
 		{"text": "回大厅", "icon": "home", "kind": "primary", "callback": back_action},
-	], "进度已保存")
+	], "本局即将结束")
 
 
 func _close_all_game_dialogs() -> void:
@@ -797,7 +942,11 @@ func show_toast(message: String, seconds: float = 2.4) -> void:
 	TabletopLayout.layout_canvas(_toast_canvas, get_viewport_rect().size, TabletopLayout.facing_angle(_current_seat(), face_to_face()))
 	toast_label.text = message
 	toast_label.size = toast_label.get_minimum_size()
-	var toast_y := _toast_canvas.size.y - toast_label.size.y - 24.0 if face_to_face() else 24.0
+	var toast_y := 24.0
+	if face_to_face():
+		toast_y = _toast_canvas.size.y - toast_label.size.y - 24.0
+	elif is_instance_valid(stage_frame):
+		toast_y = stage_frame.position.y + (56.0 if is_instance_valid(stage_status) and stage_status.visible else 10.0)
 	toast_label.position = Vector2((_toast_canvas.size.x - toast_label.size.x) * 0.5, toast_y)
 	toast_label.modulate.a = 1.0
 	_toast_tween = MotionKit.tween(self)
@@ -805,11 +954,8 @@ func show_toast(message: String, seconds: float = 2.4) -> void:
 	_toast_tween.tween_property(toast_label, "modulate:a", 0.0, 0.25)
 
 
-func add_saved_meta(note: String, resume: bool = true) -> void:
-	var primary := SaveStore.primary_id(game_id)
-	if not primary.is_empty():
-		var state := SaveStore.load_state(game_id, [primary])
-		SaveStore.save_state(game_id, primary, state, note, resume)
+func add_saved_meta(_note: String, _resume: bool = true) -> void:
+	pass
 
 
 func guard_level_switch(target_level: int, start_action: Callable, resume_action: Callable = Callable()) -> void:
@@ -828,7 +974,7 @@ func guard_level_switch(target_level: int, start_action: Callable, resume_action
 			resume_action.call()
 		return
 	var body := PlaygroundUI.label(
-		"第 %s 关还没完成。现在换关会结束这一局的进度；继续本关，回来还能接着玩。" % active_level,
+		"第 %s 关还没完成。现在换关会结束当前关卡状态，新关卡会从头开始。" % active_level,
 		19,
 		PlaygroundUI.INK_SOFT,
 		500,
@@ -837,17 +983,11 @@ func guard_level_switch(target_level: int, start_action: Callable, resume_action
 	open_modal("这一关还没完成", body, [
 		{"text": "继续本关", "icon": "play", "kind": "primary", "callback": func(): _close_top_modal()},
 		{"text": "换一关", "icon": "next", "kind": "soft", "callback": func(): _close_top_modal(); start_action.call()},
-	], "当前进度已自动保存")
+	], "切换关卡")
 
 
-func checkpoint(note: String = "实时自动保存") -> void:
-	if has_method("_save"):
-		call("_save", note)
-	elif has_method("_save_profile"):
-		call("_save_profile", note)
-	SaveStore.flush()
-	if not SaveStore.last_save_ok:
-		show_toast("刚才没记住，我再试一次。", 2.8)
+func checkpoint(_note: String = "") -> void:
+	pass
 
 
 func _process(delta: float) -> void:
@@ -856,7 +996,7 @@ func _process(delta: float) -> void:
 
 func _notification(what: int) -> void:
 	if is_inside_tree() and content_root != null and what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST]:
-		checkpoint("切后台保存")
+		checkpoint("切后台暂停")
 		Speech.stop()
 		AudioFX.stop_all()
 		if not paused:
@@ -874,17 +1014,20 @@ func level_map(on_chosen: Callable) -> Control:
 	for entry in ContentDB.chapters.get(game_id, []):
 		var number := int(entry.id)
 		var chapter := ContentDB.level(game_id, number)
-		var stars := clampi(int(SaveStore.learning(str(players[0].id),game_id,mode_id).stars.get(str(number),0)),0,3)
 		entries.append({
 			"id": number,
 			"title": str(chapter.get("title", entry.get("title", ""))),
 			"subtitle": str(chapter.get("skill", "")),
-			"locked": not SaveStore.level_unlocked(str(players[0].id), game_id, number, mode_id),
-			"stars": stars,
+			"locked": false,
+			"stars": 0,
 			"in_progress": number == active_level,
 		})
 	var browser := GameBrowser.new()
-	browser.configure(entries, {"accent": accent})
+	browser.configure(entries, {
+		"accent": accent,
+		"title": "选择关卡",
+		"subtitle": "所有关卡直接开放",
+	})
 	browser.entry_selected.connect(func(number: Variant): on_chosen.call(int(number)))
 	return browser
 
@@ -1012,6 +1155,3 @@ func _show_lesson_step() -> void:
 func _finish_lesson() -> void:
 	lesson_visible = false
 	lesson_banner.hide()
-	for player in players:
-		SaveStore.learning(str(player.id),game_id,mode_id).tutorialSeen = true
-	SaveStore.flush()
