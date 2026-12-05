@@ -232,6 +232,7 @@ func _build_board() -> void:
 	board.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	board.tile_pressed.connect(_move)
+	board.row_move_requested.connect(_move_row)
 	content_root.add_child(board)
 
 	status = PlaygroundUI.label("", 18, accent, 600, true)
@@ -327,6 +328,22 @@ func _move(index: int) -> void:
 		var next_index := engine.current_player_index()
 		var next_name := str(players[next_index].get("name", "小朋友"))
 		show_toast("轮到 %s 推一格。" % next_name, 1.1)
+	if str(result.get("event", "")) == "finished":
+		_show_result()
+
+
+func _move_row(row: int, direction: String) -> void:
+	if is_input_blocked() or _result_visible or engine.state.is_empty():
+		return
+	var result: Dictionary = engine.handle_input({"type": "move_row", "row": row, "direction": direction})
+	if not bool(result.get("ok", false)):
+		SfxMap.play(&"error")
+		show_toast(str(result.get("message", "这一行现在不能整行移动")))
+		return
+	SfxMap.play(&"move")
+	FeedbackKit.haptic(5)
+	_save("整行移动一格")
+	_refresh()
 	if str(result.get("event", "")) == "finished":
 		_show_result()
 
@@ -571,7 +588,7 @@ func _show_result() -> void:
 				_close_all_game_dialogs()
 				back_requested.emit(),
 		})
-	open_modal("华容道完成", body, actions, "本局完成", false)
+	open_modal("华容道完成", body, actions, "完成记录已保存" if bool(engine.state.get("reported", false)) else "记录暂未保存，可再试一次", false)
 	SfxMap.play(&"win")
 	FeedbackKit.haptic(14)
 	var spoken := str(engine.level_definition.get("explanation", "数字和图案都回到自己的位置啦。"))

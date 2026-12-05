@@ -107,6 +107,8 @@ func handle_input(action: Dictionary) -> Dictionary:
 	match str(action.get("type", "")):
 		"move":
 			return move_tile(_int_value(action.get("index", -1), -1))
+		"move_row":
+			return move_row(_int_value(action.get("row", -1), -1), str(action.get("direction", "")))
 		"undo":
 			return undo()
 		"hint":
@@ -165,6 +167,41 @@ func move_tile(index: int) -> Dictionary:
 		"moves": int(state.get("moves", 0)),
 		"turn": int(state.get("turn", 0)),
 	}
+
+
+func move_row(row: int, direction: String) -> Dictionary:
+	if str(state.get("phase", "")) != "playing":
+		return {"ok": false, "message": "这一盘已经结束啦"}
+	var size_value := int(level_definition.get("size", 0))
+	if row < 0 or row >= size_value or not ["left", "right"].has(direction):
+		return {"ok": false, "message": "选择一行，再向左或向右整行移动"}
+	var tiles: Array = state.get("tiles", []).duplicate()
+	var blank := int(state.get("blank", -1))
+	if int(blank / size_value) != row:
+		return {"ok": false, "message": "只有空格所在的一行可以整行移动"}
+	var values: Array = []
+	for column in size_value:
+		values.append(int(tiles[row * size_value + column]))
+	if direction == "left":
+		values.push_back(values.pop_front())
+	else:
+		values.push_front(values.pop_back())
+	_push_history()
+	for column in size_value:
+		tiles[row * size_value + column] = values[column]
+	state.tiles = tiles
+	state.blank = row * size_value + values.find(0)
+	state.moves = int(state.get("moves", 0)) + 1
+	state.lastDirection = direction
+	state.hintTile = -1
+	_advance_turn()
+	if solved(tiles):
+		state.phase = "finished"
+		state.winner = -1 if is_cooperative() else 0
+		state.reason = "每一格都会到自己的位置啦。"
+		state.stars = stars()
+		return {"ok": true, "event": "finished", "moves": int(state.moves), "turn": int(state.turn), "stars": int(state.stars)}
+	return {"ok": true, "event": "row_moved", "row": row, "direction": direction, "moves": int(state.moves), "turn": int(state.turn)}
 
 
 func undo() -> Dictionary:
