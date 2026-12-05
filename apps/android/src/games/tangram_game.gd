@@ -87,8 +87,8 @@ func _show_map() -> void:
 			"id": number,
 			"title": str(entry.get("title", "七巧板")),
 			"subtitle": str(entry.get("band", "")),
-			"locked": false,
-			"stars": 0,
+			"locked": not SaveStore.level_available(game_id, number, mode_id),
+			"stars": SaveStore.level_rating(game_id, number, mode_id),
 			"in_progress": number == active_level,
 		})
 	var browser := GameBrowser.new()
@@ -103,6 +103,9 @@ func _show_map() -> void:
 
 
 func _choose_level(number: int) -> void:
+	if not SaveStore.level_available(game_id, number, mode_id):
+		show_toast("先完成前一关，再来挑战这一关。")
+		return
 	guard_level_switch(number, func(): _start_level(number), func():
 		view = "board"
 		_build_board()
@@ -270,9 +273,9 @@ func _show_result() -> void:
 		return
 	var state := engine.state
 	if not bool(state.get("reported", false)):
-		state.reported = true
 		var star_count := engine.stars()
 		state.stars = star_count
+		state.reported = SaveStore.complete_level("seat_1", game_id, level_id, star_count, mode_id)
 	_result_visible = true
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)
@@ -293,7 +296,10 @@ func _show_result() -> void:
 		{"text": "再拼一次", "icon": "restart", "kind": "soft", "callback": func(): _close_top_modal(); _new_session(); _build_board(); _refresh()},
 	]
 	if level_id < _levels().size():
-		actions.append({"text": "下一关", "icon": "next", "kind": "primary", "callback": _next_level})
+		if SaveStore.level_available(game_id, level_id + 1, mode_id):
+			actions.append({"text": "下一关", "icon": "next", "kind": "primary", "callback": _next_level})
+		else:
+			actions.append({"text": "回大厅", "icon": "home", "kind": "primary", "callback": func(): _close_top_modal(); back_requested.emit()})
 	else:
 		actions.append({"text": "回大厅", "icon": "home", "kind": "primary", "callback": func(): _close_top_modal(); back_requested.emit()})
 	open_modal("拼图完成", body, actions, "每一块都放对了")
@@ -303,6 +309,9 @@ func _show_result() -> void:
 
 func _next_level() -> void:
 	_close_top_modal()
+	if not SaveStore.level_available(game_id, level_id + 1, mode_id):
+		_show_map()
+		return
 	level_id += 1
 	_new_session()
 	_build_board()

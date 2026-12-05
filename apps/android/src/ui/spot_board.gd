@@ -2,6 +2,7 @@ class_name SpotBoard
 extends Control
 
 signal point_tapped(position: Vector2, touch_radius: float, side: String)
+var player_index := 0
 
 var scene: Dictionary = {}
 var found_ids: Array = []
@@ -339,7 +340,8 @@ func _emit_tap(point: Vector2) -> void:
 	point_tapped.emit(
 		Vector2(float(local.x), float(local.y)),
 		touch_radius_normalized(),
-		"left" if int(local.side) == 0 else "right"
+		"left" if int(local.side) == 0 else "right",
+		player_index
 	)
 
 

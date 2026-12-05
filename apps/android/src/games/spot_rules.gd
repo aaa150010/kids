@@ -94,12 +94,10 @@ func handle_input(action: Dictionary) -> Dictionary:
 			var difference_id := str(nearest.get("id", ""))
 			state.foundIds.append(difference_id)
 			var found_by: Dictionary = state.get("foundBy", {})
-			var finder := int(state.get("currentPlayer", 0))
+			var finder := clampi(int(action.get("playerIndex", state.get("currentPlayer", 0))), 0, maxi(0, state.players.size() - 1))
 			found_by[difference_id] = finder
 			state.foundBy = found_by
 			state.lastSide = str(action.get("side", ""))
-			if state.players.size() > 1:
-				state.currentPlayer = (finder + 1) % state.players.size()
 			state.hintId = ""
 			var completed := found_count() >= total()
 			if completed:

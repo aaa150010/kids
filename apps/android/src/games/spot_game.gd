@@ -47,11 +47,11 @@ func _scenes() -> Array:
 
 
 func _unlocked(number: int) -> bool:
-	return number >= 1 and number <= _scenes().size()
+	return number >= 1 and number <= _scenes().size() and SaveStore.level_available(game_id, number, mode_id)
 
 
 func _stars_for(number: int) -> int:
-	return 0
+	return SaveStore.level_rating(game_id, number, mode_id)
 
 
 func _show_map() -> void:
@@ -79,7 +79,7 @@ func _show_map() -> void:
 			"title": str(scene.get("title", "找不同")),
 			"subtitle": str(scene.get("band", "")),
 			"locked": not unlocked,
-			"stars": 0,
+			"stars": _stars_for(number),
 			"in_progress": resume_here,
 		})
 	var browser := GameBrowser.new()
@@ -251,11 +251,7 @@ func _refresh(wrong_at: Vector2 = Vector2(-1, -1)) -> void:
 		hint_label.text = "提示 %s / %s" % [int(engine.state.get("hints", 0)), int(engine.state.get("hintsMax", 3))]
 	var remaining := engine.total() - engine.found_count()
 	var prefix := "%s一起找 · " % _player_names() if mode_id == "classic" else ""
-	var turn_copy := ""
-	if mode_id == "classic" and players.size() > 1:
-		var turn_index := clampi(int(engine.state.get("currentPlayer", 0)), 0, players.size() - 1)
-		turn_copy = "轮到 %s。" % str(players[turn_index].get("name", "小朋友"))
-	status.text = "%s%s还剩 %s 处不同。" % [prefix, turn_copy, remaining] if remaining > 0 else "%s全部找到啦！" % prefix
+	status.text = "%s一起看，还剩 %s 处不同。" % [prefix, remaining] if remaining > 0 else "%s全部找到啦！" % prefix
 	set_stage_status(status.text)
 	if engine.state.phase == "result":
 		board.stop_interaction()
@@ -321,7 +317,13 @@ func _show_result() -> void:
 	if engine.state.is_empty():
 		return
 	if not bool(engine.state.get("reported", false)):
-		engine.state.reported = true
+		engine.state.reported = SaveStore.complete_level(
+			"seat_1",
+			game_id,
+			level_id,
+			int(engine.state.get("stars", 0)),
+			mode_id
+		)
 	if _result_visible:
 		return
 	_result_visible = true
@@ -343,8 +345,11 @@ func _show_result() -> void:
 	var actions: Array = []
 	actions.append({"text": "关卡地图", "icon": "back", "kind": "soft", "callback": func(): _close_top_modal(); _show_map()})
 	if level_id < _scenes().size():
-		actions.append({"text": "回大厅", "icon": "home", "kind": "soft", "callback": func(): _close_top_modal(); back_requested.emit()})
-		actions.append({"text": "下一关", "icon": "next", "kind": "primary", "callback": func(): _close_top_modal(); _choose_level(level_id + 1)})
+		if SaveStore.level_available(game_id, level_id + 1, mode_id):
+			actions.append({"text": "回大厅", "icon": "home", "kind": "soft", "callback": func(): _close_top_modal(); back_requested.emit()})
+			actions.append({"text": "下一关", "icon": "next", "kind": "primary", "callback": func(): _close_top_modal(); _choose_level(level_id + 1)})
+		else:
+			actions.append({"text": "回大厅", "icon": "home", "kind": "primary", "callback": func(): _close_top_modal(); back_requested.emit()})
 	else:
 		actions.append({"text": "回大厅", "icon": "home", "kind": "primary", "callback": func(): _close_top_modal(); back_requested.emit()})
 	open_modal("找不同完成", body, actions, "这一页已经完成")
