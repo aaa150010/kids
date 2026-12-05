@@ -131,6 +131,8 @@ func _build_session() -> void:
 	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stage.answered.connect(_answer)
 	stage.listen_requested.connect(_listen)
+	if game_id in ["math", "workbook"]:
+		stage.numeric_submitted.connect(_submit_numeric)
 	content_root.add_child(stage)
 	feedback_panel = PlaygroundUI.panel(Color("#fff9e9"),22,PlaygroundUI.mix(accent,Color.WHITE,0.5),2)
 	feedback_panel.custom_minimum_size.y = 188 if game_id == "animals" else 144
@@ -341,6 +343,27 @@ func _answer(index: int) -> void:
 	FeedbackKit.haptic(10 if bool(result.correct) else 16)
 	lesson_action("answer")
 	_refresh(false)
+
+
+func _submit_numeric(value: String) -> void:
+	if paused or str(engine.state.get("phase", "")) != "question":
+		return
+	var question := engine.question()
+	var clean := value.strip_edges()
+	if clean.is_empty():
+		show_toast("先输入一个数字")
+		return
+	if not clean.is_valid_float():
+		show_toast("请输入数字")
+		return
+	var answer_text := str(question.get("options", [""])[int(question.get("answer", 0))])
+	if absf(float(clean) - float(answer_text)) < 0.0001:
+		_answer(int(question.get("answer", 0)))
+	else:
+		var wrong_index := 0
+		if int(question.get("answer", 0)) == 0:
+			wrong_index = 1
+		_answer(wrong_index)
 
 func _next() -> void:
 	if paused:

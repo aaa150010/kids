@@ -3,6 +3,7 @@ extends Control
 
 signal answered(index: int)
 signal listen_requested
+signal numeric_submitted(value: String)
 
 
 class PatternMark:
@@ -55,6 +56,8 @@ var _streak := 0
 var _streak_flash := 0.0
 var _feedback_clock := 0.0
 var _feedback_correct := false
+var _numeric_input: LineEdit
+var _numeric_panel: VBoxContainer
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(420,390)
@@ -73,6 +76,33 @@ func _ready() -> void:
 		button.pressed.connect(_choose.bind(index))
 		add_child(button)
 		buttons.append(button)
+	_numeric_panel = VBoxContainer.new()
+	_numeric_panel.add_theme_constant_override("separation", 8)
+	_numeric_input = PlaygroundUI.text_field("输入答案", "", accent)
+	_numeric_input.custom_minimum_size = Vector2(160, 56)
+	_numeric_input.text_submitted.connect(func(value: String):
+		numeric_submitted.emit(value)
+	)
+	_numeric_panel.add_child(_numeric_input)
+	var keypad := GridContainer.new()
+	keypad.columns = 3
+	keypad.add_theme_constant_override("h_separation", 6)
+	keypad.add_theme_constant_override("v_separation", 6)
+	for digit in ["1","2","3","4","5","6","7","8","9","0","清空","确认"]:
+		var key_text := str(digit)
+		var key := PlaygroundUI.button(key_text, accent, func():
+			if key_text == "清空":
+				_numeric_input.text = ""
+			elif key_text == "确认":
+				numeric_submitted.emit(_numeric_input.text)
+			else:
+				_numeric_input.text += key_text
+		, "soft")
+		key.custom_minimum_size = Vector2(48, 44)
+		keypad.add_child(key)
+	_numeric_panel.add_child(keypad)
+	_numeric_panel.hide()
+	add_child(_numeric_panel)
 	resized.connect(_layout)
 	_layout()
 
@@ -100,6 +130,7 @@ func update_question(value: Dictionary, answer_index: int, is_feedback: bool, cu
 	_pending_id = ""
 	_tween_kill()
 	_apply(data)
+	_numeric_panel.visible = game_id in ["math", "workbook"] and not feedback
 	if is_new and not feedback:
 		_play_in()
 
@@ -411,6 +442,10 @@ func _layout() -> void:
 		buttons[index].size = Vector2(width,height)
 		buttons[index].pivot_offset = buttons[index].size*0.5
 		_fit_button_text(buttons[index], answer_font, 16)
+	if _numeric_panel.visible:
+		var numeric_width := clampf(size.x * 0.28, 180.0, 280.0)
+		_numeric_panel.position = Vector2(size.x - numeric_width - 18.0, options_top - 88.0)
+		_numeric_panel.size = Vector2(numeric_width, 180.0)
 	_fit_prompt()
 
 ## 答案卡在平板上也可能遇到长拼音或双行反馈，按实际宽高收缩字号并允许换行。
