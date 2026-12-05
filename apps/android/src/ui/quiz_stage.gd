@@ -60,6 +60,7 @@ var _animal_drag_active := false
 var _animal_drag_position := Vector2.ZERO
 var _pattern_drag_active := false
 var _pattern_drag_position := Vector2.ZERO
+var _trivia_unlock_timer := 0.0
 var _numeric_input: LineEdit
 var _numeric_panel: VBoxContainer
 
@@ -199,6 +200,7 @@ func _apply(data: Dictionary) -> void:
 	if not feedback:
 		_feedback_played = false
 		_feedback_clock = 0.0
+	_trivia_unlock_timer = 0.35 if game_id == "trivia" and not feedback else 0.0
 	_tokens = _visual_tokens(str(question.get("visual","")))
 	prompt.text = str(question.get("prompt",""))
 	prompt.modulate.a = 1.0
@@ -215,7 +217,7 @@ func _apply(data: Dictionary) -> void:
 			plain_option = plain_option.replace(str(symbol), "")
 		plain_option = plain_option.strip_edges()
 		button.text = plain_option
-		button.disabled = feedback
+		button.disabled = feedback or _trivia_unlock_timer > 0.0
 		var tint := accent
 		if feedback:
 			if index == int(question.get("answer",-1)):
@@ -612,6 +614,10 @@ func _process(delta: float) -> void:
 	if parent != null and parent.paused:
 		return
 	clock += delta
+	if _trivia_unlock_timer > 0.0:
+		_trivia_unlock_timer = maxf(0.0, _trivia_unlock_timer - delta)
+		for button in buttons:
+			button.disabled = feedback or _trivia_unlock_timer > 0.0
 	if feedback:
 		_feedback_clock += delta
 	_streak_flash = maxf(0.0, _streak_flash - delta * 1.6)
