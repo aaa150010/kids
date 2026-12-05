@@ -431,6 +431,34 @@ func _gui_input(event: InputEvent) -> void:
 			queue_redraw()
 			accept_event()
 		return
+	if game_id == "pinyin":
+		if event is InputEventScreenTouch:
+			if event.device == InputEvent.DEVICE_ID_EMULATION:
+				return
+			if event.pressed and event.position.distance_to(Vector2(size.x * 0.5, size.y * 0.45)) < 90.0:
+				_animal_drag_active = true
+				_animal_drag_position = event.position
+				accept_event()
+			elif _animal_drag_active and not event.pressed:
+				_finish_animal_drag(event.position)
+				accept_event()
+		elif event is InputEventScreenDrag and _animal_drag_active:
+			_animal_drag_position = event.position
+			queue_redraw()
+			accept_event()
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed and event.position.distance_to(Vector2(size.x * 0.5, size.y * 0.45)) < 90.0:
+				_animal_drag_active = true
+				_animal_drag_position = event.position
+				accept_event()
+			elif _animal_drag_active and not event.pressed:
+				_finish_animal_drag(event.position)
+				accept_event()
+		elif event is InputEventMouseMotion and _animal_drag_active:
+			_animal_drag_position = event.position
+			queue_redraw()
+			accept_event()
+		return
 	if game_id != "animals":
 		return
 	if event is InputEventScreenTouch:
@@ -710,6 +738,8 @@ func _draw_letters() -> void:
 	draw_style_box(PlaygroundUI.style(Color("#fffcf5"),24,Color("#e6b0a0"),2),Rect2(size.x*0.21,top,size.x*0.58,height))
 	draw_line(Vector2(size.x*0.21,top+height*0.5),Vector2(size.x*0.79,top+height*0.5),Color("#efd8ce"),1.5,true)
 	_draw_visual(Vector2(size.x*0.5,top+height*0.5),clampf(height*0.62,40.0,80.0))
+	if _animal_drag_active:
+		_icon(str(question.get("visual", "")), _animal_drag_position, Vector2(90, 90))
 	if feedback and not question.is_empty():
 		var answer_index := int(question.answer)
 		var target := buttons[answer_index].position + Vector2(buttons[answer_index].size.x * 0.5, -5.0)
