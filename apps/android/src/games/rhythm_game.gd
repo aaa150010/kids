@@ -114,15 +114,11 @@ func _level_unlocked(number: int) -> bool:
 		return true
 	if players.is_empty():
 		return false
-	return SaveStore.level_unlocked(str(players[0].id), game_id, number, mode_id)
+	return SaveStore.level_available(game_id, number, mode_id)
 
 
 func _star_count(number: int) -> int:
-	var stars := 0
-	for player in players:
-		var progress := SaveStore.learning(str(player.id), game_id, mode_id)
-		stars = maxi(stars, int(progress.get("stars", {}).get(str(number), 0)))
-	return clampi(stars, 0, 3)
+	return SaveStore.level_rating(game_id, number, mode_id)
 
 
 func _can_resume_chart(number: int) -> bool:

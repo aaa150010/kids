@@ -88,11 +88,11 @@ func _find_level(number: int) -> Dictionary:
 
 
 func _unlocked(number: int) -> bool:
-	return number >= 1 and not _find_level(number).is_empty()
+	return number >= 1 and not _find_level(number).is_empty() and SaveStore.level_available(game_id, number, mode_id)
 
 
 func _stars_for(number: int) -> int:
-	return 0
+	return SaveStore.level_rating(game_id, number, mode_id)
 
 
 func _can_resume_level(number: int) -> bool:
@@ -645,8 +645,10 @@ func _record_completion_if_needed() -> bool:
 		return false
 	if bool(engine.state.get("reported", false)):
 		return false
-	engine.state.reported = true
-	return true
+	var summary := engine.result()
+	var saved := SaveStore.complete_level("seat_1", game_id, level_id, int(summary.get("stars", 0)), mode_id, int(summary.get("score", 0)))
+	engine.state.reported = saved
+	return saved
 
 
 func _show_result() -> void:
