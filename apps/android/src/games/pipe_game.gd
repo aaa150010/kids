@@ -110,11 +110,11 @@ func _show_map() -> void:
 
 
 func _level_unlocked(number: int) -> bool:
-	return number >= 1 and number <= levels_loaded().size()
+	return number >= 1 and number <= levels_loaded().size() and SaveStore.level_available(game_id, number, mode_id)
 
 
 func _level_stars(number: int) -> int:
-	return 0
+	return SaveStore.level_rating(game_id, number, mode_id)
 
 
 func _can_resume_level(number: int) -> bool:
@@ -459,7 +459,7 @@ func _show_result() -> void:
 			"kind": "primary",
 			"callback": func(): Speech.stop_owner("pipes-result"); _close_all_game_dialogs(); back_requested.emit(),
 		})
-	open_modal("水管工坊完成", body, actions, "成绩只保留在本局")
+	open_modal("水管工坊完成", body, actions, "完成记录已保存" if bool(engine.state.get("reported", false)) else "记录暂未保存，可再试一次")
 	SfxMap.play(&"win")
 	FeedbackKit.haptic(14)
 	var spoken := "全部花圃都喝到水了。"
@@ -474,8 +474,9 @@ func _show_result() -> void:
 func _record_completion_if_needed() -> bool:
 	if engine.state.is_empty() or str(engine.state.get("phase", "")) != "finished":
 		return false
-	engine.state.reported = true
-	return true
+	var saved := SaveStore.complete_level("seat_1", game_id, level_id, int(engine.state.get("stars", 0)), mode_id, int(engine.state.get("turns", 0)))
+	engine.state.reported = saved
+	return saved
 
 
 func _save(_note: String = "实时自动保存水管进度", _resume: bool = true) -> void:

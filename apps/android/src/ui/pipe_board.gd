@@ -242,6 +242,7 @@ func _draw() -> void:
 	_draw_hints_and_selection(layout)
 	_draw_leaks(layout)
 	_draw_garden_details(layout)
+	_draw_pressure_status(layout)
 
 
 func _draw_garden_tiles(layout: Dictionary) -> void:
@@ -476,6 +477,24 @@ func _draw_garden_details(layout: Dictionary) -> void:
 		maxi(12, int(cell * 0.11)),
 		title_tint
 	)
+
+
+func _draw_pressure_status(layout: Dictionary) -> void:
+	if engine == null:
+		return
+	var font := PlaygroundUI.font()
+	var wet := engine.wet_goal_count()
+	var total := engine.goal_count()
+	var leaks := engine.leak_count()
+	var pressure := clampf(float(wet) / maxf(1.0, float(total)), 0.0, 1.0)
+	var tint := Color("#4fae76") if leaks == 0 else Color("#d99b3f") if leaks <= 3 else Color("#c95f47")
+	var rect := Rect2(Vector2(18, 14), Vector2(210, 34))
+	draw_style_box(PlaygroundUI.style(Color(0.03, 0.08, 0.08, 0.72), 12, Color(tint, 0.55), 1), rect)
+	draw_rect(Rect2(rect.position + Vector2(10, 13), Vector2(190, 8)), Color(1, 1, 1, 0.16))
+	draw_rect(Rect2(rect.position + Vector2(10, 13), Vector2(190 * pressure, 8)), tint)
+	draw_string(font, rect.position + Vector2(12, 11), "水压 %d%%" % int(pressure * 100.0), HORIZONTAL_ALIGNMENT_LEFT, 82, 12, Color.WHITE)
+	if leaks > 0:
+		draw_string(font, rect.position + Vector2(96, 11), "漏水 %d" % leaks, HORIZONTAL_ALIGNMENT_LEFT, 82, 12, Color("#ffe3b0"))
 
 
 func _draw_grass_tuft(origin: Vector2, scale: float) -> void:

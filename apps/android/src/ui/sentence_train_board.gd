@@ -46,6 +46,7 @@ var _rejected_position := Vector2(-1, -1)
 var _rejected_started := -100.0
 var _feedback_started := -100.0
 var _feedback_correct := false
+var _wrong_pair_indices: Array[int] = []
 
 
 func _ready() -> void:
@@ -89,6 +90,9 @@ func set_state(value: Dictionary) -> void:
 		var judgement_value: Variant = state.get("judgement", {})
 		_feedback_correct = judgement_value is Dictionary and bool(judgement_value.get("correct", false))
 		_feedback_started = _clock
+	_wrong_pair_indices.clear()
+	if phase == "feedback" and not bool(judgement_value.get("correct", false)):
+		_wrong_pair_indices = _wrong_adjacent_pairs()
 	queue_redraw()
 
 
@@ -569,11 +573,15 @@ func _draw_carriage(rect: Rect2, index: int) -> void:
 	var fill := PlaygroundUI.mix(soft, Color.WHITE, 0.46 if filled else 0.72)
 	if filled:
 		fill = PlaygroundUI.mix(accent, Color.WHITE, 0.83)
+		var kind := _chunk_kind(chunk_id)
+		fill = PlaygroundUI.mix(_kind_tint(kind), Color.WHITE, 0.76)
 	elif is_next:
 		fill = PlaygroundUI.mix(accent, Color.WHITE, 0.88)
 	var border_color := PlaygroundUI.mix(WOOD_MID, Color.WHITE, 0.4)
 	if filled:
 		border_color = WOOD_DARK
+		if index in _wrong_pair_indices:
+			border_color = Color("#b64f3c")
 	elif is_next:
 		border_color = accent
 	var border_width := 3 if filled or is_next else 2
@@ -616,6 +624,41 @@ func _draw_carriage(rect: Rect2, index: int) -> void:
 func erasing_chunk_text(chunk_id: String) -> String:
 	var lookup := _chunk_lookup()
 	return str(lookup.get(chunk_id, ""))
+
+
+func _chunk_kind(chunk_id: String) -> String:
+	for chunk in state.get("sentence", {}).get("chunks", []):
+		if chunk is Dictionary and str(chunk.get("id", "")) == chunk_id:
+			return str(chunk.get("kind", "word"))
+	return "word"
+
+
+func _kind_tint(kind: String) -> Color:
+	match kind:
+		"subject":
+			return Color("#d97f4b")
+		"verb":
+			return Color("#4f8f6f")
+		"object":
+			return Color("#5f7fb5")
+		"modifier":
+			return Color("#b4894f")
+	return accent
+
+
+func _wrong_adjacent_pairs() -> Array[int]:
+	var result: Array[int] = []
+	var judgement: Dictionary = state.get("judgement", {})
+	var attempt: Array = judgement.get("attemptOrder", [])
+	var sentence: Dictionary = state.get("sentence", {})
+	var accepted: Array = sentence.get("answerOrder", [])
+	for index in mini(attempt.size(), accepted.size()) - 1:
+		if str(attempt[index]) == str(accepted[index]) and str(attempt[index + 1]) == str(accepted[index + 1]):
+			continue
+		if str(attempt[index]) == str(accepted[index]) or str(attempt[index + 1]) == str(accepted[index + 1]):
+			result.append(index)
+			result.append(index + 1)
+	return result
 
 
 func _draw_tray() -> void:

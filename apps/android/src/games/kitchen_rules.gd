@@ -3,6 +3,7 @@ extends GameSession
 
 const KITCHEN_VERSION := 4
 const ORDER_TARGETS := [3, 4, 5]
+const CHEF_SPEED := 0.42
 
 
 func create_session(context: Dictionary) -> Dictionary:
@@ -39,6 +40,8 @@ func create_session(context: Dictionary) -> Dictionary:
 		"orderTarget": ORDER_TARGETS[0],
 		"heat": 0.0,
 		"heatMax": 1.0,
+		"chefs": [],
+		"processing": {},
 		"reported": false,
 		"view": "kitchen",
 	}, true)
@@ -55,6 +58,10 @@ func create_session(context: Dictionary) -> Dictionary:
 	if state.players.size() != expected_players or steps.is_empty():
 		state.phase = "empty"
 		state.reason = "厨房人数或菜谱步骤不正确。"
+	var chefs: Array = []
+	for index in state.players.size():
+		chefs.append({"seat": index, "x": 0.22 + index * 0.56, "y": 0.72, "targetX": 0.22 + index * 0.56, "targetY": 0.72})
+	state.chefs = chefs
 	return state
 
 
@@ -168,6 +175,8 @@ func handle_input(action: Dictionary) -> Dictionary:
 		return {"ok": false, "message": "这张菜谱已经完成啦。"}
 	if str(action.get("type", "")) == "next":
 		return _next()
+	if str(action.get("type", "")) == "move_chef":
+		return _move_chef(int(action.get("seat", 0)), float(action.get("x", 0.5)), float(action.get("y", 0.72)))
 	if str(action.get("type", "")) == "advance_order":
 		if phase != "feedback" or int(state.get("currentStepIndex", 0)) < int(state.get("stepsData", []).size()):
 			return {"ok": false, "message": "先把这一份订单做完。"}
@@ -212,8 +221,21 @@ func handle_input(action: Dictionary) -> Dictionary:
 			target_label = _tool(tool_id).get("name", "加工")
 			if str(state.get("heldItem", "")).is_empty():
 				return _wrong(step, "先把食材拿到工作台，再加工。")
+	var chefs: Array = state.get("chefs", [])
+	var player_index := int(state.get("currentPlayer", 0))
+	if player_index >= chefs.size() or not chefs[player_index] is Dictionary:
+		return _wrong(step, "小厨师还没有站到加工台前。")
+	var chef: Dictionary = chefs[player_index]
+	if absf(float(chef.get("x", 0.5)) - 0.50) > 0.16 or absf(float(chef.get("y", 0.72)) - 0.72) > 0.16:
+		return _wrong(step, "先走到加工台前，再开始加工。")
 			if not target_ok:
 				return _wrong(step, "加工方式和菜谱下一格不一样。")
+	state.processing = {
+		"tool": tool_id,
+		"ingredient": str(state.get("heldItem", "")),
+		"seconds": 0.8,
+		"progress": 0.0,
+	}
 		"plate":
 			if kind != "plate":
 				return _wrong(step, "菜已经做好了，先装进小盘子。")
@@ -243,6 +265,7 @@ func handle_input(action: Dictionary) -> Dictionary:
 		}
 		state.preparedItems = prepared
 	var done: Array = state.get("doneSteps", [])
+	state.processing = {}
 	done.append({
 		"stepIndex": int(state.get("currentStepIndex", 0)),
 		"kind": str(step.get("kind", "")),
@@ -300,6 +323,33 @@ func current_step() -> Dictionary:
 	return value.duplicate(true) if value is Dictionary else {}
 
 
+func _move_chef(seat: int, x: float, y: float) -> Dictionary:
+	var chefs: Array = state.get("chefs", [])
+	if seat < 0 or seat >= chefs.size() or not chefs[seat] is Dictionary:
+		return {"ok": false, "message": "这位小厨师不在厨房里"}
+	var chef: Dictionary = chefs[seat]
+	chef.targetX = clampf(x, 0.06, 0.94)
+	chef.targetY = clampf(y, 0.34, 0.86)
+	chefs[seat] = chef
+	state.chefs = chefs
+	return {"ok": true, "changed": true, "seat": seat}
+
+
+func _update_chefs(delta: float) -> void:
+	var chefs: Array = state.get("chefs", [])
+	for index in chefs.size():
+		if not chefs[index] is Dictionary:
+			continue
+		var chef: Dictionary = chefs[index]
+		var position := Vector2(float(chef.get("x", 0.5)), float(chef.get("y", 0.72)))
+		var target := Vector2(float(chef.get("targetX", position.x)), float(chef.get("targetY", position.y)))
+		position = position.move_toward(target, CHEF_SPEED * delta)
+		chef.x = position.x
+		chef.y = position.y
+		chefs[index] = chef
+	state.chefs = chefs
+
+
 func step_at(index: int) -> Dictionary:
 	var steps: Array = state.get("stepsData", [])
 	if index < 0 or index >= steps.size() or not steps[index] is Dictionary:
@@ -313,6 +363,21 @@ func ingredient(ingredient_id: String) -> Dictionary:
 
 func tool(tool_id: String) -> Dictionary:
 	return _tool(tool_id).duplicate(true)
+
+
+func tick(delta: float) -> bool:
+	if str(state.get("phase", "")) != "cooking":
+		return false
+	var step := clampf(delta, 0.0, 0.1)
+	if step <= 0.0:
+		return false
+	_update_chefs(step)
+	var processing: Dictionary = state.get("processing", {})
+	if not processing.is_empty():
+		processing.progress = clampf(float(processing.get("progress", 0.0)) + step / maxf(0.2, float(processing.get("seconds", 0.8))), 0.0, 1.0)
+		state.processing = processing
+		return true
+	return false
 
 
 func recipe_lines() -> Array:

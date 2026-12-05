@@ -29,6 +29,8 @@ var _step_feedback: Dictionary = {}
 var _step_feedback_started := -100.0
 var _wrong_step := -1
 var _wrong_started := -100.0
+var _chef_pointer := -1
+var _chef_seat := -1
 
 
 func _ready() -> void:
@@ -49,6 +51,8 @@ func bind(rules: KitchenRules, tint: Color, soft_color: Color) -> void:
 	_step_feedback_started = -100.0
 	_wrong_step = -1
 	_wrong_started = -100.0
+	_chef_pointer = -1
+	_chef_seat = -1
 	queue_redraw()
 
 
@@ -102,6 +106,8 @@ func _process(delta: float) -> void:
 	if paused:
 		return
 	_clock += delta
+	if engine != null and str(engine.state.get("phase", "")) == "cooking":
+		engine.tick(delta)
 	if _notice_until > 0.0 and _clock > _notice_until:
 		_notice = ""
 		_notice_until = 0.0
@@ -130,6 +136,8 @@ func _gui_input(event: InputEvent) -> void:
 			if not _drag_active and _press_position.distance_to(event.position) > 12.0:
 				_drag_active = true
 			queue_redraw()
+		if _chef_pointer == event.index:
+			action_requested.emit({"type": "move_chef", "seat": _chef_seat, "x": event.position.x / size.x, "y": event.position.y / size.y})
 		get_viewport().set_input_as_handled()
 		return
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -150,6 +158,12 @@ func _gui_input(event: InputEvent) -> void:
 	else:
 		return
 	if pressed:
+		var chef_seat := _chef_at(pointer)
+		if chef_seat >= 0:
+			_chef_pointer = pointer_id
+			_chef_seat = chef_seat
+			action_requested.emit({"type": "move_chef", "seat": chef_seat, "x": pointer.x / size.x, "y": pointer.y / size.y})
+			return
 		if _press_pointer >= 0:
 			return
 		_press_pointer = pointer_id
@@ -157,8 +171,15 @@ func _gui_input(event: InputEvent) -> void:
 		_drag_position = pointer
 		_press_action = _action_at(pointer)
 		_drag_active = false
+		if not _press_action.is_empty():
+			var seat := clampi(int(engine.state.get("currentPlayer", 0)), 0, maxi(0, (engine.state.get("chefs", []) as Array).size() - 1))
+			action_requested.emit({"type": "move_chef", "seat": seat, "x": pointer.x / maxf(1.0, size.x), "y": pointer.y / maxf(1.0, size.y)})
 		return
 	if _press_pointer != pointer_id:
+		return
+	if _chef_pointer == pointer_id:
+		_chef_pointer = -1
+		_chef_seat = -1
 		return
 	var released_action := _action_at(pointer)
 	var should_emit := not _drag_active and _same_action(_press_action, released_action)
@@ -177,6 +198,18 @@ func _action_at(position: Vector2) -> Dictionary:
 	if _plate_rect.grow(6.0).has_point(position):
 		return {"type": "plate"}
 	return {}
+
+
+func _chef_at(position: Vector2) -> int:
+	var chefs: Array = engine.state.get("chefs", []) if engine != null else []
+	for raw in chefs:
+		if not raw is Dictionary:
+			continue
+		var chef: Dictionary = raw
+		var center := Vector2(float(chef.get("x", 0.5)) * size.x, float(chef.get("y", 0.72)) * size.y)
+		if center.distance_to(position) <= 54.0:
+			return int(chef.get("seat", -1))
+	return -1
 
 
 func _same_action(first: Dictionary, second: Dictionary) -> bool:
@@ -222,6 +255,8 @@ func _draw() -> void:
 	_draw_header()
 	_draw_recipe()
 	_draw_stations()
+	_draw_chefs()
+	_draw_processing()
 	_draw_step_feedback()
 	_draw_drag_ghost()
 	_draw_notice()
@@ -236,6 +271,31 @@ func _draw_drag_ghost() -> void:
 	draw_circle(_drag_position, 30.0, Color(tint, 0.15))
 	draw_arc(_drag_position, 30.0, 0.0, TAU, 40, tint, 3.0, true)
 	draw_circle(_drag_position, 8.0, tint)
+
+
+func _draw_chefs() -> void:
+	var chefs: Array = engine.state.get("chefs", []) if engine != null else []
+	for raw in chefs:
+		if not raw is Dictionary:
+			continue
+		var chef: Dictionary = raw
+		var center := Vector2(float(chef.get("x", 0.5)) * size.x, float(chef.get("y", 0.72)) * size.y)
+		draw_circle(center + Vector2(0, 26), 24.0, Color(0.08, 0.05, 0.03, 0.18))
+		draw_style_box(PlaygroundUI.style(Color("#f0c39a"), 18, Color(accent, 0.65), 2), Rect2(center - Vector2(18, 34), Vector2(36, 44)))
+		draw_circle(center + Vector2(0, -32), 15.0, Color("#f6d3ad"))
+		draw_circle(center + Vector2(-5, -34), 2.2, Color("#4a3020"))
+		draw_circle(center + Vector2(5, -34), 2.2, Color("#4a3020"))
+		draw_string(PlaygroundUI.font(), center + Vector2(-24, -46), "厨师%s" % (int(chef.get("seat", 0)) + 1), HORIZONTAL_ALIGNMENT_LEFT, 48, 12, accent)
+
+
+func _draw_processing() -> void:
+	var processing: Dictionary = engine.state.get("processing", {}) if engine != null else {}
+	if processing.is_empty():
+		return
+	var center := Vector2(float(processing.get("x", 0.5)) * size.x, float(processing.get("y", 0.55)) * size.y)
+	var progress := clampf(float(processing.get("progress", 0.0)), 0.0, 1.0)
+	draw_style_box(PlaygroundUI.style(Color(0.08, 0.05, 0.03, 0.76), 10), Rect2(center - Vector2(52, 10), Vector2(104, 20)))
+	draw_rect(Rect2(center - Vector2(46, 5), Vector2(92 * progress, 10)), accent)
 
 
 func _layout() -> void:
