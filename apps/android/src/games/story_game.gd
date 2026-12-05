@@ -766,8 +766,7 @@ func _show_reading_settings() -> void:
 		"已收藏" if story_id in session.state.favorites else "收藏故事",
 		accent,
 		func():
-			var story_id := str(session.state.storyId)
-			var favorite := not (story_id in session.state.favorites)
+			var favorite: bool = not (story_id in session.state.favorites)
 			session.handle_input({"type":"favorite"})
 			SaveStore.set_story_favorite(story_id, favorite)
 			_save("收藏故事")

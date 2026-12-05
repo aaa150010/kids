@@ -1,4 +1,4 @@
-extends SceneTree
+extends Node
 
 const SHOOTER := preload("res://src/games/shooter_rules.gd")
 const RUNNER := preload("res://src/games/runner_rules.gd")
@@ -6,7 +6,7 @@ const RUNNER := preload("res://src/games/runner_rules.gd")
 var failures: Array[String] = []
 
 
-func _initialize() -> void:
+func _ready() -> void:
 	var player := {"id":"arcade-d-child","name":"小飞手","avatar":"🦊","color":"#456fa3"}
 	var shooter_data: Variant = _json("shooter.json")
 	var runner_data: Variant = _json("runner.json")
@@ -18,11 +18,11 @@ func _initialize() -> void:
 		_check_runner(runner_data, player)
 	if failures.is_empty():
 		print("arcade D fixture checks passed")
-		quit(0)
+		get_tree().quit(0)
 	else:
 		for failure in failures:
 			push_error(failure)
-		quit(1)
+		get_tree().quit(1)
 
 
 func check(condition: bool, message: String) -> void:

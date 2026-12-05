@@ -5,7 +5,6 @@ extends NativeGameScreen
 # free placement, rotation and silhouette hints. Geometry and art are original.
 var engine := TangramRules.new()
 var board: TangramBoard
-var status: Label
 var game_tools: Control
 var view := "map"
 var _levels_cache: Array = []
@@ -164,8 +163,6 @@ func _build_board() -> void:
 		tools.add_child(PlaygroundUI.semantic_icon_button("back", "关卡地图", accent, _show_map, "ghost", 18))
 	game_tools = tools
 	set_game_tools(tools)
-	status = PlaygroundUI.label("选一块积木，自由拖动、旋转，再靠近轮廓。", 19, accent, 700, true)
-	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	board.set_state(engine.state)
 
 
@@ -251,19 +248,18 @@ func _refresh() -> void:
 	var selected := int(engine.state.get("selected", -1))
 	if selected >= 0:
 		var piece: Dictionary = engine.state.pieces[selected]
-		status.text = "第 %s 关 · %s ｜ 选中 %s，拖动后可旋转或翻面。" % [
+		set_stage_status("第 %s 关 · %s ｜ 选中 %s，拖动后可旋转或翻面。" % [
 			level_id,
 			str(_level(level_id).get("title", "七巧板")),
 			str(TangramRules.PIECE_NAMES.get(str(piece.get("kind", "")), "积木")),
-		]
+		])
 	else:
-		status.text = "第 %s 关 · %s ｜ 先选一块积木，提示 %s / %s" % [
+		set_stage_status("第 %s 关 · %s ｜ 先选一块积木，提示 %s / %s" % [
 			level_id,
 			str(_level(level_id).get("title", "七巧板")),
 			int(engine.state.get("hints", 0)),
 			int(engine.state.get("hintsMax", 3)),
-		]
-	set_stage_status(status.text)
+		])
 	if str(engine.state.get("phase", "")) == "finished" and not _result_visible:
 		_show_result()
 

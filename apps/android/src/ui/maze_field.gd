@@ -344,12 +344,19 @@ func _draw_patrols() -> void:
 		draw_circle(warning_rect.get_center(), warning_rect.size.x * (0.28 + pulse * 0.06), Color("#d47a3e", 0.10 + pulse * 0.06))
 		draw_arc(warning_rect.get_center(), warning_rect.size.x * 0.34, 0, TAU, 26, Color("#b65a43", 0.38 + pulse * 0.22), 2.0, true)
 		var runtime_position: Dictionary = runtime[index].get("position", {}) if runtime[index] is Dictionary else {}
-		var center := _origin + Vector2(float(runtime_position.get("x", float(_point(path[path_index])) + 0.5)), float(runtime_position.get("y", float(_point(path[path_index])) + 0.5))) * _cell_size if not runtime_position.is_empty() else _cell_rect(_point(path[path_index])).get_center()
-		draw_circle(center, rect.size.x * 0.33, Color("#f4c95d"))
-		draw_circle(center, rect.size.x * 0.25, Color("#e58e43"))
-		draw_circle(center + Vector2(-rect.size.x * 0.07, -rect.size.y * 0.04), maxf(1.5, rect.size.x * 0.035), Color("#5f3f25"))
-		draw_circle(center + Vector2(rect.size.x * 0.07, -rect.size.y * 0.04), maxf(1.5, rect.size.x * 0.035), Color("#5f3f25"))
-		draw_line(center + Vector2(-rect.size.x * 0.08, rect.size.y * 0.08), center + Vector2(rect.size.x * 0.08, rect.size.y * 0.08), Color("#7c4e28"), maxf(1.5, rect.size.x * 0.035), true)
+		var fallback_center := _cell_rect(_point(path[path_index])).get_center()
+		var center := (
+			_origin + Vector2(
+				float(runtime_position.get("x", fallback_center.x)),
+				float(runtime_position.get("y", fallback_center.y))
+			) * _cell_size
+		) if not runtime_position.is_empty() else fallback_center
+		var body_size := Vector2(warning_rect.size.x * 0.66, warning_rect.size.y * 0.66)
+		draw_circle(center, body_size.x * 0.33, Color("#f4c95d"))
+		draw_circle(center, body_size.x * 0.25, Color("#e58e43"))
+		draw_circle(center + Vector2(-body_size.x * 0.07, -body_size.y * 0.04), maxf(1.5, body_size.x * 0.035), Color("#5f3f25"))
+		draw_circle(center + Vector2(body_size.x * 0.07, -body_size.y * 0.04), maxf(1.5, body_size.x * 0.035), Color("#5f3f25"))
+		draw_line(center + Vector2(-body_size.x * 0.08, body_size.y * 0.08), center + Vector2(body_size.x * 0.08, body_size.y * 0.08), Color("#7c4e28"), maxf(1.5, body_size.x * 0.035), true)
 
 
 func _draw_movement_trail() -> void:

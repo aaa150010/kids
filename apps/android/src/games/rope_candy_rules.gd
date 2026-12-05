@@ -203,20 +203,21 @@ func _step(step: float) -> void:
 		velocity.x += float(state.get("windDirection", 0.0)) * 0.08 * motion_step
 	velocity = velocity.limit_length(MAX_SPEED)
 	var center := previous + velocity * motion_step
-	for iteration in CONSTRAINT_ITERATIONS:
-		_solve_ropes(center, velocity, step)
+	var motion := _solve_ropes(center, velocity, motion_step)
 	for mechanism in state.get("mechanisms", []):
 		if not mechanism is Dictionary:
 			continue
 		match str(mechanism.get("type", "")):
 			"bubble":
 				var point := Vector2(float(mechanism.get("x", 0.5)), float(mechanism.get("y", 0.5)))
-				if not bool(mechanism.get("used", false)) and center.distance_to(point) <= CANDY_RADIUS + float(mechanism.get("radius", 0.07)):
+				if not bool(mechanism.get("used", false)) and motion[0].distance_to(point) <= CANDY_RADIUS + float(mechanism.get("radius", 0.07)):
 					mechanism.used = true
 					state.bubbleId = int(mechanism.get("index", 0))
 					_add_event({"type": "bubble", "x": point.x, "y": point.y})
 			"bumper":
-				_bounce(mechanism, center, velocity)
+				motion = _bounce(mechanism, motion)
+	center = motion[0]
+	velocity = motion[1]
 	state.candy = {"x": center.x, "y": center.y, "vx": velocity.x, "vy": velocity.y, "radius": CANDY_RADIUS}
 	_collect_stars(previous, center)
 	if _in_goal(previous, center):
@@ -232,20 +233,22 @@ func _step(step: float) -> void:
 			_lose_heart()
 
 
-func _solve_ropes(center: Vector2, velocity: Vector2, step: float) -> void:
-	for raw in state.get("ropes", []):
-		if not raw is Dictionary or bool(raw.get("cut", false)):
-			continue
-		var anchor := _anchor_position(raw)
-		var reach := maxf(0.08, float(raw.length))
-		var offset := center - anchor
-		if offset.length_squared() > reach * reach:
-			var normal := offset.normalized()
-			center = anchor + normal * reach
-			velocity -= normal * maxf(0.0, velocity.dot(normal))
-		elif str(raw.get("kind", "")) == "elastic":
-			var normal := offset.normalized()
-			velocity -= normal * (reach - offset.length()) / maxf(0.001, step) * 0.14
+func _solve_ropes(center: Vector2, velocity: Vector2, step: float) -> Array[Vector2]:
+	for iteration in CONSTRAINT_ITERATIONS:
+		for raw in state.get("ropes", []):
+			if not raw is Dictionary or bool(raw.get("cut", false)):
+				continue
+			var anchor := _anchor_position(raw)
+			var reach := maxf(0.08, float(raw.length))
+			var offset := center - anchor
+			if offset.length_squared() > reach * reach:
+				var normal := offset.normalized()
+				center = anchor + normal * reach
+				velocity -= normal * maxf(0.0, velocity.dot(normal))
+			elif iteration == 0 and str(raw.get("kind", "")) == "elastic":
+				var normal := offset.normalized()
+				velocity -= normal * (reach - offset.length()) / maxf(0.001, step) * 0.14
+	return [center, velocity.limit_length(MAX_SPEED)]
 
 
 func _tick_mechanisms() -> void:
@@ -274,18 +277,22 @@ func _fan_contains(fan: Dictionary, candy: Vector2) -> bool:
 	return Rect2(Vector2(float(fan.get("x", 0.5)), float(fan.get("y", 0.5))), Vector2(float(fan.get("width", 0.2)), float(fan.get("height", 0.5)))).has_point(candy)
 
 
-func _bounce(bumper: Dictionary, center: Vector2, velocity: Vector2) -> void:
+func _bounce(bumper: Dictionary, motion: Array[Vector2]) -> Array[Vector2]:
 	if float(state.get("levelElapsed", 0.0)) < float(bumper.get("cooldown", 0.0)):
-		return
+		return motion
+	var center := motion[0]
+	var velocity := motion[1]
 	var bounds := Rect2(Vector2(float(bumper.get("x", 0.5)), float(bumper.get("y", 0.5))), Vector2(float(bumper.get("width", 0.2)), float(bumper.get("height", 0.05))))
 	var expanded := bounds.grow(CANDY_RADIUS)
 	if not expanded.has_point(center):
-		return
+		return motion
 	if not (velocity.y > 0.0 and center.y <= bounds.position.y + CANDY_RADIUS):
-		return
+		return motion
 	var distances := [absf(center.y - bounds.position.y), absf(bounds.end.y - center.y), absf(center.x - bounds.position.x), absf(bounds.end.x - center.x)]
 	var side := distances.find(distances.min())
 	var normal := Vector2.UP if side == 0 else Vector2.DOWN if side == 1 else Vector2.LEFT if side == 2 else Vector2.RIGHT
+	if velocity.dot(normal) >= 0.0:
+		return motion
 	if side == 0:
 		center.y = bounds.position.y - CANDY_RADIUS
 	elif side == 1:
@@ -294,16 +301,10 @@ func _bounce(bumper: Dictionary, center: Vector2, velocity: Vector2) -> void:
 		center.x = bounds.position.x - CANDY_RADIUS
 	else:
 		center.x = bounds.end.x + CANDY_RADIUS
-	if velocity.dot(normal) > 0.0:
-		return
-	velocity = velocity.bounce(normal) * 0.84 + normal * float(bumper.get("power", 0.64))
-	for index in state.get("mechanisms", []).size():
-		var item: Dictionary = state.mechanisms[index]
-		if str(item.get("id", "")) == str(bumper.get("id", "")):
-			item.cooldown = float(state.get("levelElapsed", 0.0)) + 0.20
-			state.mechanisms[index] = item
-			break
+	velocity = (velocity.bounce(normal) * 0.84 + normal * float(bumper.get("power", 0.64))).limit_length(MAX_SPEED)
+	bumper.cooldown = float(state.get("levelElapsed", 0.0)) + 0.20
 	_add_event({"type": "bounce", "x": center.x, "y": center.y})
+	return [center, velocity]
 
 
 func result() -> Dictionary:
@@ -415,7 +416,7 @@ func _start_room(index: int) -> void:
 	for raw in template.get("mechanisms", []):
 		if not raw is Dictionary:
 			continue
-		var mechanism := raw.duplicate(true)
+		var mechanism: Dictionary = raw.duplicate(true)
 		mechanism["index"] = mechanisms.size()
 		mechanism["id"] = str(mechanism.get("id", "mechanism-%s" % mechanisms.size()))
 		mechanism["used"] = false

@@ -6,6 +6,7 @@ const PIPE_RULES := preload("res://src/games/pipe_rules.gd")
 const ROBOT_RULES := preload("res://src/games/robot_rules.gd")
 const SENTENCE_RULES := preload("res://src/games/sentence_rules.gd")
 const QUIZ_RULES := preload("res://src/games/quiz_rules.gd")
+const GROTTO_RULES := preload("res://src/games/elemental_grotto_rules.gd")
 
 const PLAYER := {"id":"remaining-a","name":"小探险家","avatar":"🦊","color":"#4266a8"}
 
@@ -20,6 +21,7 @@ func _ready() -> void:
 	_test_robot()
 	_test_sentence()
 	_test_quiz()
+	_test_grotto_platforms()
 	if failures.is_empty():
 		print("剩余七款近期新游回归通过。")
 		get_tree().quit(0)
@@ -48,6 +50,46 @@ func _players(two: bool = false) -> Array:
 	return result
 
 
+func _test_grotto_platforms() -> void:
+	var data: Variant = _json("elemental_grotto.json")
+	if not data is Dictionary:
+		check(false, "elemental grotto content loads")
+		return
+	var rules = GROTTO_RULES.new()
+	rules.create_session({
+		"gameId": "elemental_grotto", "modeId": "classic", "players": _players(true),
+		"difficulty": "normal", "content": data, "seed": 3101,
+	})
+	check(str(rules.state.get("phase", "")) == "playing", "elemental grotto starts its first room")
+	for _step in 12:
+		rules.tick(1.0 / 120.0)
+	var actors: Array = rules.state.get("actors", [])
+	if actors.size() != 2:
+		check(false, "elemental grotto creates both elemental partners")
+		return
+	rules.state.active = 0
+	rules.handle_input({"type": "axis", "player": 0, "axis": 1.0})
+	for _step in 45:
+		rules.tick(1.0 / 120.0)
+	rules.handle_input({"type": "axis", "player": 0, "axis": 0.0})
+	for _step in 6:
+		rules.tick(1.0 / 120.0)
+	actors = rules.state.get("actors", [])
+	check(float(actors[0].get("x", 0.0)) > 0.14 and float(actors[0].get("x", 0.0)) < 0.30, "elemental partner moves under the raised one-way ledge")
+	rules.handle_input({"type": "jump", "player": 0})
+	var highest := 1.0
+	var landed := false
+	for step in 240:
+		rules.tick(1.0 / 120.0)
+		actors = rules.state.get("actors", [])
+		highest = minf(highest, float(actors[0].get("y", 1.0)))
+		if step > 20 and bool(actors[0].get("grounded", false)):
+			landed = true
+			break
+	check(highest < 0.69, "one-way grotto ledge lets the child jump through from below")
+	check(landed and absf(float(actors[0].get("y", 0.0)) - 0.69) < 0.015, "one-way grotto ledge catches the child on the way down")
+
+
 func _test_maze() -> void:
 	var data: Variant = _json("maze.json")
 	if not data is Dictionary:
@@ -63,11 +105,29 @@ func _test_maze() -> void:
 	})
 	check(str(sim.state.phase) == "playing", "maze opens its first authored route")
 	var restored = MAZE_RULES.new()
-	check(restored.restore(sim.snapshot()), "maze snapshot restores after the continuous-input UI change")
-	if not restored.state.patrols.is_empty():
-		var before := int(restored.state.patrols[0].index)
-		restored.tick(2.0)
-		check(int(restored.state.patrols[0].index) != before or str(restored.state.reason).length() > 0, "maze patrol advances deterministically")
+	var initial: Dictionary = sim.snapshot()
+	var did_restore: bool = restored.restore(initial)
+	check(did_restore, "maze snapshot restores after the continuous-input UI change")
+	check(not initial.patrols.is_empty(), "maze tutorial route has its authored patrol")
+	if not did_restore or initial.patrols.is_empty():
+		return
+	var original_patrol: Dictionary = initial.patrols[0]
+	check(restored.state.patrols[0].position == original_patrol.position, "maze restore preserves the patrol position")
+	sim.tick(0.15)
+	for _frame in 3:
+		restored.tick(0.05)
+	check(sim.state.patrols[0].position != original_patrol.position, "maze patrol moves within its first path segment")
+	check(restored.state.patrols == sim.state.patrols, "maze patrol advances deterministically across frame batches and snapshot restore")
+	for _frame in 5:
+		sim.tick(0.2)
+	check(int(sim.state.patrols[0].index) == 1 and float(sim.state.patrols[0].position.x) > 2.3, "maze patrol smoothly turns back at the second waypoint")
+	sim.handle_input({"type":"restart"})
+	check(sim.state.patrols == initial.patrols and is_zero_approx(float(sim.state.elapsed)), "maze restart restores the authored patrol phase")
+	sim.handle_input({"type":"direction","direction":"right"})
+	sim.tick(0.2)
+	var events: Array = sim.drain_events()
+	check(events.any(func(event: Dictionary) -> bool: return str(event.get("type", "")) == "star"), "maze continuous movement exposes star pickup events to the game screen")
+	check(sim.drain_events().is_empty(), "maze consumes movement events once")
 
 
 func _test_slide() -> void:

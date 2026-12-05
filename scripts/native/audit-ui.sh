@@ -33,7 +33,7 @@ run_audit_stage() {
 run_audit_stage import --headless --editor --quit --path "$project_root/apps/android"
 run_audit_stage capture \
   --path "$project_root/apps/android" \
-  --script res://tests/ui_snapshot.gd \
-  --rendering-method gl_compatibility
+  --rendering-method gl_compatibility \
+  res://tests/ui_snapshot.tscn
 
 echo "截图与报告：$project_root/build/ui-audit"

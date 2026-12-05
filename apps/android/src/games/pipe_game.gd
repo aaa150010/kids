@@ -14,7 +14,6 @@ const BAND_NOTES := {"easy": "短支路", "normal": "完整花园", "challenge":
 var engine := PipeRules.new()
 var board: PipeBoard
 var game_tools: Control
-var status: Label
 var view := "map"
 var soft_accent := Color(FALLBACK_SOFT)
 var _levels_cache: Array = []
@@ -186,9 +185,6 @@ func _build_board() -> void:
 	board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	board.piece_tapped.connect(_rotate_pipe)
 	content_root.add_child(board)
-	status = PlaygroundUI.label("", 19, PlaygroundUI.INK, 600, true)
-	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	status.custom_minimum_size.y = 44
 	game_tools = HFlowContainer.new()
 	game_tools.alignment = FlowContainer.ALIGNMENT_CENTER
 	game_tools.add_theme_constant_override("h_separation", 10)
@@ -265,8 +261,7 @@ func _refresh() -> void:
 		]
 	if engine.is_cooperative():
 		water_line = "轮到 %s · %s" % [_player_name(engine.current_player_index()), water_line]
-	status.text = "第 %s 关 · %s ｜ %s" % [level_id, engine.level_title(), water_line]
-	set_stage_status(status.text)
+	set_stage_status("第 %s 关 · %s ｜ %s" % [level_id, engine.level_title(), water_line])
 	if str(engine.state.get("phase", "")) == "finished" and not _result_visible:
 		call_deferred("_show_result")
 

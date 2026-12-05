@@ -221,21 +221,8 @@ func handle_input(action: Dictionary) -> Dictionary:
 			target_label = _tool(tool_id).get("name", "加工")
 			if str(state.get("heldItem", "")).is_empty():
 				return _wrong(step, "先把食材拿到工作台，再加工。")
-	var chefs: Array = state.get("chefs", [])
-	var player_index := int(state.get("currentPlayer", 0))
-	if player_index >= chefs.size() or not chefs[player_index] is Dictionary:
-		return _wrong(step, "小厨师还没有站到加工台前。")
-	var chef: Dictionary = chefs[player_index]
-	if absf(float(chef.get("x", 0.5)) - 0.50) > 0.16 or absf(float(chef.get("y", 0.72)) - 0.72) > 0.16:
-		return _wrong(step, "先走到加工台前，再开始加工。")
 			if not target_ok:
 				return _wrong(step, "加工方式和菜谱下一格不一样。")
-	state.processing = {
-		"tool": tool_id,
-		"ingredient": str(state.get("heldItem", "")),
-		"seconds": 0.8,
-		"progress": 0.0,
-	}
 		"plate":
 			if kind != "plate":
 				return _wrong(step, "菜已经做好了，先装进小盘子。")

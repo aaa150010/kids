@@ -5,7 +5,6 @@ extends NativeGameScreen
 # two-image comparison, difference outlining and hints. Scenes remain original.
 var engine := SpotRules.new()
 var board: SpotBoard
-var status: Label
 var found_chip: PanelContainer
 var hint_chip: PanelContainer
 var found_label: Label
@@ -220,8 +219,6 @@ func _build_scene() -> void:
 	board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	board.point_tapped.connect(_tap)
 	content_root.add_child(board)
-	status = PlaygroundUI.label("双指缩放、双指或放大后单指拖动会同步两幅图，点出不一样的地方。", 18, PlaygroundUI.INK_SOFT, 600, true)
-	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	board.configure(engine.state.scene, accent)
 	_on_immersive_changed(immersive)
 
@@ -239,8 +236,6 @@ func _on_immersive_changed(value: bool) -> void:
 		reset_view_button.visible = true
 	if title_chip != null and is_instance_valid(title_chip):
 		title_chip.visible = not value
-	if status != null and is_instance_valid(status):
-		status.show()
 
 
 func _refresh(wrong_at: Vector2 = Vector2(-1, -1)) -> void:
@@ -253,8 +248,7 @@ func _refresh(wrong_at: Vector2 = Vector2(-1, -1)) -> void:
 		hint_label.text = "提示 %s / %s" % [int(engine.state.get("hints", 0)), int(engine.state.get("hintsMax", 3))]
 	var remaining := engine.total() - engine.found_count()
 	var prefix := "%s一起找 · " % _player_names() if mode_id == "classic" else ""
-	status.text = "%s一起看，还剩 %s 处不同。" % [prefix, remaining] if remaining > 0 else "%s全部找到啦！" % prefix
-	set_stage_status(status.text)
+	set_stage_status("%s一起看，还剩 %s 处不同。" % [prefix, remaining] if remaining > 0 else "%s全部找到啦！" % prefix)
 	if engine.state.phase == "result":
 		board.stop_interaction()
 
@@ -287,8 +281,8 @@ func _tap(position: Vector2, touch_radius: float, side: String, finder: int = 0)
 	Speech.stop_owner("spot-hint")
 	FeedbackKit.haptic(7)
 	if mode_id == "classic" and players.size() > 1:
-		var finder := clampi(int(result.get("playerIndex", 0)), 0, players.size() - 1)
-		show_toast("%s 找到一处。" % str(players[finder].get("name", "小朋友")), 1.2)
+		var finder_value := clampi(int(result.get("playerIndex", 0)), 0, players.size() - 1)
+		show_toast("%s 找到一处。" % str(players[finder_value].get("name", "小朋友")), 1.2)
 	_refresh()
 	if bool(result.get("completed", false)):
 		_show_result()

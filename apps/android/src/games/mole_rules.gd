@@ -334,10 +334,23 @@ func _spawn_due() -> void:
 
 func _choose_kind() -> String:
 	var roll := random.generator.randf()
-	var weights := _wave_config().get("weights", {})
+	var weights: Variant = _wave_config().get("weights", {})
+	if weights is Dictionary and not weights.is_empty():
+		var total := 0.0
+		for kind in KINDS:
+			total += maxf(0.0, _number(weights.get(kind), 0.0))
+		var remaining := roll * total
+		for kind in KINDS:
+			var weight := _number(weights.get(kind), 0.0)
+			if weight <= 0.0:
+				continue
+			remaining -= weight
+			if remaining <= 0.0:
+				return kind
+		return "normal"
 	var cursor := 0.0
 	for kind in ["bomb", "chick", "helmet", "burrower", "golden", "time", "chain"]:
-		cursor += float(weights.get(kind, config.get(kind + "Chance", 0.0)))
+		cursor += float(config.get(kind + "Chance", 0.0))
 		if roll < cursor:
 			return kind
 	return "normal"

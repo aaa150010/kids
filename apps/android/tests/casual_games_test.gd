@@ -197,8 +197,16 @@ func _test_spot() -> void:
 		"levelId":1,"view":"scene","scene":scene,"hintsMax":2,"seed":5,
 	})
 	var first: Dictionary = scene.differences[0]
-	var found: Dictionary = sim.handle_input({"type":"tap","x":first.x,"y":first.y,"side":"left"})
-	check(bool(found.get("ok", false)) and int(sim.state.currentPlayer) == 1, "spot alternates the cooperative finder")
+	var second: Dictionary = scene.differences[1]
+	var third: Dictionary = scene.differences[2]
+	var first_found: Dictionary = sim.handle_input({"type":"tap","x":first.x,"y":first.y,"side":"left","playerIndex":1})
+	var second_found: Dictionary = sim.handle_input({"type":"tap","x":second.x,"y":second.y,"side":"right","playerIndex":1})
+	var third_found: Dictionary = sim.handle_input({"type":"tap","x":third.x,"y":third.y,"side":"right","playerIndex":0})
+	check(str(first_found.get("found", "")) == str(first.id) and int(first_found.get("playerIndex", -1)) == 1, "spot lets the second player find the first difference")
+	check(str(second_found.get("found", "")) == str(second.id) and int(second_found.get("playerIndex", -1)) == 1, "spot accepts consecutive discoveries by the same player")
+	check(str(third_found.get("found", "")) == str(third.id) and int(third_found.get("playerIndex", -1)) == 0, "spot shares discoveries from both players")
+	check(sim.found_count() == 3, "spot tracks one set of discoveries in cooperative play")
 	var restored = SPOT_RULES.new()
 	check(restored.restore(sim.snapshot()), "spot snapshot restores with player attribution")
-	check(int(restored.state.foundBy.get(str(first.id), -1)) == 0, "spot keeps which child found the difference")
+	var finders: Dictionary = restored.state.get("foundBy", {})
+	check(int(finders.get(str(first.id), -1)) == 1 and int(finders.get(str(second.id), -1)) == 1 and int(finders.get(str(third.id), -1)) == 0, "spot keeps which child found each difference")

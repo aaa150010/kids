@@ -18,7 +18,6 @@ const BAND_COPY := {
 
 var engine := RobotRules.new()
 var board: RobotBoard
-var status: Label
 var game_tools: Control
 var view := "map"
 var _levels_cache: Array = []
@@ -213,9 +212,6 @@ func _build_board() -> void:
 	board.program_item_moved.connect(_move_command)
 	content_root.add_child(board)
 
-	status = PlaygroundUI.label("", 17, accent, 600, true)
-	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	status.custom_minimum_size = Vector2(0, 44)
 	game_tools = _build_tools()
 	set_game_tools(game_tools)
 	board.set_state(engine.state)
@@ -272,14 +268,11 @@ func _refresh() -> void:
 	if board == null or not is_instance_valid(board) or engine.state.is_empty():
 		return
 	board.set_state(engine.state)
-	if status != null and is_instance_valid(status):
-		status.text = "第 %s 关 · %s ｜ %s" % [
-			level_id,
-			str(_level(level_id).get("title", "机器人路线")),
-			_status_text(),
-		]
-		set_stage_status(status.text)
-		status.add_theme_color_override("font_color", Color("#b65a43") if str(engine.state.get("phase", "")) == "retry" else accent)
+	set_stage_status("第 %s 关 · %s ｜ %s" % [
+		level_id,
+		str(_level(level_id).get("title", "机器人路线")),
+		_status_text(),
+	])
 	if str(engine.state.get("phase", "")) == "result" and not _result_visible:
 		_show_result()
 

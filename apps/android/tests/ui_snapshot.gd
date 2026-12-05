@@ -1,4 +1,4 @@
-extends SceneTree
+extends Node
 
 const GAME_SCRIPTS := {
 	"jungle": "res://src/games/board_game.gd",
@@ -76,21 +76,22 @@ var fatal_failure := false
 var dry_run := false
 
 
-func _init() -> void:
+func _ready() -> void:
 	call_deferred("_run")
 
 
 func _run() -> void:
 	dry_run = OS.get_environment("KIDS_UI_DRY_RUN") == "1"
-	save_store = root.get_node_or_null("SaveStore")
-	content = root.get_node_or_null("ContentDB")
+	var window := get_tree().root
+	save_store = window.get_node_or_null("SaveStore")
+	content = window.get_node_or_null("ContentDB")
 	if save_store == null or content == null:
-		quit(1)
+		get_tree().quit(1)
 		return
 	save_store.set_setting("speechOn", false)
 	save_store.set_setting("musicOn", false)
 	save_store.end_session()
-	var update_service := root.get_node_or_null("UpdateService")
+	var update_service := window.get_node_or_null("UpdateService")
 	if update_service != null:
 		update_service.checking = true
 	output_dir = ProjectSettings.globalize_path("res://").path_join("../../build/ui-audit")
@@ -121,7 +122,7 @@ func _run() -> void:
 	performance_file.close()
 	print("UI snapshots saved to: ", output_dir)
 	print(report)
-	quit(0 if issues.is_empty() else 1)
+	get_tree().quit(0 if issues.is_empty() else 1)
 
 
 func _seed_story_illustrations() -> void:
@@ -155,7 +156,7 @@ func _make_viewport(dimensions: Vector2i) -> SubViewport:
 	viewport.size = dimensions
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	viewport.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
-	root.add_child(viewport)
+	add_child(viewport)
 	return viewport
 
 
@@ -297,7 +298,7 @@ func _capture_games(capture: Dictionary) -> void:
 			return
 		await _sample_performance("%s-%s" % [game_id, capture.label])
 		await _save(viewport, capture, game_id)
-		if game_id in ["tangram", "spot", "shop", "tank", "sokoban", "circuit",
+		if game_id in ["tangram", "spot", "shop", "tank", "sokoban", "circuit", "match3",
 			"pinball", "breakout", "air_hockey", "rhythm", "garbage_sort", "kitchen",
 			"maze", "slide_puzzle", "bubble", "pixel_art", "garden_guard"]:
 			if game_id == "pinball" and screen.has_method("_choose_table"):
@@ -360,11 +361,12 @@ func _capture_fruit_effects(viewport: SubViewport, capture: Dictionary, screen: 
 	if field == null or engine == null:
 		_fail("fruit_slice: effect capture has no field or session")
 		return
+	screen.set_process(false)
 	field.call("_start_game")
 	await _frames(3)
-	for _index in 3:
-		engine.call("_spawn_one")
 	var state: Dictionary = engine.get("state")
+	for _index in range(3 - (state.get("fruits", []) as Array).size()):
+		engine.call("_spawn_one")
 	var fruits: Array = state.get("fruits", [])
 	if fruits.size() < 3:
 		_fail("fruit_slice: effect capture could not spawn three fruits")
@@ -372,7 +374,7 @@ func _capture_fruit_effects(viewport: SubViewport, capture: Dictionary, screen: 
 	for index in 3:
 		var fruit: Dictionary = fruits[index]
 		fruit.x = 0.28 + float(index) * 0.22
-		fruit.y = 0.46 + float(index % 2) * 0.08
+		fruit.y = 0.59 - float(index) * 0.07
 		fruit.vx = 0.0
 		fruit.vy = -0.08
 		fruit.spin = 0.0
@@ -389,10 +391,16 @@ func _capture_fruit_effects(viewport: SubViewport, capture: Dictionary, screen: 
 		field.call("_add_trail", 0, trail_point)
 	_audit(screen, "fruit_slice-active")
 	await _save(viewport, capture, "fruit_slice-active")
-	for index in 3:
-		var fruit: Dictionary = fruits[index]
-		var point := Vector2(float(fruit.x) * field_size.x, float(fruit.y) * field_size.y)
-		field.call("_slice", point, point + Vector2(8.0, 0.0))
+	var first: Dictionary = fruits[0]
+	var last: Dictionary = fruits[2]
+	var start := Vector2(float(first.x), float(first.y)) * field_size - Vector2(24, 0)
+	var finish := Vector2(float(last.x), float(last.y)) * field_size + Vector2(24, 0)
+	field.call("_pointer_down", 0, start)
+	field.call("_pointer_move", 0, finish)
+	field.call("_pointer_up", 0, finish)
+	if int(state.get("maxCombo", 0)) < 3:
+		_fail("fruit_slice: one swipe did not register the three-fruit combo")
+		return
 	await _frames(2)
 	_audit(screen, "fruit_slice-combo")
 	await _save(viewport, capture, "fruit_slice-combo")
@@ -422,7 +430,7 @@ func _screenshot_mode(game_id: String) -> Dictionary:
 		"pinball":"adventure", "breakout":"adventure", "air_hockey":"practice",
 		"rhythm":"adventure", "garbage_sort":"adventure", "kitchen":"adventure",
 		"maze":"adventure", "slide_puzzle":"adventure", "bubble":"adventure", "pixel_art":"adventure",
-		"workbook":"classic", "memory":"classic", "jungle":"classic", "gomoku":"classic",
+		"match3":"adventure", "workbook":"classic", "memory":"classic", "jungle":"classic", "gomoku":"classic",
 		"chess":"classic", "sudoku":"classic", "military":"classic", "poetry":"classic",
 	}.get(game_id,"classic"))
 	for mode in modes:
@@ -809,14 +817,14 @@ func _save(viewport: SubViewport, capture: Dictionary, name: String) -> void:
 
 func _frames(count: int) -> void:
 	for index in count:
-		await process_frame
+		await get_tree().process_frame
 
 
 func _sample_performance(label: String) -> void:
 	var samples: Array[float] = []
 	var previous := Time.get_ticks_usec()
 	for index in 40:
-		await process_frame
+		await get_tree().process_frame
 		var now := Time.get_ticks_usec()
 		samples.append(float(now-previous)/1000.0)
 		previous = now

@@ -42,13 +42,13 @@ func _run() -> void:
 		var script: GDScript = load(script_path)
 		check(script != null and script.can_instantiate(), "%s parses and can be instantiated" % script_path)
 	check(content.games.size() == 57, "catalog contains 57 entries including the ten new arcade games")
-	check(int(content.content_version) == 31, "content package version is 31")
+	check(int(content.content_version) == 33, "content package version is 33")
 	var app_version_value: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://version.json"))
 	check(
 		app_version_value is Dictionary
-		and int(app_version_value.get("versionCode", 0)) == 28
-		and str(app_version_value.get("versionName", "")) == "4.1.0",
-		"app version is 4.1.0 (28)"
+		and int(app_version_value.get("versionCode", 0)) == 29
+		and str(app_version_value.get("versionName", "")) == "4.2.0",
+		"app version is 4.2.0 (29)"
 	)
 	check(content.tuning.get("games", {}).size() == content.games.size(), "tuning covers all catalog entries")
 	for content_issue in content.content_issues():
@@ -104,7 +104,7 @@ func _run() -> void:
 	check(content.pixel_art_pages().size() == 30, "pixel art has 30 pictures")
 	check(content.pinball_tables().size() == 24, "pinball has 24 tables")
 	check(content.breakout_levels().size() == 24, "breakout has 24 levels")
-	check(content.air_hockey_arenas().size() == 18, "air hockey has 18 arenas")
+	check(content.air_hockey_arenas().size() == 21, "air hockey has 21 arenas")
 	check(content.garden_guard_data.get("levels", []).size() == 12, "garden guard has twelve fixed peach-garden levels")
 	var new_game_catalogs := {
 		"elemental_grotto": [content.elemental_grotto_data, "levels", 6],
@@ -956,8 +956,9 @@ func _check_new_games(content: Node, player_one: Dictionary, player_two: Diction
 		"maxFruits": 4,
 		"bombChance": 0.0,
 		"bonusChance": 0.0,
-		"comboWindow": 1.0,
+		"specialFruitChance": 0.0,
 		"bombPenalty": 5,
+		"bombTimePenalty": 2.0,
 		"bonusPoints": 50,
 		"bombRadius": 0.06,
 		"bonusRadius": 0.055,
@@ -971,6 +972,7 @@ func _check_new_games(content: Node, player_one: Dictionary, player_two: Diction
 		"seed": 901,
 		"fruitTypes": content.fruit_types(),
 		"config": fruit_config,
+		"legacyMode": true,
 	})
 	check(str(practice_state.phase) == "ready" and int(practice_state.spawnQueue.size()) > 0, "fruit practice starts ready with a deterministic spawn queue")
 	check(bool(practice_fruit.handle_input({"type": "start"}).get("started", false)), "fruit practice starts on the child's tap")
@@ -995,29 +997,29 @@ func _check_new_games(content: Node, player_one: Dictionary, player_two: Diction
 	check(practice_restored.restore(practice_fruit.snapshot()), "fruit practice result snapshot restores")
 	check(str(practice_restored.state.phase) == "result" and int(practice_restored.state.sliced) == 1, "restored fruit practice keeps the completed score and slice count")
 
-	var combo_config := fruit_config.duplicate(true)
-	combo_config.bombChance = 0.0
-	combo_config.bonusChance = 0.0
-	combo_config.comboWindow = 2.0
 	var combo_fruit = FruitRules.new()
 	var combo_state: Dictionary = combo_fruit.create_session({
 		"gameId": "fruit_slice", "modeId": "challenge", "players": [player_one],
-		"difficulty": "normal", "seed": 902, "fruitTypes": content.fruit_types(), "config": combo_config,
+		"difficulty": "normal", "seed": 902, "fruitTypes": content.fruit_types(), "config": fruit_config,
 	})
 	combo_fruit.handle_input({"type": "start"})
 	combo_fruit.call("_spawn_one")
 	combo_fruit.call("_spawn_one")
 	check(combo_state.fruits.size() == 2, "fruit combo fixture has two active fruits")
 	if combo_state.fruits.size() == 2:
-		for fruit_entry in combo_state.fruits.duplicate(true):
-			combo_fruit.handle_input({
-				"type": "slice",
-				"from": {"x": fruit_entry.x, "y": fruit_entry.y},
-				"to": {"x": fruit_entry.x, "y": fruit_entry.y},
-				"tap": true,
-			})
-	check(int(combo_state.combo) == 2 and int(combo_state.maxCombo) == 2, "fruit combo increments within the configured window")
-	check(int(combo_state.score) == 22 and int(combo_state.sliced) == 2, "fruit combo awards increasing points for a quick pair")
+		var first_fruit: Dictionary = combo_state.fruits[0]
+		var second_fruit: Dictionary = combo_state.fruits[1]
+		combo_fruit.handle_input({"type": "begin_stroke", "stroke": 1})
+		combo_fruit.handle_input({
+			"type": "slice",
+			"stroke": 1,
+			"from": {"x": first_fruit.x, "y": first_fruit.y},
+			"to": {"x": second_fruit.x, "y": second_fruit.y},
+		})
+	check(int(combo_state.combo) == 2 and int(combo_state.maxCombo) == 2, "fruit combo counts both cuts in one stroke")
+	check(int(combo_state.score) == 20 and int(combo_state.sliced) == 2, "fruit cuts award base points before lifting the finger")
+	combo_fruit.handle_input({"type": "end_stroke", "stroke": 1})
+	check(int(combo_state.score) == 26 and int(combo_state.strokeChains) == 1, "fruit combo awards the stroke bonus on release")
 	var combo_snapshot: Dictionary = combo_fruit.snapshot()
 	check(combo_snapshot.events.is_empty(), "fruit snapshots never persist transient visual events")
 	var combo_restored = FruitRules.new()
@@ -1061,7 +1063,14 @@ func _check_new_games(content: Node, player_one: Dictionary, player_two: Diction
 	})
 	bomb_fruit.handle_input({"type": "start"})
 	bomb_fruit.call("_spawn_one")
+	check(bomb_state.fruits.is_empty() and bomb_state.warnings.size() == 1, "fruit bomb warns before becoming hittable")
+	for _warning_tick in 8:
+		bomb_fruit.tick(0.12)
+	check(bomb_state.fruits.is_empty(), "fruit bomb cannot be hit during its warning")
+	bomb_fruit.tick(0.12)
+	check(bomb_state.fruits.size() == 1, "fruit bomb launches after the warning")
 	bomb_state.score = 20
+	var time_before_bomb := float(bomb_state.remaining)
 	if not bomb_state.fruits.is_empty():
 		var bomb_target: Dictionary = bomb_state.fruits[0]
 		var bomb_hit: Dictionary = bomb_fruit.handle_input({
@@ -1070,9 +1079,9 @@ func _check_new_games(content: Node, player_one: Dictionary, player_two: Diction
 			"to": {"x": bomb_target.x, "y": bomb_target.y},
 			"tap": true,
 		})
-		check(bool(bomb_hit.get("ok", false)), "fruit bomb can be sliced without ending the run")
+		check(bool(bomb_hit.get("changed", false)), "fruit bomb can be sliced after the warning")
 	check(int(bomb_state.bombs) == 1 and int(bomb_state.score) == 15, "fruit bomb deducts five points without a life system")
-	check(float(bomb_state.remaining) <= 58.1, "fruit bomb deducts challenge time")
+	check(is_equal_approx(time_before_bomb - float(bomb_state.remaining), 2.0), "fruit bomb deducts two seconds of challenge time")
 	check(str(bomb_state.phase) == "playing", "fruit bomb keeps the challenge running")
 
 	var timeout_config := fruit_config.duplicate(true)
@@ -1177,6 +1186,7 @@ func _check_arcade_interaction_contracts(content: Node, player_one: Dictionary) 
 
 func _check_arcade_catalog(content: Node) -> void:
 	var arcade_ids := ["gold_hook", "match3", "tetris", "snake", "mole", "merge2048", "shooter", "runner", "link", "jump", "rope_candy"]
+	var authored_adventure_ids := ["gold_hook", "match3", "mole", "rope_candy"]
 	for game_id in arcade_ids:
 		var meta: Dictionary = content.game(game_id)
 		check(not meta.is_empty(), "%s is registered in the lobby" % game_id)
@@ -1185,13 +1195,18 @@ func _check_arcade_catalog(content: Node) -> void:
 		check(FileAccess.file_exists("res://content/%s.json" % game_id), "%s content file exists" % game_id)
 		check(content.tuning.get("games", {}).has(game_id), "%s has arcade tuning" % game_id)
 		var modes: Array = content.modes(game_id)
-		check(modes.size() == 1 and str(modes[0].get("id", "")) == "arcade", "%s only exposes arcade mode" % game_id)
-		check(modes.size() == 1 and int(modes[0].get("player_range", [0, 0])[0]) == 1 and int(modes[0].get("player_range", [0, 0])[1]) == 1, "%s arcade mode is single-child" % game_id)
+		var mode_ids := modes.map(func(mode): return str(mode.get("id", "")))
+		mode_ids.sort()
+		var expected_modes := ["adventure", "arcade"] if game_id in authored_adventure_ids else ["arcade"]
+		check(mode_ids == expected_modes, "%s exposes its authored solo modes" % game_id)
+		for mode in modes:
+			var player_range: Array = mode.get("player_range", [])
+			check(player_range.size() == 2 and int(player_range[0]) == 1 and int(player_range[1]) == 1, "%s mode %s is single-child" % [game_id, mode.id])
 
 
 func _check_tank_rules(content: Node, player_one: Dictionary, player_two: Dictionary) -> void:
 	var levels: Array = content.tank_levels()
-	var validation: Dictionary = TankRules.validate_catalog({"schemaVersion": 2, "levels": levels})
+	var validation: Dictionary = TankRules.validate_catalog(content.tank_data)
 	check(bool(validation.get("ok", false)), "tank catalog validates every authored base-defense level")
 	check(levels.filter(func(level): return str(level.get("mode", "")) == "adventure").size() == 24, "tank has 24 solo base-defense levels")
 	check(levels.filter(func(level): return str(level.get("mode", "")) == "classic").size() == 6, "tank has 6 cooperative base-defense levels")
@@ -1551,7 +1566,7 @@ func _check_refactor_saves(save_store: Node) -> void:
 		fixture_file.store_string(JSON.stringify(fixture, "\t"))
 		fixture_file.close()
 	var normalized: Dictionary = save_store._load()
-	check(int(normalized.get("schemaVersion", 0)) == 3, "schema v2 fixture migrates to schema v3")
+	check(int(normalized.get("schemaVersion", 0)) == 4, "schema v2 fixture migrates to schema v4")
 	check(
 		normalized.get("settings") is Dictionary
 		and normalized.settings.get("soundOn") == false
@@ -1588,7 +1603,7 @@ func _check_refactor_saves(save_store: Node) -> void:
 	corrupt_file.close()
 	save_store._primary_was_valid = false
 	var recovered: Dictionary = save_store._load()
-	check(int(recovered.get("schemaVersion", 0)) == 3, "corrupt primary recovers a schema v3 settings backup")
+	check(int(recovered.get("schemaVersion", 0)) == 4, "corrupt primary recovers a schema v4 settings backup")
 	check(
 		recovered.get("settings") is Dictionary
 		and is_equal_approx(float(recovered.settings.get("musicVolume", -1.0)), 0.44),

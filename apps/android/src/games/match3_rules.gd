@@ -487,7 +487,7 @@ func _new_specials(board: Array, runs: Array, swapped: Array) -> Dictionary:
 					intersections[cell] = true
 	for cell in intersections:
 		var row := int(cell / SIZE)
-		var column := cell % SIZE
+		var column: int = cell % SIZE
 		if row * SIZE + column < board.size() and candy_kind(int(board[cell])) == 0:
 			placements[cell] = KIND_WRAPPED * 10 + candy_color(int(board[cell]))
 	for run in runs:
@@ -585,9 +585,9 @@ func _expand_specials(board: Array, matches: Dictionary, activations: Dictionary
 			var same_column := target % SIZE == index % SIZE
 			var same_color := color == 0 or candy_color(int(board[target])) == color
 			var wrapped_near := kind == KIND_WRAPPED and absi(int(target / SIZE) - int(index / SIZE)) <= 1 and absi(target % SIZE - index % SIZE) <= 1
-			var cross := activation.get("kind", "") == "cross" and (same_row or same_column)
-			var wide_cross := activation.get("kind", "") == "wide_cross" and (absi(int(target / SIZE) - int(index / SIZE)) <= 1 or absi(target % SIZE - index % SIZE) <= 1)
-			var large_blast := activation.get("kind", "") == "large_blast" and absi(int(target / SIZE) - int(index / SIZE)) <= 2 and absi(target % SIZE - index % SIZE) <= 2
+			var cross: bool = activation.get("kind", "") == "cross" and (same_row or same_column)
+			var wide_cross: bool = activation.get("kind", "") == "wide_cross" and (absi(int(target / SIZE) - int(index / SIZE)) <= 1 or absi(target % SIZE - index % SIZE) <= 1)
+			var large_blast: bool = activation.get("kind", "") == "large_blast" and absi(int(target / SIZE) - int(index / SIZE)) <= 2 and absi(target % SIZE - index % SIZE) <= 2
 			if (kind == KIND_ROW and same_row) or (kind == KIND_COLUMN and same_column) or (kind == KIND_COLOR and same_color) or wrapped_near or cross or wide_cross or large_blast:
 				matches[target] = true
 				queue.append(target)

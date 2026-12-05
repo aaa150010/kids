@@ -33,8 +33,16 @@ func _run() -> void:
 		source_total += int(source.count)
 	check(initial.size() == source_total * 5, "native source spawns the declared particle count")
 	check(world.get_terrain_size() == Vector2i(int(level.world.gridWidth), int(level.world.gridHeight)), "native terrain dimensions match")
-	check(world.get_terrain().size() == int(level.world.gridWidth) * int(level.world.gridHeight), "native terrain mask is complete")
-	check(world.cut_segment(Vector2(3.5, 4.2), Vector2(3.5, 5.2), float(tuning.digRadius), false), "native cut removes dirt")
+	var terrain_before: PackedByteArray = world.get_terrain()
+	check(terrain_before.size() == int(level.world.gridWidth) * int(level.world.gridHeight), "native terrain mask is complete")
+	var opening: Array = level.hintSteps[0].points[0]
+	var center := Vector2(float(opening[0]), float(opening[1]))
+	var from := center - Vector2(0, 0.5)
+	var to := center + Vector2(0, 0.5)
+	check(world.cut_segment(from, to, float(tuning.digRadius), false), "native cut removes dirt from the authored opening")
+	var terrain_after: PackedByteArray = world.get_terrain()
+	check(terrain_after.count(1) < terrain_before.count(1) and terrain_after.count(2) == terrain_before.count(2), "native digging clears dirt and preserves rock")
+	check(not world.cut_segment(from, to, float(tuning.digRadius), false), "native cut cannot remove the same dirt twice")
 	for _tick in 12:
 		world.step(1.0 / 60.0)
 	var living: PackedFloat32Array = world.get_particles()

@@ -6,7 +6,6 @@ extends NativeGameScreen
 
 var engine := MilitaryRules.new()
 var board: MilitaryBoard
-var status: Label
 var game_tools: Control
 var view := "board"
 var _puzzle_picker: Control
@@ -65,8 +64,6 @@ func _build_board() -> void:
 	board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	board.cell_pressed.connect(_cell)
 	content_root.add_child(board)
-	status = PlaygroundUI.label("", 22, accent, 700, true)
-	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var tools := HFlowContainer.new()
 	tools.alignment = FlowContainer.ALIGNMENT_CENTER
 	tools.add_theme_constant_override("h_separation", 12)
@@ -85,8 +82,6 @@ func show_game_rules() -> void:
 
 
 func _on_immersive_changed(value: bool) -> void:
-	if status != null and is_instance_valid(status):
-		status.show()
 	if game_tools != null and is_instance_valid(game_tools):
 		game_tools.show()
 	if value:
@@ -118,13 +113,14 @@ func _refresh(animate: bool = false) -> void:
 		if not who.is_empty():
 			hint = "%s · %s" % [who, hint]
 		show_toast(hint, 1.2)
+	var status_text: String
 	if engine.state.phase == "finished":
-		status.text = "%s · 本局共走 %s 手" % [
+		status_text = "%s · 本局共走 %s 手" % [
 			str(engine.state.get("reason", "本局结束")),
 			int(engine.state.get("moveCount", 0)),
 		]
 	elif engine.puzzle_is_blocked():
-		status.text = "还没夺旗 · 已用 %s / %s 步 · 先悔棋再试" % [
+		status_text = "还没夺旗 · 已用 %s / %s 步 · 先悔棋再试" % [
 			int(engine.state.get("moveCount", 0)),
 			int(engine.state.get("targetSteps", 1)),
 		]
@@ -143,18 +139,18 @@ func _refresh(animate: bool = false) -> void:
 		var selected_piece := engine.piece_at(selected)
 		if not selected_piece.is_empty():
 			var attacks := targets.filter(func(target): return not engine.piece_at(int(target)).is_empty()).size()
-			status.text = "%s · %s · 可走 %s 格 · 可攻击 %s 处" % [
+			status_text = "%s · %s · 可走 %s 格 · 可攻击 %s 处" % [
 				turn_copy,
 				str(MilitaryRules.NAMES.get(str(selected_piece.kind), "棋子")),
 				targets.size() - attacks,
 				attacks,
 			]
 		else:
-			status.text = "%s · 点自己的棋子，再点亮起的落点" % turn_copy
+			status_text = "%s · 点自己的棋子，再点亮起的落点" % turn_copy
 		var battle: Dictionary = engine.state.get("lastBattle", {})
 		if not battle.is_empty() and selected < 0:
-			status.text = "%s · %s" % [turn_copy, _battle_text(battle)]
-	set_stage_status(status.text)
+			status_text = "%s · %s" % [turn_copy, _battle_text(battle)]
+	set_stage_status(status_text)
 	if engine.state.phase == "finished" and not _result_visible:
 		_schedule_result()
 

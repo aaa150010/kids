@@ -39,7 +39,7 @@ func snapshot() -> Dictionary:
 	return state.duplicate(true)
 
 func restore(value: Dictionary) -> bool:
-	if int(value.get("snapshotVersion", 1)) not in [1, 2]:
+	if int(value.get("snapshotVersion", 1)) not in [1, 2, 3]:
 		return false
 	if not value.get("players") is Array or value.players.is_empty():
 		return false

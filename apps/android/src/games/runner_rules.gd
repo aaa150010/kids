@@ -243,10 +243,8 @@ func _step(delta: float) -> void:
 	if float(state.distance) >= float(state.get("courseDistance", 52.0)) and int(state.get("stage", 1)) >= 3:
 		state.courseComplete = true
 		_finish("森林练习路线完成")
-		return true
 	if int(player.get("hearts", 0)) <= 0:
 		_finish("小飞跑撞到了太多障碍")
-	return true
 
 
 func _spawn_if_needed(travel: float) -> void:
@@ -367,7 +365,7 @@ func _coin_reached(player: Dictionary, coin: Dictionary) -> bool:
 func _obstacle_hits(player: Dictionary, obstacle: Dictionary) -> bool:
 	var kind := str(obstacle.get("kind", "low"))
 	if kind == "high":
-	return not bool(player.get("sliding", false)) and float(player.get("y", 0.0)) > -0.055
+		return not bool(player.get("sliding", false)) and float(player.get("y", 0.0)) > -0.055
 	return float(player.get("y", 0.0)) > -0.12 or bool(player.get("sliding", false))
 
 

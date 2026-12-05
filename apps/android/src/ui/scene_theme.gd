@@ -189,7 +189,7 @@ class LayeredWorld extends Control:
 		var image := TextureRect.new()
 		image.texture = texture
 		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVER
+		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		parent.add_child(image)
@@ -207,7 +207,7 @@ class LayeredWorld extends Control:
 			return
 		_clock += delta
 		for index in _layers.size():
-			var layer := _layers[index]
+			var layer: Control = _layers[index]
 			if not is_instance_valid(layer):
 				continue
 			var phase := _clock * 0.34 + float(index)

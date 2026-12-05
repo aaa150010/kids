@@ -22,7 +22,6 @@ const BAND_NOTES := {
 
 var engine = RULES.new()
 var board = null
-var status: Label
 var game_tools: Control
 var undo_button: Button
 var view := "map"
@@ -246,10 +245,6 @@ func _build_board() -> void:
 	board.direction_selected.connect(_move)
 	content_root.add_child(board)
 
-	status = PlaygroundUI.label("", 18, accent, 600, true)
-	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	status.custom_minimum_size = Vector2(0, 38)
-
 	game_tools = HFlowContainer.new()
 	game_tools.alignment = FlowContainer.ALIGNMENT_CENTER
 	game_tools.add_theme_constant_override("h_separation", 10)
@@ -314,16 +309,11 @@ func _refresh() -> void:
 	board.set_interaction_enabled(str(engine.state.get("phase", "")) == "playing")
 	if undo_button != null and is_instance_valid(undo_button):
 		undo_button.disabled = not engine.can_undo()
-	if status != null and is_instance_valid(status):
-		status.text = "第 %s 间 · %s ｜ %s" % [
-			level_id,
-			engine.level_title(),
-			_status_text(),
-		]
-		set_stage_status(status.text)
-		var deadlock_value: Variant = engine.state.get("deadlockBox", {})
-		var warning: bool = deadlock_value is Dictionary and not deadlock_value.is_empty()
-		status.add_theme_color_override("font_color", Color("#b65a43") if warning else accent)
+	set_stage_status("第 %s 间 · %s ｜ %s" % [
+		level_id,
+		engine.level_title(),
+		_status_text(),
+	])
 	if str(engine.state.get("phase", "")) == "finished" and not _result_visible:
 		call_deferred("_show_result")
 

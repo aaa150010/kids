@@ -90,9 +90,10 @@ func set_state(value: Dictionary) -> void:
 		var judgement_value: Variant = state.get("judgement", {})
 		_feedback_correct = judgement_value is Dictionary and bool(judgement_value.get("correct", false))
 		_feedback_started = _clock
-	_wrong_pair_indices.clear()
-	if phase == "feedback" and not bool(judgement_value.get("correct", false)):
-		_wrong_pair_indices = _wrong_adjacent_pairs()
+		if not bool(judgement_value.get("correct", false)):
+			_wrong_pair_indices = _wrong_adjacent_pairs()
+		else:
+			_wrong_pair_indices.clear()
 	queue_redraw()
 
 

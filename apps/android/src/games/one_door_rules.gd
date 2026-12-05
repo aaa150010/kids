@@ -369,8 +369,8 @@ func _start_level(index: int) -> void:
 		actors.append({"seat": actors.size(), "x": float(raw.x) + 0.5, "y": float(raw.y) + 0.98, "vx": 0.0, "vy": 0.0, "axis": 0.0, "grounded": true, "coyote": COYOTE_TIME, "jumpBuffer": 0.0, "jumpHeld": false, "respawn": 0.0, "phase": "active", "checkpoint": {"x": raw.x, "y": raw.y}})
 	while actors.size() < int(state.get("playerCount", 1)):
 		actors.append(actors[0].duplicate(true) if not actors.is_empty() else {"seat": 0, "x": 1.5, "y": 1.98, "vx": 0.0, "vy": 0.0, "axis": 0.0, "grounded": true, "coyote": COYOTE_TIME, "jumpBuffer": 0.0, "jumpHeld": false, "respawn": 0.0, "phase": "active", "checkpoint": {"x": 1, "y": 1}})
-	for index in actors.size():
-		actors[index].seat = index
+		for seat in actors.size():
+			actors[seat].seat = seat
 	state.actors = actors.slice(0, int(state.get("playerCount", 1)))
 	_accumulator = 0.0
 	_update_hazards()

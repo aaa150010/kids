@@ -39,11 +39,13 @@
     "assets/covers/jump.svg",
     "assets/covers/rope_candy.svg",
     "assets/covers/garden_guard.svg",
+    "assets/arcade/fruit_slice/*.webp",
     "apps/android/src/ui/original_glyph.gd"
   ],
   "notes": [
     "内容文字、拼音、数字与数学符号由原生字体绘制。",
     "第 2.3–3.0 轮新游重构新增的 24 组找不同左右场景由项目原创 SVG 生成器产出，差异遮罩与场景数据同源。",
+    "2026-12-05 水果切切乐果园底图、12 种整果、12 种切开面和玩具炸弹使用 ImageGen 为本项目定制生成，以不引用第三方素材的玩具绘本水粉风格制作。果园中间留白用于飞行与切割，每个物件按透明边界裁切成 WebP。",
     "旧第三方资源的历史许可记录继续保留，供仓库审计使用。",
     "原创素材可按项目自身许可策略维护，不需要携带第三方署名。"
   ]

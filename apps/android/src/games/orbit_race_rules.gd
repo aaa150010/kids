@@ -403,6 +403,14 @@ func drain_events() -> Array:
 	return events
 
 
+func _add_event(event: Dictionary) -> void:
+	var events: Array = state.get("events", [])
+	events.append(event)
+	if events.size() > EVENT_LIMIT:
+		events = events.slice(events.size() - EVENT_LIMIT)
+	state.events = events
+
+
 func snapshot() -> Dictionary:
 	var value := super.snapshot()
 	value.orbitRaceVersion = VERSION

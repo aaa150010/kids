@@ -1,4 +1,4 @@
-extends SceneTree
+extends Node
 
 const GOLD_RULES := preload("res://src/games/gold_hook_rules.gd")
 const MOLE_RULES := preload("res://src/games/mole_rules.gd")
@@ -6,7 +6,7 @@ const MOLE_RULES := preload("res://src/games/mole_rules.gd")
 var failures: Array[String] = []
 
 
-func _initialize() -> void:
+func _ready() -> void:
 	var player := {"id":"arcade-a-child","name":"小矿工","avatar":"🦊","color":"#b0782a"}
 	var gold_data: Variant = _json("gold_hook.json")
 	var mole_data: Variant = _json("mole.json")
@@ -16,13 +16,14 @@ func _initialize() -> void:
 		_check_gold(gold_data, player)
 	if mole_data is Dictionary:
 		_check_mole(mole_data, player)
+		_check_mole_stage_weights(mole_data, player)
 	if failures.is_empty():
 		print("arcade A fixture checks passed")
-		quit(0)
+		get_tree().quit(0)
 	else:
 		for failure in failures:
 			push_error(failure)
-		quit(1)
+		get_tree().quit(1)
 
 
 func check(condition: bool, message: String) -> void:
@@ -67,11 +68,11 @@ func _check_gold(data: Dictionary, player: Dictionary) -> void:
 	_tick_seconds(deterministic_a, 0.8)
 	_tick_seconds(deterministic_b, 0.8)
 	check(deterministic_a.state.get("objects") == deterministic_b.state.get("objects"), "gold hook object layout is seed deterministic")
+	var broken: Dictionary = rules.snapshot()
+	broken.objects = []
+	check(not GOLD_RULES.new().restore(broken), "gold hook rejects an empty mine in an active round")
 	_tick_seconds(rules, 45.0)
 	check(str(rules.state.get("phase", "")) == "result", "gold hook finishes when a round target is missed")
-	var broken: Dictionary = rules.snapshot().duplicate(true)
-	broken.objects = []
-	check(not GOLD_RULES.new().restore(broken), "gold hook rejects a broken object layout")
 	_check_gold_spacing(data, player)
 
 
@@ -119,17 +120,21 @@ func _check_mole(data: Dictionary, player: Dictionary) -> void:
 	check((rules.state.get("holes", []) as Array).size() == 16, "mole creates sixteen dynamic holes")
 	check(int(rules.state.get("waveTarget", 0)) >= 6, "mole starts with a wave target")
 	check(int(rules.state.get("shields", 0)) >= 2, "mole starts with failure shields")
-	_tick_seconds(rules, 1.1)
-	var active_value: Variant = rules.state.get("active", [])
-	check(active_value is Array and not (active_value as Array).is_empty(), "mole spawns active targets")
-	var hit_result: Dictionary = {}
-	if active_value is Array:
-		for raw in active_value:
-			if raw is Dictionary and str(raw.get("kind", "")) != "bomb":
-				hit_result = rules.hit_hole(int(raw.get("hole", -1)))
-				break
-	check(bool(hit_result.get("ok", false)), "mole accepts a valid hole hit")
-	check(int(rules.state.get("hits", 0)) >= 1, "mole increases hit count")
+	_tick_seconds(rules, 0.65)
+	var targets: Array = rules.state.get("active", [])
+	check(not targets.is_empty(), "mole announces its first target before it emerges")
+	if not targets.is_empty():
+		var target: Dictionary = targets[0]
+		var hole := int(target.get("hole", -1))
+		check(str(target.get("phase", "")) == "warning", "mole first target starts in the warning phase")
+		var early_hit: Dictionary = rules.hit_hole(hole)
+		check(bool(early_hit.get("empty", false)) and int(rules.state.get("hits", 0)) == 0, "mole early tap does not count as a hit")
+		var reveal_wait := float(target.get("activeAt", 0.0)) - float(rules.state.get("elapsed", 0.0)) + 0.06
+		_tick_seconds(rules, reveal_wait)
+		check(str(rules.active_for_hole(hole).get("phase", "")) == "active", "mole exposes the same target after the warning and emerging phases")
+		var hit_result: Dictionary = rules.hit_hole(hole)
+		check(bool(hit_result.get("ok", false)) and int(hit_result.get("points", 0)) > 0, "mole accepts a valid exposed target hit")
+	check(int(rules.state.get("hits", 0)) == 1, "mole increases hit count once")
 	check(float(rules.state.get("hammerCooldown", 0.0)) > 0.0, "mole hammer enters cooldown after a hit")
 	var snapshot: Dictionary = rules.snapshot()
 	var restored = MOLE_RULES.new()
@@ -151,13 +156,50 @@ func _check_mole(data: Dictionary, player: Dictionary) -> void:
 			kinds[str(raw.get("kind", ""))] = true
 	check(kinds.has("normal") or kinds.has("golden") or kinds.has("time") or kinds.has("chain"), "mole spawns reward targets")
 	var shields := int(rules.state.get("shields", 0))
-	while shields > 0 and str(rules.state.get("phase", "")) == "playing":
+	for _second in 120:
+		if shields <= 0 or str(rules.state.get("phase", "")) != "playing":
+			break
 		_tick_seconds(rules, 1.0)
 		shields = int(rules.state.get("shields", 0))
 	check(str(rules.state.get("phase", "")) == "result", "mole ends when all shields are lost")
 	var broken: Dictionary = rules.snapshot().duplicate(true)
 	broken.holes = []
 	check(not MOLE_RULES.new().restore(broken), "mole rejects a broken dynamic hole layout")
+
+
+func _check_mole_stage_weights(data: Dictionary, player: Dictionary) -> void:
+	var rules := MOLE_RULES.new()
+	rules.create_session({
+		"gameId": "mole", "modeId": "arcade", "players": [player],
+		"difficulty": "normal", "content": data, "seed": 1503,
+	})
+	var stages: Array = data.get("stages", [])
+	check(stages.size() == 3, "mole exposes three weighted stages")
+	var samples := 1024
+	for stage_index in stages.size():
+		rules.state.wave = stage_index + 1
+		var weights: Dictionary = stages[stage_index].get("weights", {})
+		var total := 0.0
+		for weight in weights.values():
+			total += float(weight)
+		check(total > 0.0, "mole stage %d has positive authored weights" % rules.state.wave)
+		if total <= 0.0:
+			continue
+		var counts := {}
+		for _sample in samples:
+			var kind := rules._choose_kind()
+			counts[kind] = int(counts.get(kind, 0)) + 1
+		check(counts.size() == weights.size(), "mole stage %d spawns exactly its authored kinds" % rules.state.wave)
+		for kind in weights:
+			var observed := float(counts.get(kind, 0)) / samples
+			var expected := float(weights[kind]) / total
+			check(observed > 0.0 and absf(observed - expected) < 0.07, "mole stage %d honors the %s weight" % [rules.state.wave, kind])
+	rules.state.wave = stages.size() + 1
+	var bomb_count := 0
+	for _sample in samples:
+		if rules._choose_kind() == "bomb":
+			bomb_count += 1
+	check(bomb_count > 0 and absf(float(bomb_count) / samples - float(rules.config.bombChance)) < 0.05, "mole endless waves retain the configured bomb probability")
 
 
 func _tick_seconds(rules, seconds: float) -> void:

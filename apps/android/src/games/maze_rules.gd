@@ -1,7 +1,7 @@
 class_name MazeRules
 extends GameSession
 
-const VERSION := 2
+const VERSION := 3
 const MODES := ["adventure", "classic"]
 const BANDS := ["easy", "normal", "challenge"]
 const DIRECTIONS := ["up", "down", "left", "right"]
@@ -25,6 +25,7 @@ const INVALID_INT := -2147483648
 const MOVE_SECONDS := 0.18
 const INPUT_BUFFER := 0.22
 const PATROL_RADIUS := 0.40
+const EVENT_LIMIT := 48
 
 var level_definition: Dictionary = {}
 var _accumulator := 0.0
@@ -55,24 +56,7 @@ func create_session(context: Dictionary) -> Dictionary:
 	level_definition = level
 	var start := _cell(level.get("start", {}))
 	_buffered = [Vector2i.ZERO, Vector2i.ZERO]
-	var patrols: Array = []
-	for raw in level.get("patrols", []):
-		var patrol: Dictionary = raw
-		var period := maxf(0.6, float(patrol.get("period", 1.6)))
-		var path: Array = patrol.get("path", [])
-		var first := _cell(path[0]) if not path.is_empty() else start
-		var progress := clampf(float(patrol.get("phase", 0.0)) / period, 0.0, 0.99)
-		var next := _cell(path[1 % path.size()]) if not path.is_empty() else start
-		var initial_position := _position_point(_position_for_cell(first)).lerp(_position_point(_position_for_cell(next)), progress)
-		patrols.append({
-			"id": str(patrol.get("id", "")),
-			"index": 0,
-			"timer": clampf(float(patrol.get("phase", 0.0)), 0.0, period),
-			"period": period,
-			"from": 0,
-			"progress": progress,
-			"position": {"x": initial_position.x, "y": initial_position.y},
-		})
+	_accumulator = 0.0
 	var start_position := _position_for_cell(start)
 	var partner_start := _partner_start(start)
 	state.merge({
@@ -108,7 +92,7 @@ func create_session(context: Dictionary) -> Dictionary:
 		"keysCollected": [],
 		"starsCollected": [],
 		"doorsOpen": [],
-		"patrols": patrols,
+		"patrols": _starting_patrols(),
 		"moves": 0,
 		"hints": 0,
 		"patrolResets": 0,
@@ -370,7 +354,7 @@ func _partner_start(start: Vector2i) -> Dictionary:
 			cell = preferred
 		else:
 			for offset in [Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
-				var candidate := start + offset
+				var candidate: Vector2i = start + offset
 				if _inside(candidate) and not _is_wall(candidate):
 					cell = candidate
 					break
@@ -451,6 +435,20 @@ func _direction_name(direction: Vector2i) -> String:
 	return ""
 
 
+func _add_event(event: Dictionary) -> void:
+	var events: Array = state.get("events", [])
+	events.append(event)
+	if events.size() > EVENT_LIMIT:
+		events = events.slice(events.size() - EVENT_LIMIT)
+	state.events = events
+
+
+func drain_events() -> Array:
+	var events: Array = state.get("events", [])
+	state.events = []
+	return events
+
+
 func _arrive_cell(seat: int, cell: Vector2i) -> void:
 	if seat == 0:
 		state.player = _cell_dictionary(cell)
@@ -482,6 +480,22 @@ func _arrive_cell(seat: int, cell: Vector2i) -> void:
 	_add_event({"type": "arrive", "seat": seat, "x": cell.x, "y": cell.y})
 
 
+func _starting_patrols() -> Array:
+	var patrols: Array = []
+	for definition in level_definition.get("patrols", []):
+		var period := maxf(0.6, float(definition.get("period", 1.6)))
+		var phase := clampf(float(definition.get("phase", 0.0)), 0.0, period)
+		var timer := fposmod(phase, period)
+		patrols.append({
+			"id": str(definition.get("id", "")),
+			"index": 1 if phase >= period else 0,
+			"timer": timer,
+			"period": period,
+			"progress": timer / period,
+		})
+	return patrols
+
+
 func _tick_patrol_positions(delta: float) -> void:
 	var patrols: Array = state.get("patrols", [])
 	var level_patrols: Array = level_definition.get("patrols", [])
@@ -490,19 +504,13 @@ func _tick_patrol_positions(delta: float) -> void:
 			break
 		var runtime: Dictionary = patrols[patrol_index]
 		var period := maxf(0.25, float(runtime.get("period", 1.6)))
-		if not runtime.has("from"):
-			runtime.from = int(runtime.get("index", 0))
-		runtime.progress = float(runtime.get("progress", 0.0)) + delta / period
 		var path: Array = level_patrols[patrol_index].get("path", [])
-		while float(runtime.progress) >= 1.0:
-			runtime.progress = float(runtime.progress) - 1.0
-			runtime.from = int(runtime.get("index", 0))
-			runtime.index = (int(runtime.get("index", 0)) + 1) % maxi(1, path.size())
-		var from := _cell(path[int(runtime.get("from", runtime.get("index", 0))) % maxi(1, path.size())])
-		var to := _cell(path[int(runtime.get("index", 0)) % maxi(1, path.size())])
-		var point := _position_point(_position_for_cell(from)).lerp(_position_point(_position_for_cell(to)), clampf(float(runtime.get("progress", 0.0)), 0.0, 1.0))
-		runtime.position = {"x": point.x, "y": point.y}
-		runtime.timer = fmod(float(runtime.get("timer", 0.0)) + delta, period)
+		var timer := float(runtime.get("timer", 0.0)) + delta
+		if timer >= period:
+			timer -= period
+			runtime.index = (int(runtime.get("index", 0)) + 1) % path.size()
+		runtime.timer = timer
+		runtime.progress = timer / period
 		patrols[patrol_index] = runtime
 	state.patrols = patrols
 	_sync_patrol_positions()
@@ -523,8 +531,9 @@ func _patrol_position(index: int) -> Vector2:
 	if path.is_empty():
 		return Vector2.ZERO
 	var runtime: Dictionary = patrols[index]
-	var from := _cell(path[int(runtime.get("from", runtime.get("index", 0))) % path.size()])
-	var to := _cell(path[int(runtime.get("index", 0)) % path.size()])
+	var path_index := int(runtime.get("index", 0)) % path.size()
+	var from := _cell(path[path_index])
+	var to := _cell(path[(path_index + 1) % path.size()])
 	return _position_point(_position_for_cell(from)).lerp(_position_point(_position_for_cell(to)), clampf(float(runtime.get("progress", 0.0)), 0.0, 1.0))
 
 
@@ -696,6 +705,8 @@ func restart() -> Dictionary:
 	_buffered = [Vector2i.ZERO, Vector2i.ZERO]
 	_accumulator = 0.0
 	state.events = []
+	state.elapsed = 0.0
+	state.patrolGrace = [0.6, 0.6]
 	state.initialPlayer = _cell_dictionary(start)
 	state.checkpoint = _cell_dictionary(start)
 	state.checkpointId = ""
@@ -718,18 +729,7 @@ func restart() -> Dictionary:
 	state.reason = ""
 	state.stars = 0
 	state.reported = false
-	var patrols: Array = []
-	for raw in level_definition.get("patrols", []):
-		var period := maxf(0.6, float(raw.get("period", 1.6)))
-		patrols.append({
-			"id": str(raw.get("id", "")),
-			"index": 0,
-			"timer": clampf(float(raw.get("phase", 0.0)), 0.0, period),
-			"period": period,
-			"from": 0,
-			"progress": 0.0,
-		})
-	state.patrols = patrols
+	state.patrols = _starting_patrols()
 	_sync_patrol_positions()
 	return {"ok": true, "event": "restarted"}
 
@@ -779,7 +779,8 @@ func snapshot() -> Dictionary:
 
 
 func restore(value: Dictionary) -> bool:
-	if _strict_int(value.get("mazeVersion", null)) not in [1, VERSION]:
+	var snapshot_version := _strict_int(value.get("mazeVersion", null))
+	if snapshot_version not in [1, 2, VERSION]:
 		return false
 	if not super.restore(value):
 		return false
@@ -876,13 +877,16 @@ func restore(value: Dictionary) -> bool:
 			return _reject_restore()
 		var period := float(period_value)
 		var timer := float(timer_value)
-		if period <= 0.0 or timer < 0.0 or timer > period + 0.001:
+		if not is_finite(period) or not is_finite(timer) or period <= 0.0 or timer < 0.0 or timer > period + 0.001:
 			return _reject_restore()
+		if snapshot_version == 2:
+			runtime_index = clampi(int(runtime.get("from", runtime_index)), 0, source.get("path", []).size() - 1)
+			timer = clampf(float(runtime.get("progress", 0.0)), 0.0, 0.999) * period
+		runtime.erase("from")
 		runtime.index = runtime_index
 		runtime.period = period
 		runtime.timer = timer
-		runtime.from = clampi(int(runtime.get("from", runtime_index)), 0, source.get("path", []).size() - 1)
-		runtime.progress = clampf(float(runtime.get("progress", 0.0)), 0.0, 0.999)
+		runtime.progress = timer / period
 	for field in ["moves", "hints", "patrolResets", "turn"]:
 		var field_value := _strict_int(state.get(field, null))
 		if field_value < 0:
@@ -1082,14 +1086,9 @@ func _object_at(group: String, cell: Vector2i) -> Dictionary:
 
 
 func _patrol_at(cell: Vector2i) -> int:
-	var patrols: Array = state.get("patrols", [])
-	var level_patrols: Array = level_definition.get("patrols", [])
-	for index in patrols.size():
-		if index >= level_patrols.size():
-			break
-		var path: Array = level_patrols[index].get("path", [])
-		var path_index := int(patrols[index].get("index", 0))
-		if path_index >= 0 and path_index < path.size() and _cell(path[path_index]) == cell:
+	var position := _position_point(_position_for_cell(cell))
+	for index in state.get("patrols", []).size():
+		if position.distance_to(_patrol_position(index)) <= PATROL_RADIUS:
 			return index
 	return -1
 

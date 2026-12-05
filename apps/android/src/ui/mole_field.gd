@@ -282,7 +282,7 @@ func _draw_mole(rects: Array[Rect2], raw: Dictionary, shake: Vector2) -> void:
 			draw_arc(center, radius * 1.28, 0, TAU, 28, Color(1.0, 0.88, 0.35, 0.78), maxf(2.0, radius * 0.10), true)
 		elif kind == "chain":
 			draw_arc(center, radius * 1.22, 0, TAU, 28, Color("#d7c8ff", 0.78), maxf(2.0, radius * 0.08), true)
-		continue
+		return
 	draw_circle(center, radius, tint)
 	draw_circle(center + Vector2(-radius * 0.33, -radius * 0.10), radius * 0.12, Color("#412a1c"))
 	draw_circle(center + Vector2(radius * 0.33, -radius * 0.10), radius * 0.12, Color("#412a1c"))

@@ -14,6 +14,7 @@ func _ready() -> void:
 	for difficulty in ["easy", "normal", "challenge"]:
 		_test_launch_geometry(difficulty)
 		_test_mode_density(difficulty)
+		_test_authored_practice(difficulty)
 	_test_closing_rhythm()
 	_test_snapshot_round_trip()
 	if failures.is_empty():
@@ -92,7 +93,7 @@ func _config(difficulty: String, mode: String) -> Dictionary:
 	}
 
 
-func _session(difficulty: String, mode: String):
+func _session(difficulty: String, mode: String, legacy_practice: bool = false):
 	var rules = RULES.new()
 	rules.create_session({
 		"gameId":"fruit_slice",
@@ -100,7 +101,8 @@ func _session(difficulty: String, mode: String):
 		"players":[PLAYER.duplicate(true)],
 		"difficulty":difficulty,
 		"seed":700 + difficulty.length() + mode.length(),
-		"fruitTypes":fruit_data.get("fruits", []),
+		"fruitData":fruit_data,
+		"legacyMode":legacy_practice,
 		"config":_config(difficulty, mode),
 	})
 	rules.handle_input({"type":"start"})
@@ -108,7 +110,7 @@ func _session(difficulty: String, mode: String):
 
 
 func _test_launch_geometry(difficulty: String) -> void:
-	var rules = _session(difficulty, "practice")
+	var rules = _session(difficulty, "practice", true)
 	var spawn_points := {}
 	var min_y := 2.0
 	var min_x := 2.0
@@ -141,7 +143,7 @@ func _test_launch_geometry(difficulty: String) -> void:
 
 
 func _test_mode_density(difficulty: String) -> void:
-	var practice = _session(difficulty, "practice")
+	var practice = _session(difficulty, "practice", true)
 	var challenge = _session(difficulty, "challenge")
 	var practice_config: Dictionary = practice.state.config
 	var challenge_config: Dictionary = challenge.state.config
@@ -157,6 +159,23 @@ func _test_mode_density(difficulty: String) -> void:
 	check(radius_easy > 0.03, "fruit radius remains playable at %s" % difficulty)
 
 
+func _test_authored_practice(difficulty: String) -> void:
+	var rules = _session(difficulty, "practice")
+	check(bool(rules.state.scripted) and rules.state.waves.size() == 12, "practice loads all twelve authored waves at %s" % difficulty)
+	check(rules.state.fruits.size() == 1, "the first authored wave starts with one fruit at %s" % difficulty)
+	for _step in 1200:
+		rules.tick(1.0 / 120.0)
+		if int(rules.state.wave) > 1:
+			break
+		for fruit in rules.state.fruits:
+			if float(fruit.y) > 0.80:
+				continue
+			var point := {"x": float(fruit.x), "y": float(fruit.y)}
+			rules.handle_input({"type": "slice", "from": point, "to": point, "tap": true})
+	check(int(rules.state.sliced) == 4, "the authored tutorial asks for four cuts at %s" % difficulty)
+	check(int(rules.state.completedWaves) == 1 and int(rules.state.wave) == 2, "the tutorial goal opens the second authored wave at %s" % difficulty)
+
+
 func _test_closing_rhythm() -> void:
 	var rules = _session("normal", "challenge")
 	rules.state.config.bombChance = 1.0
@@ -169,6 +188,7 @@ func _test_closing_rhythm() -> void:
 		var fruits: Array = rules.state.fruits
 		check(fruits.is_empty() or str(fruits.back().get("special", "")) != "bomb", "closing rhythm stops spawning bombs")
 		rules.state.fruits = []
+	check(rules.state.warnings.is_empty(), "closing rhythm stops scheduling bomb warnings")
 
 
 func _test_snapshot_round_trip() -> void:

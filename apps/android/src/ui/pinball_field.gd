@@ -839,8 +839,8 @@ func _draw_launch_button() -> void:
 	var charge := float(engine.state.get("launchCharge", 0.0))
 	if bool(engine.state.get("launchCharging", false)):
 		text = "松开发射"
-		draw_style_box(_style(Color("#7e638f"), 6), Rect2(rect.position.x + 18, rect.end.y - 13, rect.size.x - 36, 6))
-		draw_style_box(_style(Color("#f3bf52"), 6), Rect2(rect.position.x + 18, rect.end.y - 13, (rect.size.x - 36) * maxf(0.03, charge), 6))
+		draw_style_box(_style(Color("#7e638f"), 6, Color.TRANSPARENT, 0), Rect2(rect.position.x + 18, rect.end.y - 13, rect.size.x - 36, 6))
+		draw_style_box(_style(Color("#f3bf52"), 6, Color.TRANSPARENT, 0), Rect2(rect.position.x + 18, rect.end.y - 13, (rect.size.x - 36) * maxf(0.03, charge), 6))
 	var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19)
 	draw_string(
 		font,

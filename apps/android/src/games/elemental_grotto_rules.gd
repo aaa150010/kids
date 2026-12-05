@@ -247,7 +247,7 @@ func _move_vertically(actor: Dictionary, delta: float, was_grounded: bool) -> vo
 		actor.grounded = true
 		if not was_grounded:
 			_add_event({"type": "land", "x": float(actor.x), "y": float(actor.y)})
-	elif contact_y > -INF:
+	elif contact_y > -INF and contact_y < INF:
 		actor.y = contact_y
 		actor.vy = 0.0
 		actor.grounded = false
@@ -383,6 +383,7 @@ func _check_exits() -> void:
 	var actors: Array = _actors()
 	if actors.size() < 2:
 		return
+	var exits: Dictionary = config.get("exits", {})
 	for index in 2:
 		var actor: Dictionary = actors[index]
 		var exit_value: Variant = exits.get(str(actor.get("kind", "fire")), [0.9, 0.82])

@@ -414,7 +414,7 @@ func _draw_empty() -> void:
 
 
 func _draw_board(shake: Vector2) -> void:
-	draw_style_box(_style(Color(0.03, 0.06, 0.09, 0.88), 20, Color(accent, 0.62), 3, 8, Color(0, 0, 0, 0.24)), _board_card)
+	draw_style_box(_style(Color(0.03, 0.06, 0.09, 0.88), 20, Color(accent, 0.62), 3), _board_card)
 	var inner := _board_card.grow(-9.0)
 	draw_style_box(_style(Color("#183e50"), 28, Color("#d5ecee"), 2), inner)
 	var sky_top := Color("#1a4459")

@@ -130,7 +130,6 @@ var card_theme := "animals"
 var view := "table"
 var cards: Array[MemoryCard] = []
 var game_tools: Control
-var status: Label
 var _last_immersive_player := -1
 
 func _ready() -> void:
@@ -227,7 +226,6 @@ func _build_table() -> void:
 		card.pressed.connect(_flip.bind(index))
 		cards.append(card)
 	content_root.add_child(table)
-	status = PlaygroundUI.label("",22,accent,700,true)
 	_on_immersive_changed(immersive)
 	call_deferred("_animate_deal")
 
@@ -248,8 +246,6 @@ func _animate_deal() -> void:
 
 
 func _on_immersive_changed(value: bool) -> void:
-	if status != null and is_instance_valid(status):
-		status.show()
 	if game_tools != null and is_instance_valid(game_tools):
 		game_tools.show()
 	if value:
@@ -349,7 +345,7 @@ func _refresh(animate: bool = true, hold: Array = []) -> void:
 	var current_score := int(engine.state.scores[current_index]) if current_index < engine.state.scores.size() else 0
 	var action := "全部配对完成啦！" if engine.state.phase == "result" else "记住这两个位置" if bool(engine.state.pending) else "翻开一张，找朋友" if engine.state.flipped.is_empty() else "再翻一张，找相同的图案"
 	# M02/M03/M04：回合状态持续显示配对、尝试与提示，错配判定前锁住输入。
-	status.text = "%s · 已找 %s 对 · 步数 %s · 失误 %s · 提示 %s/%s · %s" % [
+	set_stage_status("%s · 已找 %s 对 · 步数 %s · 失误 %s · 提示 %s/%s · %s" % [
 		who,
 		current_score,
 		int(engine.state.get("moves", 0)),
@@ -357,8 +353,7 @@ func _refresh(animate: bool = true, hold: Array = []) -> void:
 		int(engine.state.get("hints", 0)),
 		int(engine.state.get("hintsMax", 0)),
 		action,
-	]
-	set_stage_status(status.text)
+	])
 
 func _flip(index: int) -> void:
 	if paused:

@@ -296,13 +296,13 @@ func _check_collect(delta: float) -> void:
 			var item: Dictionary = fish[fish_index]
 			var fish_pos := Vector2(float(item.get("x", 0.5)), float(item.get("y", 0.5)))
 			var mouth := player_pos + Vector2(float(player.get("facing", 1.0)) * (0.019 + float(player.get("size", 1)) * 0.004), 0.0)
+			var player_size := int(player.get("size", 1))
+			var fish_size := int(item.get("size", 1))
 			var edible := player_size >= fish_size
 			var bite_point := mouth if edible else player_pos
 			if bite_point.distance_to(fish_pos) > 0.044 + float(player.get("size", 1)) * 0.007:
 				continue
 			consumed[fish_index] = true
-			var player_size := int(player.get("size", 1))
-			var fish_size := int(item.get("size", 1))
 			if player_size >= fish_size:
 				player.score = int(player.get("score", 0)) + int(item.get("points", 8))
 				player.eaten = int(player.get("eaten", 0)) + 1

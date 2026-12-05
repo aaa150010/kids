@@ -86,7 +86,7 @@ func _load() -> Dictionary:
 		var recovered: Variant = _read_json(path)
 		if _valid_envelope(recovered):
 			push_warning("设置主文件不可用，已从 %s 恢复。" % path)
-			_needs_schema_migration = true
+			_needs_schema_migration = int(recovered.get("schemaVersion", 0)) < STORE_SCHEMA_VERSION
 			return _normalize(recovered)
 	return _default_data()
 

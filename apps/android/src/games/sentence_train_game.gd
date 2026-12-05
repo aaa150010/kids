@@ -19,7 +19,6 @@ const SPEECH_RESULT := "sentence-train-result"
 
 var engine := SentenceRules.new()
 var board: SentenceTrainBoard
-var status_label: Label
 var action_bar: HFlowContainer
 var speech_cards_button: Button
 var prompt_button: Button
@@ -225,8 +224,6 @@ func _build_play() -> void:
 	board.carriage_pressed.connect(_on_carriage_pressed)
 	board.chunk_dropped.connect(_on_chunk_dropped)
 	content_root.add_child(board)
-	status_label = PlaygroundUI.label("", 17, PlaygroundUI.INK_SOFT, 600, true)
-	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	action_bar = HFlowContainer.new()
 	action_bar.alignment = FlowContainer.ALIGNMENT_CENTER
 	action_bar.add_theme_constant_override("h_separation", 10)
@@ -268,18 +265,19 @@ func _refresh() -> void:
 	]
 	if mode_id == "classic" and phase == "playing" and not _current_player_name().is_empty():
 		facts += " · 轮到 %s" % _current_player_name()
+	var status_text: String
 	if phase == "playing":
 		if mode_id == "classic" and _current_player_name() != "":
-			status_label.text = "%s。选一张词卡接到下一节车厢。" % facts
+			status_text = "%s。选一张词卡接到下一节车厢。" % facts
 		else:
-			status_label.text = "%s。点词卡接到下一节车厢。" % facts
+			status_text = "%s。点词卡接到下一节车厢。" % facts
 		var chunks: Array = engine.state.get("sentence", {}).get("chunks", [])
 		var placed: Array = engine.state.get("placedIds", [])
 		if placed.size() == chunks.size() and engine.selected_punctuation().is_empty():
-			status_label.text = "%s。词卡接好了，再选句末标点。" % facts
+			status_text = "%s。词卡接好了，再选句末标点。" % facts
 	else:
-		status_label.text = "%s。点“%s”继续。" % [facts, "查看成绩" if _is_last_sentence() else "下一句"]
-	set_stage_status(status_label.text)
+		status_text = "%s。点“%s”继续。" % [facts, "查看成绩" if _is_last_sentence() else "下一句"]
+	set_stage_status(status_text)
 
 
 func _current_player_name() -> String:

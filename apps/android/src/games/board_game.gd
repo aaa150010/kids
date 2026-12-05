@@ -6,7 +6,6 @@ extends NativeGameScreen
 
 var engine := BoardRules.new()
 var surface: BoardSurface
-var status: Label
 var game_tools: Control
 var view := "board"
 var replay_index := 0
@@ -74,8 +73,6 @@ func _build_board() -> void:
 	surface.cell_pressed.connect(_cell)
 	surface.previewed.connect(func(): lesson_action("select"))
 	content_root.add_child(surface)
-	status = PlaygroundUI.label("",22,accent,700,true)
-	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var tools := HFlowContainer.new()
 	tools.alignment = FlowContainer.ALIGNMENT_CENTER
 	tools.add_theme_constant_override("h_separation",12)
@@ -153,21 +150,22 @@ func _refresh(animate: bool = false) -> void:
 			]
 	else:
 		fact = "第 %s 手" % (int(engine.state.moveCount) + 1)
+	var status_text: String
 	if str(engine.state.phase) == "finished":
-		status.text = fact + (" · " if not fact.is_empty() else "") + str(engine.state.reason)
+		status_text = fact + (" · " if not fact.is_empty() else "") + str(engine.state.reason)
 	elif bool(engine.state.get("puzzleReplyFailed", false)):
-		status.text = fact + " · " + str(engine.state.get("puzzleReplyError", "这条路没接上，先悔棋再试。"))
+		status_text = fact + " · " + str(engine.state.get("puzzleReplyError", "这条路没接上，先悔棋再试。"))
 	elif game_id == "gomoku":
-		status.text = fact + " · 点空交叉点落子"
+		status_text = fact + " · 点空交叉点落子"
 	elif not selected.is_empty():
-		status.text = fact + " · 点亮起的落点移动"
+		status_text = fact + " · 点亮起的落点移动"
 	elif game_id == "military" and not bool(engine.state.get("factionAssigned", false)):
-		status.text = fact + " · 先翻两次同色定阵营"
+		status_text = fact + " · 先翻两次同色定阵营"
 	elif game_id == "military":
-		status.text = fact + " · 翻暗棋或选自己的亮棋"
+		status_text = fact + " · 翻暗棋或选自己的亮棋"
 	else:
-		status.text = fact + " · 先选自己的动物，再点发光格子"
-	set_stage_status(status.text)
+		status_text = fact + " · 先选自己的动物，再点发光格子"
+	set_stage_status(status_text)
 
 func _cell(position: int) -> void:
 	if paused or view != "board" or engine.state.phase != "playing" or (mode_id == "puzzle" and int(engine.state.turn) == 1):

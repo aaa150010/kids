@@ -328,7 +328,7 @@ func _on_slice_event(event: Dictionary) -> void:
 	var special := str(event.get("special", ""))
 	var combo := int(event.get("combo", 1))
 	_spawn_halves(
-		x, y, color, flesh, str(event.get("shape", "apple")),
+		x, y, str(event.get("shape", "apple")),
 		slice_angle, special, float(event.get("radius", 0.055))
 	)
 	_burst(x, y, flesh, 24 if special != "bonus" else 42, true)
@@ -393,8 +393,6 @@ func _trigger_combo_focus(combo: int) -> void:
 func _spawn_halves(
 	x: float,
 	y: float,
-	color: Color,
-	flesh: Color,
 	shape: String,
 	angle: float,
 	special: String = "",
@@ -412,7 +410,7 @@ func _spawn_halves(
 			"angle": angle + randf_range(-0.12, 0.12),
 			"spin": direction * randf_range(1.5, 3.2),
 			"life": 0.88, "age": 0.0,
-			"color": color, "flesh": flesh, "shape": shape, "side": side,
+			"shape": shape, "side": side,
 			"gold": special == "bonus", "radius": radius,
 		})
 	while _halves.size() > MAX_HALVES:
@@ -594,22 +592,17 @@ func _draw_background() -> void:
 	var stages: Array = engine.state.get("stages", []) if engine != null else []
 	var stage_index := int(engine.state.get("stageIndex", 0)) if engine != null else 0
 	var stage: Dictionary = stages[stage_index] if stage_index >= 0 and stage_index < stages.size() and stages[stage_index] is Dictionary else {}
-	var sky: Array = stage.get("sky", ["#f5ead5", "#fff7e8"]) if stage.get("sky") is Array else ["#f5ead5", "#fff7e8"]
-	var sky_top := _safe_color(str(sky[0] if sky.size() > 0 else "#f5ead5"))
-	var sky_bottom := _safe_color(str(sky[1] if sky.size() > 1 else "#fff7e8"))
 	ArcadeArt.draw_backdrop(self, "fruit_slice", Rect2(Vector2.ZERO, size), 0.04, Vector2(0.50, 0.48))
-	draw_rect(Rect2(Vector2.ZERO, size), Color(sky_top, 0.12), true)
-	draw_rect(Rect2(0, size.y * 0.72, size.x, size.y * 0.28), Color(_safe_color(str(stage.get("ground", "#36432c"))), 0.64), true)
-	draw_rect(Rect2(0, 0, size.x, size.y * 0.72), Color(sky_bottom, 0.08), true)
-	for index in 7:
-		var x := size.x * float(index) / 6.0
-		var y := size.y * (0.16 + 0.06 * sin(float(index) * 1.7))
-		draw_circle(Vector2(x, y), size.x * 0.12, Color(0.62, 0.78, 0.48, 0.16))
-	draw_line(Vector2(0, size.y * 0.72), Vector2(size.x, size.y * 0.72), Color(0.32, 0.48, 0.24, 0.28), 3.0, true)
-	for index in 9:
-		var x := size.x * (0.06 + 0.11 * float(index))
-		var y := size.y * (0.18 + 0.035 * float(index % 3))
-		draw_circle(Vector2(x, y), 5.0, Color(0.36, 0.58, 0.30, 0.48))
+	var light := Color.TRANSPARENT
+	match str(stage.get("id", "")):
+		"grove":
+			light = Color(0.99, 0.85, 0.52, 0.12)
+		"sunset":
+			light = Color(0.75, 0.24, 0.13, 0.25)
+		"night":
+			light = Color(0.08, 0.11, 0.27, 0.48)
+	if light.a > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, size), light)
 
 
 func _stage_name(index: int) -> String:
@@ -627,9 +620,6 @@ func _draw_fruit(fruit: Dictionary, center: Vector2) -> void:
 	var radius := minf(size.x, size.y) * float(fruit.get("radius", 0.055))
 	var rotation := float(fruit.get("rotation", 0.0))
 	var shape := str(fruit.get("shape", "apple"))
-	var color := _safe_color(str(fruit.get("color", "#d9534f")))
-	var flesh := _safe_color(str(fruit.get("flesh", "#ffe0b8")))
-	var leaf := _safe_color(str(fruit.get("leaf", "#4f8248")))
 	var special := str(fruit.get("special", ""))
 	var quality := clampf(RuntimeQuality.effects_scale, 0.35, 1.0)
 	var pulse := 0.5 + 0.5 * sin(_clock * 5.2 + rotation * 2.0)
@@ -659,113 +649,11 @@ func _draw_fruit(fruit: Dictionary, center: Vector2) -> void:
 			draw_circle(center + Vector2(cos(orbit_angle), sin(orbit_angle)) * radius * 1.42, radius * 0.10, Color(skill_tint, 0.72))
 	draw_set_transform(center + Vector2(0, radius * 0.8), 0.0, Vector2(1.0, 0.28))
 	draw_circle(Vector2.ZERO, radius * 0.9, Color(0.18, 0.14, 0.11, 0.14))
-	var fruit_scale: Vector2 = (Vector2.ONE * (1.0 + pulse * 0.035)) if special == "bonus" else Vector2.ONE
-	draw_set_transform(center, rotation, fruit_scale)
-	if special == "bomb":
-		_draw_bomb(radius)
-	else:
-		_draw_fruit_shape(shape, radius, color, flesh, leaf)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-
-func _draw_fruit_shape(shape: String, radius: float, color: Color, flesh: Color, leaf: Color) -> void:
-	match shape:
-		"watermelon":
-			draw_circle(Vector2.ZERO, radius, color)
-			draw_circle(Vector2.ZERO, radius * 0.76, flesh)
-			for seed_index in 6:
-				var seed_angle := float(seed_index) * TAU / 6.0
-				draw_circle(Vector2(cos(seed_angle), sin(seed_angle)) * radius * 0.45, radius * 0.06, Color(0.17, 0.20, 0.12))
-			draw_line(Vector2(-radius * 0.6, -radius * 0.72), Vector2(radius * 0.58, -radius * 0.72), leaf, radius * 0.10, true)
-		"orange":
-			draw_circle(Vector2.ZERO, radius, color)
-			for stripe in 5:
-				var angle := float(stripe) * TAU / 5.0
-				draw_line(Vector2.ZERO, Vector2(cos(angle), sin(angle)) * radius * 0.8, Color(0.28, 0.19, 0.08, 0.20), 2.0, true)
-			_draw_leaf(radius, leaf)
-		"strawberry":
-			draw_colored_polygon(PackedVector2Array([
-				Vector2(0, -radius * 0.82), Vector2(radius * 0.72, -radius * 0.42),
-				Vector2(radius * 0.58, radius * 0.54), Vector2(0, radius * 0.84),
-				Vector2(-radius * 0.58, radius * 0.54), Vector2(-radius * 0.72, -radius * 0.42),
-			]), color)
-			draw_colored_polygon(PackedVector2Array([
-				Vector2(-radius * 0.55, -radius * 0.48), Vector2(radius * 0.55, -radius * 0.48),
-				Vector2(radius * 0.35, -radius * 0.12), Vector2(-radius * 0.35, -radius * 0.12),
-			]), leaf)
-			for seed_index in 5:
-				draw_circle(Vector2(-radius * 0.35 + seed_index * radius * 0.17, radius * 0.08 + (seed_index % 2) * radius * 0.18), radius * 0.045, Color(0.98, 0.89, 0.60))
-		"banana":
-			draw_colored_polygon(PackedVector2Array([
-				Vector2(-radius * 0.8, radius * 0.25), Vector2(-radius * 0.55, -radius * 0.32),
-				Vector2(radius * 0.48, -radius * 0.55), Vector2(radius * 0.86, -radius * 0.18),
-				Vector2(radius * 0.52, radius * 0.02), Vector2(-radius * 0.32, radius * 0.18),
-			]), color)
-			draw_line(Vector2(-radius * 0.55, radius * 0.20), Vector2(radius * 0.55, -radius * 0.28), Color(0.48, 0.37, 0.11), 2.0, true)
-		"grape":
-			for row in 3:
-				for column in (row + 2):
-					var offset := Vector2((float(column) - float(row + 1) * 0.5) * radius * 0.34, -radius * 0.45 + row * radius * 0.34)
-					draw_circle(offset, radius * 0.22, color)
-			_draw_leaf(radius, leaf)
-		"pear":
-			draw_circle(Vector2(0, radius * 0.16), radius * 0.70, color)
-			draw_circle(Vector2(0, -radius * 0.40), radius * 0.46, color)
-			draw_circle(Vector2(-radius * 0.18, -radius * 0.02), radius * 0.18, Color(1, 1, 1, 0.16))
-			_draw_leaf(radius, leaf)
-		"peach":
-			draw_circle(Vector2(0, radius * 0.02), radius * 0.76, color)
-			draw_line(Vector2(0, -radius * 0.55), Vector2(0, radius * 0.64), Color(0.76, 0.36, 0.28, 0.36), 2.0, true)
-			_draw_leaf(radius, leaf)
-		"pineapple":
-			draw_circle(Vector2(0, radius * 0.08), radius * 0.66, color)
-			for row in 4:
-				for column in 4:
-					var point := Vector2((float(column) - 1.5) * radius * 0.26, (float(row) - 1.5) * radius * 0.25)
-					draw_line(point + Vector2(-6, -7), point + Vector2(6, 7), Color(0.58, 0.37, 0.09, 0.44), 2.0)
-			for leaf_index in 4:
-				draw_colored_polygon(PackedVector2Array([
-					Vector2(0, -radius * 0.40), Vector2((float(leaf_index) - 1.5) * radius * 0.28, -radius * 0.94),
-					Vector2((float(leaf_index) - 1.1) * radius * 0.20, -radius * 0.40),
-				]), leaf)
-		"mango":
-			draw_circle(Vector2(0, 0), radius * 0.76, color)
-			draw_circle(Vector2(radius * 0.18, -radius * 0.12), radius * 0.35, Color(0.92, 0.43, 0.20, 0.34))
-			draw_circle(Vector2(-radius * 0.22, -radius * 0.16), radius * 0.14, Color(1, 1, 1, 0.16))
-			_draw_leaf(radius, leaf)
-		"kiwi":
-			draw_circle(Vector2.ZERO, radius * 0.78, color)
-			draw_circle(Vector2.ZERO, radius * 0.64, flesh)
-			for seed_index in 8:
-				var angle := float(seed_index) * TAU / 8.0
-				draw_circle(Vector2(cos(angle), sin(angle)) * radius * 0.36, radius * 0.045, Color(0.25, 0.22, 0.12))
-		"lemon":
-			draw_circle(Vector2.ZERO, radius * 0.72, color)
-			draw_colored_polygon(PackedVector2Array([Vector2(-radius * 0.82, 0), Vector2(-radius * 0.58, -radius * 0.23), Vector2(-radius * 0.58, radius * 0.23)]), color)
-			draw_colored_polygon(PackedVector2Array([Vector2(radius * 0.82, 0), Vector2(radius * 0.58, -radius * 0.23), Vector2(radius * 0.58, radius * 0.23)]), color)
-			_draw_leaf(radius, leaf)
-		_:
-			draw_circle(Vector2.ZERO, radius * 0.78, color)
-			draw_circle(Vector2(-radius * 0.20, -radius * 0.24), radius * 0.16, Color(1, 1, 1, 0.18))
-			_draw_leaf(radius, leaf)
-
-
-func _draw_leaf(radius: float, leaf: Color) -> void:
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(radius * 0.10, -radius * 0.70),
-		Vector2(radius * 0.48, -radius * 0.98),
-		Vector2(radius * 0.28, -radius * 0.55),
-	]), leaf)
-	draw_line(Vector2(0, -radius * 0.60), Vector2(radius * 0.14, -radius * 0.92), Color(0.38, 0.27, 0.13), 2.0, true)
-
-
-func _draw_bomb(radius: float) -> void:
-	draw_circle(Vector2.ZERO, radius, Color("#32343c"))
-	draw_circle(Vector2(-radius * 0.22, -radius * 0.24), radius * 0.26, Color(0.92, 0.90, 0.80, 0.16))
-	draw_arc(Vector2.ZERO, radius * 0.72, 0, TAU, 30, Color("#f2a24a"), 3.0, true)
-	draw_line(Vector2(radius * 0.34, -radius * 0.64), Vector2(radius * 0.62, -radius * 1.08), Color("#e1b45a"), 3.0, true)
-	draw_circle(Vector2(radius * 0.64, -radius * 1.10), radius * 0.10, Color("#f4cb58"))
-	_draw_star(Vector2.ZERO, radius * 0.36, Color("#f2a24a"), 0.0)
+	var sprite_radius := radius * (1.0 + pulse * 0.035) if special == "bonus" else radius
+	var extent := Vector2.ONE * sprite_radius
+	var asset := "bomb" if special == "bomb" else "fruit-" + shape
+	ArcadeArt.draw_prop(self, "fruit_slice", asset, Rect2(center - extent, extent * 2.0), Color.WHITE, false, rotation)
 
 
 func _draw_warnings() -> void:
@@ -794,28 +682,14 @@ func _draw_half(half: Dictionary, shake: Vector2) -> void:
 	var center := _to_pixels(float(half.x), float(half.y)) + shake
 	var radius := minf(size.x, size.y) * float(half.get("radius", 0.055))
 	var alpha := clampf(1.0 - float(half.age) / float(half.life), 0.0, 1.0)
-	var color := _safe_color(str(half.color))
-	var flesh := _safe_color(str(half.flesh))
-	draw_set_transform(center, float(half.angle), Vector2.ONE)
-	var start_angle := 0.0 if int(half.get("side", 0)) == 0 else PI
-	var outer := PackedVector2Array()
-	for index in range(18):
-		var angle := start_angle + float(index) * PI / 17.0
-		outer.append(Vector2(cos(angle), sin(angle)) * radius)
-	outer.append(Vector2.ZERO)
-	draw_colored_polygon(outer, Color(color, alpha))
-	var inner := PackedVector2Array()
-	for index in range(18):
-		var angle := start_angle + float(index) * PI / 17.0
-		inner.append(Vector2(cos(angle), sin(angle)) * radius * 0.82)
-	inner.append(Vector2.ZERO)
-	draw_colored_polygon(inner, Color(flesh, alpha * 0.94))
-	draw_arc(Vector2.ZERO, radius, start_angle, start_angle + PI, 24, Color(color.darkened(0.16), alpha), 2.2, true)
-	var cut := Vector2(cos(start_angle), sin(start_angle)) * radius
-	draw_line(-cut, cut, Color(1.0, 0.97, 0.86, alpha * 0.92), 2.8, true)
+	var extent := Vector2.ONE * radius
+	var angle := float(half.angle) + (0.0 if int(half.side) == 0 else PI)
+	ArcadeArt.draw_prop(
+		self, "fruit_slice", "half-" + str(half.shape), Rect2(center - extent, extent * 2.0),
+		Color(Color.WHITE, alpha), false, angle, Vector2(0.5, 0.05)
+	)
 	if bool(half.get("gold", false)):
-		draw_arc(Vector2.ZERO, radius * 1.18, start_angle, start_angle + PI, 24, Color(1.0, 0.82, 0.26, alpha * 0.90), 3.0, true)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		draw_arc(center, radius * 1.18, angle, angle + PI, 24, Color(1.0, 0.82, 0.26, alpha * 0.90), 3.0, true)
 
 
 func _draw_particle(particle: Dictionary, shake: Vector2) -> void:

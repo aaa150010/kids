@@ -390,16 +390,7 @@ func _polygon_overlap_ratio(first: Array, second: Array) -> float:
 	var first_area := absf(_signed_area(first))
 	if first_area <= 0.000001:
 		return 0.0
-	var inside := 0.0
-	for point in first:
-		if _point_in_polygon(Vector2(point), second):
-			inside += 1.0
-	var ratio := inside / float(first.size())
-	for point in second:
-		if _point_in_polygon(Vector2(point), first):
-			ratio = maxf(ratio, _polygon_intersection_area(first, second) / first_area)
-			break
-	return ratio
+	return _polygon_intersection_area(first, second) / first_area
 
 
 func _signed_area(points: Array) -> float:
@@ -437,19 +428,22 @@ func _polygon_intersection_area(first: Array, second: Array) -> float:
 
 func _clip_polygon(polygon: Array, edge_start: Vector2, edge_end: Vector2) -> Array:
 	var output: Array = []
-	var normal := (edge_end - edge_start).orthogonal()
+	var edge := edge_end - edge_start
+	var orientation := 1.0 if _signed_area(polygon) >= 0.0 else -1.0
 	for index in polygon.size():
 		var current := Vector2(polygon[index])
 		var next := Vector2(polygon[(index + 1) % polygon.size()])
-		var current_inside := (current - edge_start).dot(normal) <= 0.0
-		var next_inside := (next - edge_start).dot(normal) <= 0.0
+		var current_distance := edge.cross(current - edge_start) * orientation
+		var next_distance := edge.cross(next - edge_start) * orientation
+		var current_inside := current_distance >= -0.000001
+		var next_inside := next_distance >= -0.000001
 		if current_inside:
 			output.append(current)
 		if current_inside != next_inside:
 			var direction := next - current
-			var denominator := direction.dot(normal)
+			var denominator := current_distance - next_distance
 			if absf(denominator) > 0.000001:
-				var factor := (edge_start - current).dot(normal) / denominator
+				var factor := current_distance / denominator
 				output.append(current + direction * factor)
 	return output
 

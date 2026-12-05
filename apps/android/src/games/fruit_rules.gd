@@ -719,7 +719,6 @@ func _spawn_one() -> void:
 		var fallback_fruit: Variant = palette[random.generator.randi_range(0, palette.size() - 1)]
 		fruit = fallback_fruit if fallback_fruit is Dictionary else {}
 	var special := ""
-		var special := ""
 	var closing := mode == "challenge" and bool(state.get("closing", false))
 	if mode == "challenge":
 		var bomb_chance := 0.0 if closing else clampf(float(config.get("bombChance", 0.0)), 0.0, 1.0)

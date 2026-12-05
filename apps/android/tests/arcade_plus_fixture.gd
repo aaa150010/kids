@@ -27,7 +27,10 @@ func _ready() -> void:
 	_check_catalog("breakout", BreakoutRules.validate_catalog(breakout))
 	_check_catalog("bubble", BubbleRules.validate_catalog(bubble))
 	_check_catalog("pinball", PinballRules.validate_catalog(pinball))
-	_check_catalog("air hockey", AirHockeyRules.validate_catalog(air_hockey))
+	var air_catalog := AirHockeyRules.validate_catalog(air_hockey)
+	_check_catalog("air hockey", air_catalog)
+	var practice_arenas: Array = air_catalog.get("validArenas", []).filter(func(arena: Dictionary): return str(arena.get("mode", "")) == "practice")
+	var practice_arena: Dictionary = practice_arenas[0] if not practice_arenas.is_empty() else {}
 	_check_snapshot(
 		"rhythm",
 		RhythmRules.new(),
@@ -65,7 +68,7 @@ func _ready() -> void:
 		AirHockeyRules.new(),
 		{
 			"gameId": "air_hockey", "modeId": "practice", "players": [PLAYER_ONE],
-			"levelId": 1, "arena": air_hockey.arenas[0], "seed": 75,
+			"levelId": 1, "arena": practice_arena, "seed": 75,
 		}
 	)
 	var field = RhythmField.new()
@@ -118,7 +121,7 @@ func _ready() -> void:
 	var air_rules = AirHockeyRules.new()
 	air_rules.create_session({
 		"gameId": "air_hockey", "modeId": "practice", "players": [PLAYER_ONE],
-		"levelId": 1, "arena": air_hockey.arenas[0], "seed": 79,
+		"levelId": 1, "arena": practice_arena, "seed": 79,
 	})
 	for _tick_index in 12:
 		air_rules.tick(0.1)

@@ -205,7 +205,7 @@ func _show_retry() -> void:
 			if is_instance_valid(field):
 				field.cancel_gesture()
 			_refresh()
-		},
+	},
 	], str(engine.state.get("levelHint", "")), false)
 
 

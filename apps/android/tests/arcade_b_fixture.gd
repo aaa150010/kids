@@ -50,7 +50,7 @@ func _test_match3(content: Dictionary) -> void:
 	check(str(rules.state.get("phase", "")) == "ready", "match3 starts ready")
 	var board: Array = rules.state.get("board", [])
 	check(board.size() == 64, "match3 board is 8x8")
-	check(rules._matches(board).is_empty(), "match3 initial board has no automatic match")
+	check(rules._runs(board).is_empty(), "match3 initial board has no automatic match")
 	check(rules._has_possible_move(board), "match3 initial board has a legal move")
 	rules.start_run()
 	check(str(rules.state.get("phase", "")) == "playing", "match3 starts endless run")
@@ -58,7 +58,7 @@ func _test_match3(content: Dictionary) -> void:
 	for first in board.size():
 		for second in rules._neighbors(first):
 			if rules._would_match_after_swap(board, first, second):
-				var result_a: Dictionary = rules.tap_cell(first)
+				rules.tap_cell(first)
 				var result_b: Dictionary = rules.tap_cell(second)
 				swapped = bool(result_b.get("swapped", false))
 				break
@@ -78,6 +78,32 @@ func _test_match3(content: Dictionary) -> void:
 		rules.tick(0.2)
 	check(str(rules.state.get("phase", "")) == "finished", "match3 timer ends run")
 	check(int(rules.result().get("score", 0)) >= 0, "match3 result exposes score")
+	_test_match3_adventure(content)
+
+
+func _test_match3_adventure(content: Dictionary) -> void:
+	var rules = Match3Rules.new()
+	rules.create_session({
+		"gameId": "match3",
+		"modeId": "adventure",
+		"levelId": 1,
+		"players": [PLAYER],
+		"difficulty": "normal",
+		"seed": 7201,
+		"content": content,
+	})
+	var initial_moves := int(rules.state.get("movesLeft", 0))
+	check(initial_moves > 0 and not rules.state.goal.is_empty(), "match3 adventure loads an authored goal and move limit")
+	rules.start_run()
+	for _step in 400:
+		rules.tick(0.2)
+	check(str(rules.state.phase) == "playing" and int(rules.state.movesLeft) == initial_moves, "match3 adventure gives the child unlimited thinking time")
+	var hinted: Dictionary = rules.hint()
+	var cells: Array = hinted.get("cells", [])
+	check(cells.size() == 2, "match3 adventure gives a legal move hint")
+	if cells.size() == 2:
+		var swap: Dictionary = rules.swap_cells(int(cells[0]), int(cells[1]))
+		check(bool(swap.get("swapped", false)) and int(rules.state.movesLeft) == initial_moves - 1, "match3 adventure spends one move on an accepted swap")
 
 
 func _test_link(content: Dictionary) -> void:

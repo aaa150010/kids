@@ -184,6 +184,6 @@ for (const [index, level] of levels.entries()) {
   level.levelNumber = index + 1
 }
 
-const payload = { schemaVersion: 2, levels }
+const payload = { schemaVersion: 3, levels }
 await writeFile(output, `${JSON.stringify(payload, null, 2)}\n`)
 console.log(`已生成 ${levels.length} 个坦克基地防守关：${output}`)

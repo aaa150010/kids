@@ -14,7 +14,9 @@ func _ready() -> void:
 	var project_root := ProjectSettings.globalize_path("res://").path_join("../..").simplify_path()
 	_test_snake(_json(project_root.path_join("content-src/data/snake.json")))
 	_test_jump(_json(project_root.path_join("content-src/data/jump.json")))
-	_test_rope(_json(project_root.path_join("content-src/data/rope_candy.json")))
+	var rope_content := _json(project_root.path_join("content-src/data/rope_candy.json"))
+	_test_rope(rope_content)
+	_test_rope_bumper(rope_content)
 	if failures.is_empty():
 		print("ARCADE_E_FIXTURE_OK")
 		get_tree().quit(0)
@@ -101,17 +103,46 @@ func _test_rope(content: Dictionary) -> void:
 		"content": content,
 	})
 	check(str(rules.state.get("phase", "")) == "ready", "rope candy starts ready")
+	check(rules.state.ropes.size() == 1, "rope candy first room teaches cutting with one rope")
 	rules.handle_input({"type": "start"})
 	check(str(rules.state.get("phase", "")) == "playing", "rope candy starts")
-	var ropes: Array = rules.state.get("ropes", [])
-	check(ropes.size() >= 2, "rope candy has ropes")
 	check(bool(rules.state.get("shieldActive", false)), "rope candy starts with a one-time room shield")
 	rules.handle_input({"type": "cut", "index": 0})
-	check(rules.rope_cut(0), "rope candy cuts a rope")
+	for _step in 12:
+		rules.tick(0.1)
+	check(int(rules.state.roomsCleared) == 1 and int(rules.state.room) == 2, "rope candy first cut guides candy to the basket and opens room two")
+	check(rules.state.ropes.size() == 2, "rope candy second room introduces a pair of ropes")
+	rules.handle_input({"type": "cut", "index": 0})
 	for _step in 8:
 		rules.tick(0.1)
 	var snapshot: Dictionary = rules.snapshot()
 	var restored = RopeCandyRules.new()
 	check(restored.restore(snapshot), "rope candy snapshot restores")
 	check(int(restored.state.get("score", 0)) == int(rules.state.get("score", 0)), "rope candy restore keeps score")
-	check(restored.rope_cut(0), "rope candy restore keeps cut rope")
+	check(restored.rope_cut(0) and not restored.rope_cut(1), "rope candy restore keeps the cut and uncut ropes distinct")
+	if rules.state.ropes.size() == 2:
+		var anchor: Vector2 = rules.anchor_position(rules.state.ropes[1])
+		var candy := Vector2(float(rules.state.candy.x), float(rules.state.candy.y))
+		check(candy.distance_to(anchor) <= float(rules.state.ropes[1].length) + 0.001, "rope candy remaining rope holds the candy within reach")
+
+
+func _test_rope_bumper(content: Dictionary) -> void:
+	var rules := RopeCandyRules.new()
+	rules.create_session({
+		"gameId": "rope_candy",
+		"modeId": "adventure",
+		"levelId": 4,
+		"players": [PLAYER],
+		"difficulty": "normal",
+		"seed": 9104,
+		"content": content,
+	})
+	rules.handle_input({"type": "activate", "id": "fan-east"})
+	rules.handle_input({"type": "cut", "index": 0})
+	var bounced := false
+	for _step in 240:
+		rules.tick(RopeCandyRules.STEP)
+		if rules.drain_events().any(func(event: Dictionary): return event.get("type") == "bounce"):
+			bounced = true
+			break
+	check(bounced and float(rules.state.candy.vy) < 0.0, "rope candy bumper gives the falling candy upward velocity")

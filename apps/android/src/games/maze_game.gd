@@ -16,7 +16,6 @@ const BAND_LABELS := {
 }
 var engine = RULES.new()
 var field = null
-var status: Label
 var game_tools: Control
 var assist_button: Button
 var view := "map"
@@ -261,10 +260,6 @@ func _build_board() -> void:
 	field.direction_released.connect(_release_direction)
 	content_root.add_child(field)
 
-	status = PlaygroundUI.label("", 18, accent, 600, true)
-	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	status.custom_minimum_size = Vector2(0, 38)
-
 	game_tools = HFlowContainer.new()
 	game_tools.alignment = FlowContainer.ALIGNMENT_CENTER
 	game_tools.add_theme_constant_override("h_separation", 10)
@@ -327,14 +322,11 @@ func _refresh() -> void:
 	engine.state._goalReady = engine.goal_ready()
 	field.set_state(engine.state)
 	field.set_interaction_enabled(str(engine.state.get("phase", "")) == "playing")
-	if status != null and is_instance_valid(status):
-		status.text = "第 %s 张 · %s ｜ %s" % [
-			level_id,
-			str(engine.state.get("levelTitle", "迷宫")),
-			_status_text(),
-		]
-		set_stage_status(status.text)
-		status.add_theme_color_override("font_color", Color("#b65a43") if int(engine.state.get("patrolResets", 0)) > _last_patrol_resets else accent)
+	set_stage_status("第 %s 张 · %s ｜ %s" % [
+		level_id,
+		str(engine.state.get("levelTitle", "迷宫")),
+		_status_text(),
+	])
 	if assist_button != null and is_instance_valid(assist_button):
 		var partner_complete := bool(engine.state.get("partnerGoalComplete", false))
 		assist_button.text = "伙伴已确认" if partner_complete else "伙伴指路"

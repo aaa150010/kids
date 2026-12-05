@@ -17,7 +17,6 @@ const BAND_LABELS := {
 var engine = RULES.new()
 var board = null
 var board_scroll: ScrollContainer
-var status: Label
 var game_tools: Control
 var undo_button: Button
 var eraser_button: Button
@@ -297,10 +296,6 @@ func _build_board() -> void:
 		zoom_row.add_child(zoom_button)
 	tools.add_child(zoom_row)
 
-	status = PlaygroundUI.label("", 17, accent, 600, true)
-	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	status.custom_minimum_size = Vector2(0, 34)
-
 	game_tools = HFlowContainer.new()
 	game_tools.alignment = FlowContainer.ALIGNMENT_CENTER
 	game_tools.add_theme_constant_override("h_separation", 10)
@@ -369,13 +364,11 @@ func _refresh() -> void:
 		if is_instance_valid(color_buttons[index]) and engine.state.get("phase", "") != "finished":
 			color_buttons[index].set_pressed_no_signal(index + 1 == int(engine.state.get("selectedColor", 1)))
 			color_buttons[index].disabled = _erase_mode
-	if status != null and is_instance_valid(status):
-		status.text = "第 %s 张 · %s ｜ %s" % [
-			level_id,
-			str(engine.state.get("levelTitle", "像素画")),
-			_status_text(),
-		]
-		set_stage_status(status.text)
+	set_stage_status("第 %s 张 · %s ｜ %s" % [
+		level_id,
+		str(engine.state.get("levelTitle", "像素画")),
+		_status_text(),
+	])
 	if str(engine.state.get("phase", "")) == "finished" and not _result_visible:
 		call_deferred("_show_result")
 

@@ -33,7 +33,8 @@ pnpm native:release:docker
 按项目约定，测试须用户明确允许：
 
 ```bash
-godot --headless --path apps/android res://tests/test_runner.tscn
+KIDS_PLAYGROUND_SAVE_PATH=user://test-save-v4.json \
+  godot --headless --path apps/android res://tests/test_runner.tscn
 ```
 
 本机 UI 截图与 120 FPS 审计：
@@ -61,8 +62,8 @@ pnpm native:audit
 
 ## 更新
 
-- APK 签名与版本：`version.json`，当前为 `4.1.0 (28)`。
-- 内容版本：`content/version.json`，当前为 31，最低兼容 App 版本为 28。
+- APK 签名与版本：`version.json`，当前为 `4.2.0 (29)`。
+- 内容版本：`content/version.json`，当前为 33，最低兼容 App 版本为 28。
 - 更新清单：`latest.json` + Base64 `latest.sig`，App 校验 RSA-SHA256、大小和 SHA-256。
 - 内容包以 `.pck.gz` 下载，App 同时校验压缩文件和解压后 PCK 的 SHA-256 与大小；内容包只含 JSON 数据，封面、字体和运行资源随 APK 打包。下载后下次启动切换，校验失败自动回退。
 - 人工下载页和 App 更新共用 `https://lynote.xyz/play-app/`；构建脚本会自动更新下载页上的版本、大小、日期和 APK 链接。

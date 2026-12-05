@@ -53,23 +53,19 @@ func preview_ready() -> void:
 func levels_loaded() -> Array:
 	if not _levels_cache.is_empty():
 		return _levels_cache
-	var candidates: Array = []
-	if ContentDB != null and ContentDB.has_method("circuit_levels"):
-		var content_levels: Variant = ContentDB.call("circuit_levels")
-		if content_levels is Array and not content_levels.is_empty():
-			candidates = content_levels.filter(func(entry): return entry is Dictionary)
-	if candidates.is_empty() and FileAccess.file_exists(CONTENT_PATH):
+	var catalog: Dictionary = ContentDB.circuit_data
+	if catalog.is_empty() and FileAccess.file_exists(CONTENT_PATH):
 		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(CONTENT_PATH))
-		if parsed is Dictionary and int(parsed.get("version", 0)) == 1 and parsed.get("levels") is Array:
-			candidates = parsed.levels.filter(func(entry): return entry is Dictionary)
-	if candidates.is_empty():
+		if parsed is Dictionary:
+			catalog = parsed
+	if catalog.is_empty():
 		return []
-	var validation: Dictionary = CircuitRules.validate_catalog({"version": 1, "levels": candidates})
+	var validation := CircuitRules.validate_catalog(catalog)
 	if not bool(validation.get("ok", false)):
 		for issue in validation.get("issues", []):
 			push_warning("电路小工坊内容：" + str(issue))
 		return []
-	_levels_cache = candidates
+	_levels_cache = validation.levels
 	return _levels_cache
 
 

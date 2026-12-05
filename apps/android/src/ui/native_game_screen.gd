@@ -196,16 +196,23 @@ func build_shell() -> void:
 	_arcade_theme = ArcadeArt.has_stage(game_id)
 	var illustrated := _arcade_theme
 	if illustrated:
-		var stage_texture := ArcadeArt.stage_texture(game_id)
-		if stage_texture != null:
-			var stage := TextureRect.new()
-			stage.texture = stage_texture
-			stage.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			stage.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-			stage.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-			stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			add_child(stage)
+		if game_id != "fruit_slice":
+			var stage_texture := ArcadeArt.stage_texture(game_id)
+			if stage_texture != null:
+				var stage := TextureRect.new()
+				stage.texture = stage_texture
+				stage.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				stage.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+				stage.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+				stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+				add_child(stage)
+		else:
+			var orchard_back := ColorRect.new()
+			orchard_back.color = Color("#d7eefa")
+			orchard_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			orchard_back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			add_child(orchard_back)
 		var shade := ColorRect.new()
 		shade.color = Color(0.025, 0.035, 0.045, 0.30)
 		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -417,6 +424,8 @@ func _make_pause_rail(side: int) -> PanelContainer:
 	rail.set_meta("pause_side", side)
 	var illustrated := _arcade_theme
 	var rail_color := ArcadeArt.surface(accent, 0.28) if illustrated else Color(1, 1, 1, 0.24)
+	if game_id == "fruit_slice":
+		rail_color = Color(accent.lightened(0.86), 0.82)
 	var paper := PlaygroundUI.style(rail_color, 12 if illustrated else 24, Color(accent, 0.38 if illustrated else 0.22), 1)
 	paper.content_margin_left = 0
 	paper.content_margin_right = 0

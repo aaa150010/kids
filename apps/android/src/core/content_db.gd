@@ -576,8 +576,8 @@ func _validate_content() -> void:
 		_content_issues.append("弹珠星轨关卡应为 24 张，实际 %s 张" % pinball_tables().size())
 	if breakout_levels().size() != 24:
 		_content_issues.append("砖块小城堡关卡应为 24 关，实际 %s 关" % breakout_levels().size())
-	if air_hockey_arenas().size() != 18:
-		_content_issues.append("冰球碰碰台场地应为 18 个，实际 %s 个" % air_hockey_arenas().size())
+	if air_hockey_arenas().size() != 21:
+		_content_issues.append("冰球碰碰台场地应为 21 个，实际 %s 个" % air_hockey_arenas().size())
 	var new_catalog_checks := {
 		"elemental_grotto": [elemental_grotto_data, "levels", 6],
 		"one_door": [one_door_data, "levels", 6],

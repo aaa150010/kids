@@ -14,24 +14,18 @@ static var _owned: Dictionary = {}
 
 
 static func tween(owner: Node) -> Tween:
-	_connect_cleanup(owner)
-	var animation := owner.create_tween()
-	var key := owner.get_instance_id()
-	var list: Array = _live_tweens(key)
-	list.append(animation)
-	_owned[key] = list
-	animation.finished.connect(func(): _forget(key, animation))
-	return animation
+	return adopt(owner, owner.create_tween())
 
 
 static func adopt(owner: Node, animation: Tween) -> Tween:
 	_connect_cleanup(owner)
 	var key := owner.get_instance_id()
 	var list: Array = _live_tweens(key)
-	if not animation in list:
-		list.append(animation)
+	if animation in list:
+		return animation
+	list.append(animation)
 	_owned[key] = list
-	animation.finished.connect(func(): _forget(key, animation))
+	animation.finished.connect(_forget.bind(key, animation.get_instance_id()), CONNECT_ONE_SHOT)
 	return animation
 
 
@@ -43,11 +37,11 @@ static func _connect_cleanup(owner: Node) -> void:
 	owner.tree_exited.connect(func(): _owned.erase(key))
 
 
-static func _forget(key: int, animation: Tween) -> void:
+static func _forget(key: int, animation_id: int) -> void:
 	if not _owned.has(key):
 		return
 	var list: Array = _owned[key]
-	list.erase(animation)
+	list.erase(instance_from_id(animation_id))
 	if list.is_empty():
 		_owned.erase(key)
 	else:

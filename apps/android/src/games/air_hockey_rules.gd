@@ -551,7 +551,7 @@ func _update_computer(step: float) -> void:
 	state.computerThink = think
 	if think > 0.0:
 		return
-	var interval := {"easy": 0.22, "normal": 0.13, "challenge": 0.085}.get(str(state.get("difficulty", "normal")), 0.13)
+	var interval: float = {"easy": 0.22, "normal": 0.13, "challenge": 0.085}.get(str(state.get("difficulty", "normal")), 0.13)
 	state.computerThink = interval
 	var paddle: Dictionary = state.get("paddles", [])[1]
 	var puck: Dictionary = state.get("puck", {})
@@ -564,9 +564,9 @@ func _update_computer(step: float) -> void:
 			if velocity.x > 0.02:
 				var seconds := maxf(0.0, (0.84 - point.x) * PLAY_ASPECT / velocity.x)
 				intercept_y = _fold_vertical(point.y + velocity.y * seconds, TOP + 0.07, BOTTOM - 0.07)
-			var error := {"easy": 0.10, "normal": 0.055, "challenge": 0.025}.get(str(state.get("difficulty", "normal")), 0.055)
-			var wave := sin(float(state.get("elapsed", 0.0)) * 1.73) * error
-			target = Vector2(clampf(point.x + 0.055, 0.58, 0.87), clampf(intercept_y + wave, TOP + 0.06, BOTTOM - 0.06))
+				var error: float = {"easy": 0.10, "normal": 0.055, "challenge": 0.025}.get(str(state.get("difficulty", "normal")), 0.055)
+				var wave: float = sin(float(state.get("elapsed", 0.0)) * 1.73) * error
+				target = Vector2(clampf(point.x + 0.055, 0.58, 0.87), clampf(intercept_y + wave, TOP + 0.06, BOTTOM - 0.06))
 			if velocity.x < -0.02 or point.x > 0.86:
 				target.x = 0.79
 		else:

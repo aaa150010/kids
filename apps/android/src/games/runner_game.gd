@@ -121,7 +121,7 @@ func _process(delta: float) -> void:
 					"hit":
 						SfxMap.play(&"mistake")
 						FeedbackKit.haptic(10)
-			"magnet", "shield", "stage":
+					"magnet", "shield", "stage":
 						SfxMap.play(&"success")
 		field.queue_redraw()
 		_save_clock += delta

@@ -264,7 +264,7 @@ func _draw_special(rect: Rect2, kind: int) -> void:
 		var direction := Vector2.RIGHT if kind == Match3Rules.KIND_ROW else Vector2.DOWN
 		var offset := direction.orthogonal() * marker_size * 0.44
 		for side in [-1, 1]:
-			var line_center := center + offset * side
+			var line_center: Vector2 = center + offset * side
 			draw_line(line_center - direction * marker_size, line_center + direction * marker_size, Color.WHITE, 3.0, true)
 	elif kind == Match3Rules.KIND_COLOR:
 		draw_circle(center, marker_size, Color("#202c49"))

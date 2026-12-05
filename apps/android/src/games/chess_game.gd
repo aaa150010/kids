@@ -6,7 +6,6 @@ extends NativeGameScreen
 
 var engine := ChessRules.new()
 var board: ChessBoard
-var status: Label
 var game_tools: Control
 var _last_immersive_turn := -1
 var _recovery_snapshot: Dictionary = {}
@@ -65,8 +64,6 @@ func _build_board() -> void:
 	board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	board.cell_pressed.connect(_cell)
 	content_root.add_child(board)
-	status = PlaygroundUI.label("", 22, accent, 700, true)
-	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var tools := HFlowContainer.new()
 	tools.alignment = FlowContainer.ALIGNMENT_CENTER
 	tools.add_theme_constant_override("h_separation", 12)
@@ -85,8 +82,6 @@ func show_game_rules() -> void:
 
 
 func _on_immersive_changed(value: bool) -> void:
-	if status != null and is_instance_valid(status):
-		status.show()
 	if game_tools != null and is_instance_valid(game_tools):
 		game_tools.show()
 	if value:
@@ -112,13 +107,14 @@ func _refresh(animate: bool = false) -> void:
 	if immersive and engine.state.phase == "playing" and turn != _last_immersive_turn:
 		_last_immersive_turn = turn
 		show_toast("%s走棋" % engine.side_name(turn), 1.2)
+	var status_text: String
 	if engine.state.phase == "finished":
-		status.text = "%s · 本局共走 %s 步" % [
+		status_text = "%s · 本局共走 %s 步" % [
 			str(engine.state.get("reason", "本局结束")),
 			int(engine.state.get("moveCount", 0)),
 		]
 	elif mode_id == "puzzle":
-		status.text = "第 %s 关 · 已试 %s 次 · 提示 %s / %s · %s" % [
+		status_text = "第 %s 关 · 已试 %s 次 · 提示 %s / %s · %s" % [
 			level_id,
 			int(engine.state.get("mistakes", 0)),
 			int(engine.state.get("hints", 0)),
@@ -128,17 +124,17 @@ func _refresh(animate: bool = false) -> void:
 	else:
 		var turn_copy := "%s走棋" % engine.side_name(turn)
 		if selected < 0:
-			status.text = "%s · 第 %s 步 · 点自己的棋子" % [turn_copy, int(engine.state.get("moveCount", 0)) + 1]
+			status_text = "%s · 第 %s 步 · 点自己的棋子" % [turn_copy, int(engine.state.get("moveCount", 0)) + 1]
 		else:
 			var selected_piece := engine.piece_at(selected)
 			var captures := targets.filter(func(target): return not engine.piece_at(int(target)).is_empty()).size()
-			status.text = "%s · %s · 可走 %s 格 · 可吃 %s 枚" % [
+			status_text = "%s · %s · 可走 %s 格 · 可吃 %s 枚" % [
 				turn_copy,
 				engine.piece_name(selected_piece),
 				targets.size() - captures,
 				captures,
 			]
-	set_stage_status(status.text)
+	set_stage_status(status_text)
 	if engine.state.phase == "finished" and not _result_visible:
 		_schedule_result()
 

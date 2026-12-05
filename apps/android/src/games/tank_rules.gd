@@ -519,6 +519,14 @@ func restore(value: Dictionary) -> bool:
 			if not str(direction_value) in DIRECTIONS:
 				return _reject_restore()
 			path.append(str(direction_value))
+		var route_value: Variant = enemy.get("route", [])
+		if not route_value is Array:
+			return _reject_restore()
+		var route: Array = []
+		for direction_value in route_value:
+			if not str(direction_value) in DIRECTIONS:
+				return _reject_restore()
+			route.append(str(direction_value))
 		var direction := str(enemy.get("dir", ""))
 		if not direction in DIRECTIONS:
 			return _reject_restore()
@@ -537,6 +545,11 @@ func restore(value: Dictionary) -> bool:
 			"fireTimer": clampf(_finite_float(enemy.get("fireTimer", 1.0)), 0.0, 8.0),
 			"hp": clampi(_strict_int(enemy.get("hp", 1)), 1, 3),
 			"kind": str(enemy.get("kind", "scout")) if str(enemy.get("kind", "scout")) in ["scout", "guard", "runner", "armored"] else "scout",
+			"thinkTimer": maxf(0.0, _finite_float(enemy.get("thinkTimer", 0.0))),
+			"route": route,
+			"aiming": bool(enemy.get("aiming", false)),
+			"aimRemaining": maxf(0.0, _finite_float(enemy.get("aimRemaining", 0.0))),
+			"targetSeat": maxi(-1, _strict_int(enemy.get("targetSeat", -1))),
 		})
 	state.enemies = enemies
 	state.waveIndex = maxi(0, _strict_int(state.get("waveIndex", 0)))
@@ -909,7 +922,7 @@ func _move_enemy(enemy: Dictionary) -> void:
 	if str(enemy.get("kind", "scout")) == "guard":
 		var candidate := _visible_tank(enemy)
 		if candidate.x >= 0:
-			destination = candidate
+			destination = Vector2i(candidate.x, candidate.y)
 			target_seat = int(candidate.z)
 	if target_seat >= 0 and (start.x == destination.x or start.y == destination.y):
 		enemy.targetSeat = target_seat
@@ -1021,7 +1034,7 @@ func _find_enemy_route(start: Vector2i, goal: Vector2i) -> Array:
 				key = str(entry.previous)
 			return reverse
 		for direction in DIRECTIONS:
-			var next := cell + DIRECTION_VECTORS[direction]
+			var next: Vector2i = cell + DIRECTION_VECTORS[direction]
 			if next != goal and _tank_cell_blocked(next, -1):
 				continue
 			if not _inside(next, width(), height()) or visited.has(_cell_key(next)):
@@ -1660,8 +1673,8 @@ static func validate_catalog(value: Variant) -> Dictionary:
 		return {"ok": false, "issues": ["tank.json 顶层必须是对象"], "validLevels": []}
 	var data: Dictionary = value
 	var content_schema := _strict_int(data.get("schemaVersion", data.get("version", null)))
-	if content_schema not in [1, VERSION]:
-		issues.append("tank.json 的 schemaVersion 必须是 1 或 %s" % VERSION)
+	if content_schema not in [1, 2, 3]:
+		issues.append("tank.json 的 schemaVersion 必须是 1、2 或 3")
 	var levels_value: Variant = data.get("levels", null)
 	if not levels_value is Array:
 		issues.append("tank.json 缺少 levels 数组")

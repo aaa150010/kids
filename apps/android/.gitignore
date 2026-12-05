@@ -1,4 +1,5 @@
 .godot/
+assets/**/*.import
 build/
 *.keystore
 *.jks
