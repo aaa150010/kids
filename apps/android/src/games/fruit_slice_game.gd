@@ -13,6 +13,7 @@ var _previous_best_score := 0
 
 func _ready() -> void:
 	build_shell()
+	SaveStore.begin_session(game_id, mode_id, players.map(func(player): return str(player.id)))
 	var stored := SaveStore.load_state(game_id, players.map(func(player): return str(player.id)))
 	if not stored.is_empty() and engine.restore(stored):
 		players = engine.state.players.duplicate(true)
@@ -60,7 +61,7 @@ func _build_field() -> void:
 			_tick_accum = 0.0
 			_save_clock = 0.0
 		elif not is_paused and str(engine.state.get("phase", "")) == "ready":
-			Speech.speak("轻点开始。水果会从左右下角和底部多点飞进屏幕，用手指划过它们。", "fruit-slice-ready")
+			Speech.speak("轻点开始。按住划过水果，抬手完成一刀；一根手指连续切中就是同划连击。", "fruit-slice-ready")
 	)
 	set_content(field)
 
@@ -81,11 +82,6 @@ func _process(delta: float) -> void:
 				break
 	else:
 		_tick_accum = 0.0
-	if str(engine.state.get("phase", "")) in ["ready", "playing"]:
-		_save_clock += delta
-		if _save_clock >= 2.0:
-			_save_clock = 0.0
-			_save("水果切切乐自动保存")
 
 
 func _blocked() -> bool:
@@ -151,9 +147,8 @@ func _show_result() -> void:
 			true
 		))
 	content.add_child(PlaygroundUI.label(
-		"%s难度 · 同屏上限 %s 个 · 本局生成 %s 个" % [
+			"%s难度 · 果园初次丰收样章 · 本局生成 %s 个" % [
 			GameTuning.label(str(engine.state.get("difficulty", "normal"))),
-			int(engine.state.get("config", {}).get("maxFruits", 0)),
 			int(engine.state.get("spawned", 0)),
 		],
 		17,
@@ -162,10 +157,10 @@ func _show_result() -> void:
 		true
 	))
 	if str(engine.state.get("modeId", "")) == "challenge":
-		content.add_child(PlaygroundUI.label("本局最高 %s 分" % best, 19, accent, 700, true))
+		content.add_child(PlaygroundUI.label("本款最佳 %s 分" % best, 19, accent, 700, true))
 	if int(engine.state.get("bombs", 0)) > 0:
 		content.add_child(PlaygroundUI.label(
-			"遇到 %s 颗炸弹，切到只扣 5 分，不会马上结束，下次躲开它。" % int(engine.state.bombs),
+				"切到 %s 颗预警炸弹，扣分不打断练习，下次先绕开它。" % int(engine.state.bombs),
 			17,
 			PlaygroundUI.INK_SOFT,
 			500,
@@ -175,7 +170,7 @@ func _show_result() -> void:
 	open_modal(title, content, [
 		{"text": "再切一局", "icon": "restart", "kind": "soft", "callback": func(): Speech.stop_owner("fruit-slice-result"); _close_top_modal(); restart_requested.emit()},
 		{"text": "回游戏大厅", "icon": "home", "kind": "primary", "callback": func(): Speech.stop_owner("fruit-slice-result"); _close_top_modal(); back_requested.emit()},
-	], "退出后本局成绩不会保留", false)
+	], "本款最佳会保留；退出后从新的果篮开始", false)
 	var spoken := "本局得分 %s。切开 %s 个水果，最高连击 %s。" % [
 		score, int(engine.state.sliced), int(engine.state.maxCombo)
 	]
@@ -192,29 +187,15 @@ func begin_lesson(force: bool = false) -> void:
 	lesson_actions = ["slice", "star", "pause"]
 	lesson_texts = [
 		"水果会从左右下角和底部不同位置抛出，弧线会穿过屏幕中上部。按住手指划过水果即可切开。",
-		"同屏水果会连续补充，连续切中会亮起连击环。金色水果拖出金色光轨，分数更多。",
-		"难度会调整同屏数量、水果大小、飞行速度和炸弹比例；最后几秒会进入不刷炸弹的收尾冲刺。",
+		"同一根手指不要抬起，连续划过排好的水果，就能完成同划连击。",
+		"警示铃和惊叹号出现时先松手，绕开炸弹。冰霜果慢速、磁力果聚果、旋风果扩大刀光。",
 	]
 	_lesson_icons = ["play", "star", "pause"]
 	_show_lesson_page(0)
 
 
 func _save(note: String, resume: bool = true) -> void:
-	if engine.state.is_empty():
-		return
-	var primary: Dictionary = players[0] if not players.is_empty() else {}
-	var primary_id := str(primary.get("id", ""))
-	if primary_id.is_empty():
-		primary_id = SaveStore.primary_id(game_id)
-	if primary_id.is_empty():
-		return
-	SaveStore.save_state(
-		game_id,
-		primary_id,
-		engine.snapshot(),
-		note,
-		resume and str(engine.state.get("phase", "")) in ["ready", "playing"]
-	)
+	SaveStore.begin_session(game_id, mode_id, players.map(func(player): return str(player.id)))
 
 
 func _best_score_for_primary() -> int:
@@ -225,7 +206,4 @@ func _best_score_for_primary() -> int:
 func _best_score_for(profile_id: String) -> int:
 	if profile_id.is_empty():
 		return 0
-	var record: Dictionary = SaveStore.records_for(profile_id)
-	var games_value: Variant = record.get("games", {})
-	var game_value: Variant = games_value.get(game_id, {}) if games_value is Dictionary else {}
-	return maxi(0, int(game_value.get("bestScore", 0))) if game_value is Dictionary else 0
+	return int(SaveStore.progress(game_id).get("bestScore", 0))

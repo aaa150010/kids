@@ -167,6 +167,7 @@ var _resume_on_start := false
 var _suppress_resume_on_close := false
 var _last_status_text := ""
 var _result_dialog_pending := false
+var _visible_pause_button: Button
 const RAIL_WIDTH := 60.0
 const SYSTEM_GESTURE_GUARD := 24.0
 const RAIL_MIN_HEIGHT_RATIO := 0.18
@@ -293,6 +294,14 @@ func build_shell() -> void:
 	overlay_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(overlay_root)
+	var visible_pause := PlaygroundUI.semantic_icon_button("pause", "暂停", accent, func(): toggle_pause(true), "soft", 16)
+	visible_pause.name = "VisiblePauseButton"
+	visible_pause.custom_minimum_size = Vector2(96, 50)
+	visible_pause.z_index = 8
+	_visible_pause_button = visible_pause
+	overlay_root.add_child(visible_pause)
+	visible_pause.resized.connect(func(): visible_pause.position = Vector2(SYSTEM_GESTURE_GUARD + 8, 12))
+	overlay_root.resized.connect(func(): visible_pause.position = Vector2(SYSTEM_GESTURE_GUARD + 8, 12))
 	_tap_fx_layer = Control.new()
 	_tap_fx_layer.name = "TapRippleLayer"
 	_tap_fx_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -456,6 +465,8 @@ func _layout_pause_rails() -> void:
 	_right_pause_rail.position = Vector2(viewport.x - right_offset - RAIL_WIDTH, top)
 	_right_pause_rail.size = Vector2(RAIL_WIDTH, bottom - top)
 	var rails_visible := immersive and not paused and _modal_stack.is_empty()
+	if is_instance_valid(_visible_pause_button):
+		_visible_pause_button.visible = rails_visible
 	_left_pause_rail.visible = rails_visible
 	_right_pause_rail.visible = rails_visible
 
@@ -1277,12 +1288,13 @@ func level_map(on_chosen: Callable) -> Control:
 	for entry in ContentDB.chapters.get(game_id, []):
 		var number := int(entry.id)
 		var chapter := ContentDB.level(game_id, number)
+		var persistent := game_id == "math" and mode_id == "adventure"
 		entries.append({
 			"id": number,
 			"title": str(chapter.get("title", entry.get("title", ""))),
 			"subtitle": str(chapter.get("skill", "")),
-			"locked": false,
-			"stars": 0,
+			"locked": persistent and not SaveStore.level_available(game_id, number, mode_id),
+			"rating": SaveStore.level_rating(game_id, number, mode_id) if persistent else 0,
 			"in_progress": number == active_level,
 		})
 	var browser := GameBrowser.new()
@@ -1290,7 +1302,7 @@ func level_map(on_chosen: Callable) -> Control:
 		"game_id": game_id,
 		"accent": accent,
 		"title": "选择关卡",
-		"subtitle": "所有关卡直接开放",
+		"subtitle": "完成一条航线，下一条就会亮起" if game_id == "math" else "选择想挑战的关卡",
 	})
 	browser.entry_selected.connect(func(number: Variant): on_chosen.call(int(number)))
 	return browser

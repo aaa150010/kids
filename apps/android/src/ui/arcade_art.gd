@@ -18,6 +18,32 @@ static func stage_texture(game_id: String) -> Texture2D:
 	return null
 
 
+static func layer_texture(game_id: String, layer: String) -> Texture2D:
+	if layer not in ["background", "midground", "foreground"]:
+		return null
+	for extension in ["webp", "png"]:
+		var path := "%s%s/%s.%s" % [ROOT, game_id, layer, extension]
+		if ResourceLoader.exists(path):
+			return load(path) as Texture2D
+	return null
+
+
+static func character_assets(character_id: String, root: String) -> Dictionary:
+	var paths: Dictionary = {}
+	for pose in ["idle", "move", "action", "hit", "success", "fail"]:
+		for extension in ["webp", "png"]:
+			var path := "%s/%s-%s.%s" % [root, character_id, pose, extension]
+			if ResourceLoader.exists(path):
+				paths[pose] = path
+				break
+	for extension in ["webp", "png"]:
+		var path := "%s/%s.%s" % [root, character_id, extension]
+		if ResourceLoader.exists(path):
+			paths["idle"] = path
+			break
+	return paths
+
+
 static func surface(accent: Color, amount: float = 0.15) -> Color:
 	return INK.lerp(accent, amount)
 
@@ -54,6 +80,12 @@ static func draw_prop(canvas: CanvasItem, game_id: String, name: String, bounds:
 	canvas.draw_texture_rect(texture, destination, false, tint)
 	canvas.draw_set_transform(Vector2.ZERO)
 	return true
+
+
+static func character(character_id: String, root: String, accent: Color = Color("#2878c8")) -> CharacterActor:
+	var actor := CharacterActor.new()
+	actor.configure(character_id, root, accent)
+	return actor
 
 
 static func _texture(canvas: CanvasItem, game_id: String, name: String) -> Texture2D:

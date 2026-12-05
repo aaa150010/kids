@@ -108,6 +108,8 @@ func consume_events(events: Array) -> void:
 			_add_effect("celebrate", size * 0.5, 0.9, {"color": Color("#f2c84b")})
 			_combo_banner = "第 %s 波" % int(event.get("wave", 1))
 			_combo_time = 1.2
+		elif kind in ["crate_hit", "jelly_clear"]:
+			_add_effect("match", cell_rect(int(event.get("index", -1))).get_center(), 0.30, {"color": Color("#ffe3a0") if kind == "crate_hit" else Color("#ffaad2")})
 	queue_redraw()
 
 
@@ -181,6 +183,8 @@ func _draw() -> void:
 	var palette: Array = engine.state.get("palette", [])
 	var selected := int(engine.state.get("selected", -1))
 	var hint: Array = engine.state.get("hintCells", [])
+	var jelly: Array = engine.state.get("jelly", [])
+	var crates: Array = engine.state.get("crates", [])
 	var resolving := not _resolution.is_empty()
 	var motions: Dictionary = {}
 	var highlight: Array = []
@@ -189,6 +193,8 @@ func _draw() -> void:
 		board = visual.board
 		motions = visual.get("motions", {})
 		highlight = visual.get("highlight", [])
+		jelly = visual.get("jelly", jelly)
+		crates = visual.get("crates", crates)
 		selected = -1
 		hint = []
 	for index in mini(SIZE * SIZE, board.size()):
@@ -197,6 +203,8 @@ func _draw() -> void:
 		var value := int(board[index])
 		var tint := _color_for(palette, value)
 		draw_style_box(PlaygroundUI.style(Color(0.08, 0.12, 0.18, 0.68), maxi(7, int(_cell_size * 0.14)), Color(accent, 0.24), 1), rect)
+		if index < jelly.size() and int(jelly[index]) > 0:
+			_draw_jelly(rect.grow(-2), int(jelly[index]))
 		if index in hint:
 			draw_arc(rect.get_center(), rect.size.x * 0.46, 0, TAU, 30, Color("#f1bb3e"), maxf(2.0, _cell_size * 0.04), true)
 		if index == selected:
@@ -215,10 +223,13 @@ func _draw() -> void:
 		draw_circle(inner.get_center() + Vector2(0, _cell_size * 0.08), inner.size.x * 0.28, Color(0.1, 0.08, 0.08, 0.14))
 		_draw_candy(inner, Match3Rules.candy_color(value), _color_for(palette, value))
 		_draw_special(inner, Match3Rules.candy_kind(value))
+	for index in mini(SIZE * SIZE, crates.size()):
+		if int(crates[index]) > 0:
+			_draw_crate(cell_rect(index).grow(-3), int(crates[index]))
 	if str(engine.state.get("phase", "")) == "ready":
 		_draw_center_hint("点击开始，交换相邻糖果")
 	elif str(engine.state.get("phase", "")) == "finished":
-		_draw_center_hint("时间到，看看糖果分数")
+		_draw_center_hint("花园目标完成" if bool(engine.state.get("won", false)) else "看看还差多少，再试一次吧")
 	_draw_effects(shake)
 	_draw_combo_banner()
 
@@ -259,6 +270,32 @@ func _draw_special(rect: Rect2, kind: int) -> void:
 		draw_circle(center, marker_size, Color("#202c49"))
 		draw_arc(center, marker_size * 0.76, 0, TAU, 16, Color("#fff2b4"), 2.0, true)
 		draw_circle(center, marker_size * 0.28, Color.WHITE)
+	elif kind == Match3Rules.KIND_WRAPPED:
+		draw_arc(center, marker_size * 1.1, 0, TAU, 20, Color("#fff6b8"), 4.0, true)
+		for ray in 6:
+			var angle := TAU * float(ray) / 6.0
+			draw_circle(center + Vector2(cos(angle), sin(angle)) * marker_size * 0.8, 2.5, Color.WHITE)
+
+
+func _draw_jelly(rect: Rect2, layers: int) -> void:
+	var tint := Color("#f68cb9") if layers == 1 else Color("#a582e7")
+	draw_style_box(PlaygroundUI.style(Color(tint, 0.40), int(rect.size.x * 0.22), Color(tint.lightened(0.24), 0.8), 2), rect)
+	for dot in 3:
+		var offset := Vector2((dot - 1) * rect.size.x * 0.17, sin(_clock * 1.8 + dot) * 3.0 - rect.size.y * 0.28)
+		draw_circle(rect.get_center() + offset, maxf(2.0, rect.size.x * 0.035), Color(1, 1, 1, 0.55))
+
+
+func _draw_crate(rect: Rect2, hp: int) -> void:
+	var center := rect.get_center()
+	var side := rect.size.x * 0.40
+	var bounds := Rect2(center - Vector2(side, side), Vector2(side * 2, side * 2))
+	draw_style_box(PlaygroundUI.style(Color("#c38b54"), 10, Color("#ffe0a3"), 3), bounds)
+	draw_style_box(PlaygroundUI.style(Color("#e9b875"), 7, Color("#865a39"), 2), bounds.grow(-6))
+	draw_line(bounds.position + Vector2(8, 8), bounds.end - Vector2(8, 8), Color("#a66e3f"), 5.0, true)
+	draw_line(Vector2(bounds.end.x - 8, bounds.position.y + 8), Vector2(bounds.position.x + 8, bounds.end.y - 8), Color("#a66e3f"), 5.0, true)
+	if hp > 1:
+		draw_style_box(PlaygroundUI.style(Color("#fff0bd"), 8, Color("#986a42"), 1), Rect2(center - Vector2(13, 11), Vector2(26, 22)))
+		draw_string(PlaygroundUI.font(), center + Vector2(-6, 8), str(hp), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#65422d"))
 
 
 func _draw_center_hint(text: String) -> void:
@@ -420,7 +457,11 @@ func _visual_animation() -> Dictionary:
 	if _resolution_time < 0.14:
 		return {"board": before, "motions": {}, "highlight": []}
 	if _resolution_time < 0.26:
-		return {"board": swapped, "motions": {}, "highlight": []}
+		var first := int(_resolution.get("first", -1))
+		var second := int(_resolution.get("second", -1))
+		var progress := clampf((_resolution_time - 0.14) / 0.12, 0.0, 1.0)
+		var offset := cell_rect(second).position - cell_rect(first).position
+		return {"board": swapped, "motions": {first: -offset * progress, second: offset * progress}, "highlight": []}
 	var stages: Array = _resolution.get("stages", [])
 	var stage_cursor := _resolution_time - 0.26
 	for stage_value in stages:
@@ -431,6 +472,8 @@ func _visual_animation() -> Dictionary:
 				"board": stage_value.get("matchedBoard", swapped),
 				"motions": {},
 				"highlight": stage_value.get("matches", []),
+				"jelly": stage_value.get("beforeJelly", engine.state.get("jelly", [])),
+				"crates": stage_value.get("beforeCrates", engine.state.get("crates", [])),
 			}
 		stage_cursor -= 0.13
 		if stage_cursor < 0.13:
@@ -438,6 +481,8 @@ func _visual_animation() -> Dictionary:
 				"board": stage_value.get("clearedBoard", swapped),
 				"motions": {},
 				"highlight": stage_value.get("matches", []),
+				"jelly": stage_value.get("jelly", engine.state.get("jelly", [])),
+				"crates": stage_value.get("crates", engine.state.get("crates", [])),
 			}
 		stage_cursor -= 0.13
 		if stage_cursor < 0.13:
@@ -453,6 +498,8 @@ func _visual_animation() -> Dictionary:
 				"board": stage_value.get("refilledBoard", swapped),
 				"motions": motions,
 				"highlight": [],
+				"jelly": stage_value.get("jelly", engine.state.get("jelly", [])),
+				"crates": stage_value.get("crates", engine.state.get("crates", [])),
 			}
 		stage_cursor -= 0.13
 		swapped = stage_value.get("refilledBoard", swapped)

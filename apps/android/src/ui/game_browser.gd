@@ -116,14 +116,18 @@ func _apply_columns() -> void:
 func _add_entry(entry: Dictionary) -> void:
 	var number := int(entry.get("id", _cards.size() + 1))
 	var in_progress := bool(entry.get("in_progress", false))
+	var locked := bool(entry.get("locked", false))
+	var rating := clampi(int(entry.get("rating", entry.get("stars", 0))), 0, 3)
 	var title := str(entry.get("title", "第 %s 关" % number))
 	var band := str(entry.get("subtitle", "")).strip_edges()
-	var status := "进行中" if in_progress else "直接挑战"
+	var status := "完成前一关后开放" if locked else "进行中" if in_progress else "直接挑战"
 	var band_label: String = str({"easy": "入门", "normal": "标准", "challenge": "挑战"}.get(band, band))
 	var detail := status
 	if not band_label.is_empty():
 		detail += " · " + str(band_label)
 	var button := PlaygroundUI.button("", accent, func(): entry_selected.emit(number), "soft")
+	button.disabled = locked
+	button.focus_mode = Control.FOCUS_NONE if locked else Control.FOCUS_ALL
 	button.custom_minimum_size = Vector2(0, 112)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.set_meta("entry", entry)
@@ -139,7 +143,7 @@ func _add_entry(entry: Dictionary) -> void:
 		box.content_margin_left = 62
 		box.content_margin_right = 100
 		button.add_theme_stylebox_override(state, box)
-	var icon := ArtLibrary.semantic_picture("continue" if in_progress else "play", "ui", Vector2(34, 34))
+	var icon := ArtLibrary.semantic_picture("lock" if locked else "continue" if in_progress else "play", "ui", Vector2(34, 34))
 	icon.position = Vector2(16, 39)
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(icon)
@@ -161,7 +165,7 @@ func _add_entry(entry: Dictionary) -> void:
 	detail_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	copy.add_child(detail_label)
 	button.add_child(copy)
-	var number_badge := PlaygroundUI.label("%02d" % number, 15, accent, 700)
+	var number_badge := PlaygroundUI.label("%02d" % number if rating == 0 else "%02d · %s" % [number, "★".repeat(rating)], 15, accent, 700)
 	number_badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	number_badge.offset_left = -76
 	number_badge.offset_top = 14

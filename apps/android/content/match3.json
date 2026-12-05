@@ -29,5 +29,79 @@
     "#6aa7d8",
     "#a67ad1",
     "#e78a55"
+  ],
+  "levels": [
+    {
+      "id": "garden-welcome",
+      "title": "花种醒来",
+      "moves": 14,
+      "colors": 4,
+      "goal": {"score": 180, "color": 1, "count": 8},
+      "tip": "交换相邻彩糖，收集红色花糖。"
+    },
+    {
+      "id": "garden-jelly",
+      "title": "果酱小径",
+      "moves": 18,
+      "colors": 4,
+      "jelly": [18, 19, 20, 21, 26, 29, 34, 37, 42, 43, 44, 45],
+      "goal": {"score": 240},
+      "tip": "在果酱格上消除，把石板上的果酱清干净。"
+    },
+    {
+      "id": "garden-gift",
+      "title": "礼盒花园",
+      "moves": 22,
+      "colors": 5,
+      "crates": [{"index": 27, "hp": 1}, {"index": 28, "hp": 1}, {"index": 35, "hp": 1}, {"index": 36, "hp": 1}],
+      "goal": {"score": 300},
+      "tip": "在礼盒旁边消除，打开礼盒后彩糖才能落下。"
+    },
+    {
+      "id": "garden-stripes",
+      "title": "缎带练习",
+      "moves": 20,
+      "colors": 4,
+      "jelly": [0, 7, 56, 63],
+      "goal": {"score": 400, "color": 2, "count": 12},
+      "tip": "四颗连成一线会留下缎带糖，试着引爆它。"
+    },
+    {
+      "id": "garden-bloom",
+      "title": "花心绽放",
+      "moves": 24,
+      "colors": 5,
+      "doubleJelly": [18, 19, 20, 21, 26, 29, 34, 37, 42, 43, 44, 45],
+      "goal": {"score": 420},
+      "tip": "双层果酱要消除两次，特殊糖能一次清理更多位置。"
+    },
+    {
+      "id": "garden-crossing",
+      "title": "交叉花架",
+      "moves": 26,
+      "colors": 5,
+      "jelly": [9, 10, 13, 14, 17, 22, 25, 30, 33, 38, 41, 46, 49, 50, 53, 54],
+      "crates": [{"index": 27, "hp": 2}, {"index": 28, "hp": 2}, {"index": 35, "hp": 2}, {"index": 36, "hp": 2}],
+      "goal": {"score": 500},
+      "tip": "先打开中央花架，再用连锁照顾四角。"
+    },
+    {
+      "id": "garden-rainbow",
+      "title": "彩虹糖会",
+      "moves": 24,
+      "colors": 5,
+      "goal": {"score": 650, "color": 3, "count": 20},
+      "tip": "五颗连线会得到彩虹糖，和另一颗特殊糖交换会有惊喜。"
+    },
+    {
+      "id": "garden-festival",
+      "title": "花园庆典",
+      "moves": 30,
+      "colors": 5,
+      "jelly": [0, 1, 6, 7, 8, 15, 24, 27, 28, 35, 36, 39, 48, 55, 56, 57, 62, 63],
+      "crates": [{"index": 18, "hp": 1}, {"index": 21, "hp": 1}, {"index": 42, "hp": 1}, {"index": 45, "hp": 1}],
+      "goal": {"score": 700, "color": 4, "count": 18},
+      "tip": "同时完成分数、收集和清理目标，让花园开庆典。"
+    }
   ]
 }

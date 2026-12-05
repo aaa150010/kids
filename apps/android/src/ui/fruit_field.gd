@@ -28,6 +28,9 @@ var _focus_time := 0.0
 var _clock := 0.0
 var _last_touch_msec := -1000
 var _completion_sent := false
+var _stroke_ids: Dictionary = {}
+var _next_stroke := 1
+var _last_splatter_msec := -1000
 
 const MAX_PARTICLES := 160
 const MAX_TRAIL_POINTS := 48
@@ -55,6 +58,12 @@ func bind(value: FruitRules, screen: NativeGameScreen) -> void:
 
 
 func cancel_inputs() -> void:
+	if engine != null and not engine.state.is_empty():
+		for pointer in _stroke_ids.keys():
+			engine.handle_input({"type":"end_stroke", "stroke":int(_stroke_ids[pointer])})
+		engine.cancel_strokes()
+		_apply_events(engine.drain_events())
+	_stroke_ids.clear()
 	_pointers.clear()
 	_trails.clear()
 	queue_redraw()
@@ -137,7 +146,7 @@ func _gui_input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag:
 		_last_touch_msec = Time.get_ticks_msec()
 		accept_event()
-		if phase == "playing":
+		if phase == "playing" and _pointers.has(event.index):
 			_pointer_move(event.index, event.position)
 	elif event is InputEventMouse:
 		if event.device == InputEvent.DEVICE_ID_EMULATION or Time.get_ticks_msec() - _last_touch_msec < 200:
@@ -173,6 +182,10 @@ func _pointer_down(index: int, position: Vector2) -> void:
 	if _pointers.size() >= MAX_TRAILS and not _pointers.has(index):
 		return
 	_pointers[index] = {"last": position, "moved": false, "started": Time.get_ticks_msec()}
+	var stroke_id := _next_stroke
+	_next_stroke += 1
+	_stroke_ids[index] = stroke_id
+	engine.handle_input({"type":"begin_stroke", "stroke":stroke_id})
 	_trails[index] = [{"position": position, "time": Time.get_ticks_msec()}]
 	queue_redraw()
 
@@ -186,7 +199,7 @@ func _pointer_move(index: int, position: Vector2) -> void:
 	pointer.moved = true
 	_pointers[index] = pointer
 	_add_trail(index, position)
-	_slice(previous, position)
+	_slice(previous, position, false, int(_stroke_ids.get(index, 0)))
 	queue_redraw()
 
 
@@ -200,18 +213,30 @@ func _pointer_up(index: int, position: Vector2) -> void:
 			_add_trail(index, position)
 			var previous: Vector2 = pointer.get("last", position)
 			if previous.distance_squared_to(position) > 1.0:
-				_slice(previous, position)
+				_slice(previous, position, false, int(_stroke_ids.get(index, 0)))
 		else:
-			_slice(position, position, true)
+			_slice(position, position, true, int(_stroke_ids.get(index, 0)))
+	if _stroke_ids.has(index):
+		engine.handle_input({"type":"end_stroke", "stroke":int(_stroke_ids[index])})
+		_stroke_ids.erase(index)
+		_apply_events(engine.drain_events())
+	if engine != null:
+		var strokes: Dictionary = engine.state.get("strokes", {})
+		var active_combo := 0
+		for stroke in strokes.values():
+			if stroke is Dictionary:
+				active_combo = maxi(active_combo, int(stroke.get("combo", 0)))
+		engine.state.combo = active_combo
 	queue_redraw()
 
 
-func _slice(from: Vector2, to: Vector2, tap: bool = false) -> void:
+func _slice(from: Vector2, to: Vector2, tap: bool = false, stroke: int = 0) -> void:
 	if engine == null or size.x <= 0.0 or size.y <= 0.0:
 		return
 	var result := engine.handle_input({
 		"type": "slice",
 		"tap": tap,
+		"stroke": stroke,
 		"from": {"x": clampf(from.x / size.x, 0.0, 1.0), "y": clampf(from.y / size.y, 0.0, 1.0)},
 		"to": {"x": clampf(to.x / size.x, 0.0, 1.0), "y": clampf(to.y / size.y, 0.0, 1.0)},
 	})
@@ -221,8 +246,9 @@ func _slice(from: Vector2, to: Vector2, tap: bool = false) -> void:
 	var events := engine.drain_events()
 	if not events.is_empty():
 		_apply_events(events)
-	if changed and not events.is_empty():
-		AudioFX.play("fruit_slice")
+	if changed and not events.is_empty() and Time.get_ticks_msec() - _last_splatter_msec > 48:
+		AudioFX.play("fruit_splat")
+		_last_splatter_msec = Time.get_ticks_msec()
 	if changed:
 		action_committed.emit()
 	if str(engine.state.get("phase", "")) == "result":
@@ -254,8 +280,30 @@ func _apply_events(events: Array) -> void:
 			"wave":
 				_add_ring(0.5, 0.36, 0.04, 0.65, Color("#fff0a0"))
 				var stage_name := _stage_name(int(event.get("stage", 0)))
-				_text_popup("第 %s 波 · %s" % [int(event.get("wave", 2)), stage_name], 0.5, 0.36, Color("#fff6bd"), 28)
+				_text_popup(str(event.get("name", "第 %s 波" % int(event.get("wave", 2)))), 0.5, 0.36, Color("#fff6bd"), 28)
 				AudioFX.play("turn")
+				var instruction := str(event.get("announcement", ""))
+				if not instruction.is_empty():
+					Speech.speak(instruction, "fruit-slice-wave")
+			"warning":
+				var special := str(event.get("special", ""))
+				var text := "注意炸弹" if special == "bomb" else "金色水果" if special == "bonus" else "神奇水果"
+				_text_popup(text, float(event.get("x", 0.5)), 0.85, Color("#ffe7a0"), 24)
+				AudioFX.play("turn")
+			"launch":
+				_burst(float(event.get("x", 0.5)), 0.94, Color("#d4c297"), 6, false, 0.42)
+			"wave_clear":
+				_text_popup("目标完成", 0.5, 0.36, Color("#fff1a8"), 34)
+				_add_ring(0.5, 0.42, 0.08, 0.72, Color("#ffe79b"))
+				AudioFX.play("win")
+			"retry_wave":
+				_text_popup(str(event.get("message", "再试一次")), 0.5, 0.42, Color("#fff2d4"), 26)
+			"stroke_end":
+				Speech.stop_owner("fruit-slice-wave")
+				var combo := int(event.get("combo", 0))
+				if combo >= 2 and not bool(event.get("bomb", false)):
+					_text_popup("同划 %s 连  +%s" % [combo, int(event.get("points", 0))], 0.5, 0.25, Color("#fff0a8"), 30)
+					AudioFX.play("fruit_combo")
 			"skill":
 				var skill_name: String = str({"frost":"冰霜时间","magnet":"磁力吸果","blade":"旋风刀光"}.get(str(event.get("special", "")), "技能"))
 				_text_popup(skill_name, float(event.get("x", 0.5)), float(event.get("y", 0.5)), Color("#d8f4ff"), 28)
@@ -289,7 +337,6 @@ func _on_slice_event(event: Dictionary) -> void:
 	_flash_color = Color("#fff3cb") if special == "bonus" else color
 	_flash_position = Vector2(x, y)
 	_flash_radius = 0.11 if special == "bonus" else 0.09
-	AudioFX.play("fruit_splat")
 	FeedbackKit.haptic(5)
 	if special == "bonus":
 		_burst(x, y, Color("#f4cb58"), 34, true)
@@ -299,8 +346,6 @@ func _on_slice_event(event: Dictionary) -> void:
 		_add_ring(x, y, 0.06, 0.62, Color("#ffe48a"))
 		AudioFX.play("fruit_bonus")
 		FeedbackKit.haptic(10)
-	if combo >= 3:
-		_trigger_combo_focus(combo)
 
 
 func _on_bomb_event(event: Dictionary) -> void:
@@ -332,9 +377,7 @@ func _on_combo_event(event: Dictionary) -> void:
 	_burst(x, y, Color("#ffeaa0"), mini(18, 8 + combo * 2), true, 0.82)
 	_add_ring(x, y, 0.035, 0.52, Color("#f4cb58"))
 	_add_ring(x, y, 0.015, 0.44, Color("#fff0a8"))
-	_text_popup("连击 x%s" % combo, x, y - 0.045, Color("#ffe98d"), 26)
-	AudioFX.play("fruit_combo")
-	FeedbackKit.haptic(8)
+	_text_popup("%s 连" % combo, x, y - 0.045, Color("#fff5d0"), 20)
 
 
 func _trigger_combo_focus(combo: int) -> void:
@@ -537,6 +580,7 @@ func _draw() -> void:
 		_draw_ring(ring)
 	for popup in _popups:
 		_draw_popup(popup)
+	_draw_warnings()
 	if _focus_time > 0.0:
 		_draw_combo_focus()
 	var phase := str(engine.state.get("phase", "")) if engine != null else ""
@@ -606,7 +650,7 @@ func _draw_fruit(fruit: Dictionary, center: Vector2) -> void:
 			var sparkle_center := center + Vector2(cos(sparkle_angle), sin(sparkle_angle)) * radius * (1.48 + pulse * 0.12)
 			_draw_star(sparkle_center, radius * 0.14, Color(1.0, 0.92, 0.54, 0.80 * quality), sparkle_angle)
 	elif special == "bomb":
-		draw_circle(center, radius * (1.28 + pulse * 0.08), Color(0.98, 0.44, 0.18, 0.08 * quality))
+		draw_arc(center, radius * (1.38 + pulse * 0.08), 0, TAU, 42, Color(1.0, 0.67, 0.28, 0.82), 3.5, true)
 	elif special in ["frost", "magnet", "blade"]:
 		var skill_tint := Color("#8fd7e8") if special == "frost" else Color("#9f8fd8") if special == "magnet" else Color("#f2b95c")
 		draw_arc(center, radius * (1.36 + pulse * 0.10), 0, TAU, 42, Color(skill_tint, 0.80), 3.5, true)
@@ -724,6 +768,28 @@ func _draw_bomb(radius: float) -> void:
 	_draw_star(Vector2.ZERO, radius * 0.36, Color("#f2a24a"), 0.0)
 
 
+func _draw_warnings() -> void:
+	if engine == null:
+		return
+	if bool(engine.state.get("goalComplete", false)):
+		return
+	for raw in engine.state.get("warnings", []):
+		if not raw is Dictionary:
+			continue
+		var special := str(raw.get("special", ""))
+		var center := _to_pixels(float(raw.get("startX", 0.5)), 0.91)
+		var remaining := maxf(0.0, float(raw.get("spawnAt", 0.0)) - float(engine.state.get("waveElapsed", 0.0)))
+		var tint := Color("#f4bd62") if special == "bomb" else Color("#fff0a0")
+		var pulse := 1.0 + sin(_clock * 9.0) * 0.07
+		draw_circle(center, 28.0 * pulse, Color(0.20, 0.16, 0.12, 0.72))
+		draw_arc(center, 32.0 * pulse, -PI * 0.5, -PI * 0.5 + TAU * clampf(remaining / 1.2, 0.0, 1.0), 30, tint, 4.0, true)
+		if special == "bomb":
+			draw_line(center + Vector2(0, -14), center + Vector2(0, 4), tint, 5.0, true)
+			draw_circle(center + Vector2(0, 12), 3.5, tint)
+		else:
+			_draw_star(center, 14.0, tint, 0.0)
+
+
 func _draw_half(half: Dictionary, shake: Vector2) -> void:
 	var center := _to_pixels(float(half.x), float(half.y)) + shake
 	var radius := minf(size.x, size.y) * float(half.get("radius", 0.055))
@@ -829,11 +895,21 @@ func _draw_hud() -> void:
 		if bool(engine.state.get("closing", false)):
 			right_text = "%s · 收尾 %02d" % [difficulty_text, ceili(float(engine.state.get("remaining", 0.0)))]
 	else:
-		right_text = "%s · 第 %s/%s 波" % [difficulty_text, int(engine.state.get("wave", 1)), int(engine.state.config.get("practiceWaves", 3))]
+		var wave_total := (engine.state.get("waves", []) as Array).size() if bool(engine.state.get("scripted", false)) else int(engine.state.config.get("practiceWaves", 3))
+		right_text = "%s · 第 %s/%s 波" % [difficulty_text, int(engine.state.get("wave", 1)), wave_total]
 	_draw_hud_pill(Rect2(24, 22, 196, 52), left_text, Color("#fff9ec"))
 	_draw_hud_pill(Rect2(size.x - 246, 22, 222, 52), right_text, Color("#fff9ec"))
+	var wave: Dictionary = engine.current_wave() if bool(engine.state.get("scripted", false)) else {}
 	var active_text := "同屏 %s / %s" % [active_count, max_active]
-	_draw_hud_pill(Rect2((size.x - 160.0) * 0.5, 22, 160, 40), active_text, Color(1, 0.96, 0.84, 0.88), 15)
+	if not wave.is_empty():
+		active_text = str(wave.get("goal", "切开水果"))
+		_draw_hud_pill(Rect2((size.x - 440.0) * 0.5, 22, 440, 48), active_text, Color("#fff3c9"), 20)
+		var skill := str(engine.state.get("skill", ""))
+		if not skill.is_empty():
+			var skill_text: String = str({"frost":"冰霜慢速", "magnet":"磁力汇聚", "blade":"旋风宽刃"}.get(skill, "神奇水果"))
+			_draw_hud_pill(Rect2((size.x - 220.0) * 0.5, 82, 220, 42), skill_text, Color("#d8f4ff"), 18)
+	else:
+		_draw_hud_pill(Rect2((size.x - 160.0) * 0.5, 22, 160, 40), active_text, Color(1, 0.96, 0.84, 0.88), 15)
 	if int(engine.state.get("combo", 0)) >= 2:
 		var combo := int(engine.state.combo)
 		var combo_text := "连击 x%s" % combo
@@ -855,14 +931,14 @@ func _draw_ready() -> void:
 	var challenge := str(engine.state.get("modeId", "practice")) == "challenge"
 	var difficulty := str(engine.state.get("difficulty", "normal"))
 	var difficulty_text: String = str({"easy":"轻松", "normal":"标准", "challenge":"挑战"}.get(difficulty, "标准"))
-	var subtitle := "%s · 60 秒挑战" % difficulty_text if challenge else "果园练习 · 三波慢速水果 · %s" % difficulty_text
+	var subtitle := "%s · 60 秒挑战" % difficulty_text if challenge else "果园初次丰收 · 三组样章 + 九组挑战"
 	_draw_centered_text(title, panel.position.y + 66, panel.size.x, accent, 34)
 	_draw_centered_text(subtitle, panel.position.y + 108, panel.size.x, PlaygroundUI.INK_SOFT, 20)
 	if challenge:
-		var record_text := ("本局最高 %s 分" % high_score) if high_score > 0 else "第一次挑战，先试试连击吧"
+		var record_text := ("本款最佳 %s 分" % high_score) if high_score > 0 else "第一次挑战，先试试连击吧"
 		_draw_centered_text(record_text, panel.position.y + 146, panel.size.x, PlaygroundUI.INK_SOFT, 17)
 	else:
-		_draw_centered_text("没有炸弹；左右下角和底部会连续抛出水果", panel.position.y + 146, panel.size.x, PlaygroundUI.INK_SOFT, 17)
+		_draw_centered_text("12 组果园波次 · 有预告的避弹练习", panel.position.y + 146, panel.size.x, PlaygroundUI.INK_SOFT, 17)
 	var prompt := "轻点开始 · 用手指划过水果"
 	var prompt_y := panel.position.y + panel.size.y - 42
 	_draw_centered_text(prompt, prompt_y, panel.size.x, accent, 18)

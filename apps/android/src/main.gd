@@ -118,6 +118,7 @@ const MUSIC_THEMES := {
 	"turkey_sprint": "forest",
 	"egg_escape": "rainbow",
 }
+const ToyIslandHero = preload("res://src/ui/toy_island_hero.gd")
 const SEAT_COLORS := ["#d56c29", "#2878c8"]
 
 var lobby_root: Control
@@ -156,6 +157,7 @@ var _card_grids: Array[GridContainer] = []
 var _section_blocks: Array[Control] = []
 var _picker_page: Control = null
 var _picker_content: Control = null
+var _toy_island_hero: ToyIslandHero = null
 
 
 func _ready() -> void:
@@ -270,6 +272,7 @@ func _rebuild_lobby() -> void:
 	_picker_content = null
 	_card_grids.clear()
 	_section_blocks.clear()
+	_toy_island_hero = null
 	card_grid = null
 	if sorting:
 		_lobby_query = ""
@@ -281,11 +284,7 @@ func _rebuild_lobby() -> void:
 	lobby_root = Control.new()
 	lobby_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	screen_root.add_child(lobby_root)
-	var canvas := ColorRect.new()
-	canvas.color = Color("#e8d6b8")
-	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	lobby_root.add_child(canvas)
+	lobby_root.add_child(ToyIslandHero.lobby_background())
 	var metrics := PlaygroundUI.layout_metrics(get_viewport_rect().size)
 	var safe := PlaygroundUI.safe_insets(get_viewport_rect().size)
 	var margin := MarginContainer.new()
@@ -316,6 +315,10 @@ func _rebuild_lobby() -> void:
 	scroll.add_child(_lobby_main_content)
 	page_scroll.resized.connect(func(): _lobby_main_content.custom_minimum_size.x = maxf(1.0, page_scroll.size.x))
 	_lobby_main_content.add_child(_lobby_header())
+	if not sorting:
+		_toy_island_hero = ToyIslandHero.new()
+		_toy_island_hero.game_selected.connect(_open_game_picker)
+		_lobby_main_content.add_child(_toy_island_hero)
 	_game_order = SaveStore.lobby_order(ContentDB.default_order())
 	var ordered := ContentDB.ordered_games(_game_order)
 	if sorting:
@@ -373,7 +376,7 @@ func _rebuild_lobby() -> void:
 func _lobby_nav_rail() -> Control:
 	var metrics := PlaygroundUI.layout_metrics(get_viewport_rect().size)
 	var compact := bool(metrics.compact_cards)
-	var rail := PlaygroundUI.panel(Color("#3b3028"), 30, Color("#59483d"), 2)
+	var rail := PlaygroundUI.panel(Color("#173e66"), 30, Color("#356f8c"), 2)
 	rail.custom_minimum_size.x = _rail_width(get_viewport_rect().size.x)
 	rail.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var rail_style := rail.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
@@ -407,17 +410,17 @@ func _lobby_nav_rail() -> Control:
 	brand.add_theme_constant_override("separation", 0)
 	brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	brand.add_child(PlaygroundUI.label("童心游乐场", 20 if compact else 25, Color("#fff4dc"), 700))
-	brand.add_child(PlaygroundUI.label("玩具柜已经打开", 14, Color("#dcc8b1"), 500))
+	brand.add_child(PlaygroundUI.label("玩具岛等你出发", 14, Color("#b9e0ed"), 500))
 	brand_row.add_child(brand)
 	column.add_child(brand_row)
-	column.add_child(PlaygroundUI.separator(Color("#675548")))
+	column.add_child(PlaygroundUI.separator(Color("#4c7691")))
 	_lobby_filter_section = _lobby_filters()
 	_lobby_filter_section.visible = not sorting
 	column.add_child(_lobby_filter_section)
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(spacer)
-	column.add_child(PlaygroundUI.separator(Color("#675548")))
+	column.add_child(PlaygroundUI.separator(Color("#4c7691")))
 	var utilities := VBoxContainer.new()
 	utilities.add_theme_constant_override("separation", 8)
 	var settings_button := PlaygroundUI.semantic_icon_button("settings", "设置", Color("#f1c65c"), _show_settings, "soft", 16)
@@ -439,7 +442,7 @@ func _lobby_filters() -> Control:
 	var section := VBoxContainer.new()
 	section.add_theme_constant_override("separation", 9)
 	var group := ButtonGroup.new()
-	section.add_child(PlaygroundUI.label("逛一逛", 15, Color("#dcc8b1"), 700))
+	section.add_child(PlaygroundUI.label("逛一逛", 15, Color("#b9e0ed"), 700))
 	var broad_entries := [
 		["all", "全部玩具", "game"],
 		["games", "小游戏", "game"],
@@ -451,8 +454,8 @@ func _lobby_filters() -> Control:
 		button.pressed.connect(_set_lobby_filter.bind(value))
 		section.add_child(button)
 		_filter_buttons.append(button)
-	section.add_child(PlaygroundUI.separator(Color("#675548")))
-	section.add_child(PlaygroundUI.label("按主题找", 15, Color("#dcc8b1"), 700))
+	section.add_child(PlaygroundUI.separator(Color("#4c7691")))
+	section.add_child(PlaygroundUI.label("按主题找", 15, Color("#b9e0ed"), 700))
 	var category_grid := GridContainer.new()
 	category_grid.columns = 2
 	category_grid.add_theme_constant_override("h_separation", 8)
@@ -645,6 +648,8 @@ func _apply_lobby_search() -> void:
 	for game_id in ContentDB.search_games(_lobby_query):
 		matched[str(game_id)] = true
 	var has_query := not _lobby_query.strip_edges().is_empty()
+	if is_instance_valid(_toy_island_hero):
+		_toy_island_hero.visible = not sorting and not has_query and _lobby_filter == "all"
 	var visible_count := 0
 	var section_has_visible: Array[bool] = []
 	for grid in _card_grids:
@@ -1384,6 +1389,14 @@ func _show_settings() -> void:
 		button.pressed.connect(toggle)
 		button.custom_minimum_size = Vector2(0, 62)
 		toggle_grid.add_child(button)
+	var motion := PlaygroundUI.semantic_icon_button("play", "减少动态效果：" + ("开" if bool(settings.get("reduceMotion", false)) else "关"), tint, Callable(), "soft")
+	motion.pressed.connect(func():
+		var value := not bool(SaveStore.settings().get("reduceMotion", false))
+		SaveStore.set_setting("reduceMotion", value)
+		motion.text = "减少动态效果：" + ("开" if value else "关")
+	)
+	motion.custom_minimum_size.y = 60
+	content.add_child(motion)
 	content.add_child(PlaygroundUI.label("音量", 18, PlaygroundUI.INK, 700))
 	content.add_child(NativeGameScreen.volume_controls(tint))
 	var backup_info := SaveStore.external_backup_info()
@@ -1397,11 +1410,19 @@ func _show_settings() -> void:
 		)
 		restore.custom_minimum_size.y = 60
 		content.add_child(restore)
-	_open_modal("设置", content, [], "大厅与游戏共用", true, {
+	content.add_child(PlaygroundUI.button("家长工具：清空本机进度", tint, _confirm_clear_progress, "soft"))
+	_open_modal("设置", content, [{"text": "关闭", "icon": "close", "kind": "primary", "callback": func(): _close_top_modal()}], "大厅与游戏共用", true, {
 		"accent": tint,
 		"width": 820.0,
 		"fit_content": true,
 	})
+
+
+func _confirm_clear_progress() -> void:
+	_open_modal("清空这台平板上的游戏进度？", PlaygroundUI.label("会清除已完成的关卡、评价、本款最佳、故事书签和收藏。声音、朗读、难度与大厅摆放不会改变。请家长继续操作。", 19, PlaygroundUI.INK_SOFT, 500, true), [
+		{"text": "先保留", "kind": "primary", "callback": func(): _close_top_modal()},
+		{"text": "确认清空", "icon": "undo", "kind": "soft", "callback": func(): SaveStore.clear_progress(); _close_top_modal(); _rebuild_lobby(); show_toast("本机进度已清空，声音和设置保留")},
+	], "此操作不能恢复", true, {"accent": Color("#99644f")})
 
 
 func _restore_settings_backup() -> void:

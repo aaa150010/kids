@@ -18,6 +18,11 @@ const BREAKPOINT_COMPACT := 1180.0
 const BREAKPOINT_WIDE := 1550.0
 const TOUCH_MIN := 48.0
 const TOUCH_PRIMARY := 56.0
+const MOTION_PRESS := 0.07
+const MOTION_RELEASE := 0.13
+const MOTION_PANEL := 0.20
+const MOTION_RESULT := 1.10
+static var _display_font: Font
 
 static var _font: Font
 static var _heavy_font: Font
@@ -145,6 +150,24 @@ static func _bold_font() -> Font:
 		variation.fallbacks = [emoji_font()]
 		_heavy_font = variation
 	return _heavy_font
+
+
+static func display_font() -> Font:
+	if _display_font != null:
+		return _display_font
+	for path in ["res://assets/fonts/Display-Rounded.otf", "res://assets/fonts/Display-Rounded.ttf"]:
+		if ResourceLoader.exists(path):
+			_display_font = load(path) as Font
+			if _display_font != null:
+				return _display_font
+	_display_font = _bold_font()
+	return _display_font
+
+
+static func display_label(text: String, size: int = 36, tint: Color = INK, wrap: bool = false) -> Label:
+	var node := label(text, size, tint, 700, wrap)
+	node.add_theme_font_override("font", display_font())
+	return node
 
 
 static func _semi_font() -> Font:
@@ -586,3 +609,11 @@ static func background(accent: Color) -> Control:
 	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(rect)
 	return root
+
+
+static func character(character_id: String, asset_root: String, accent: Color) -> CharacterActor:
+	return ArcadeArt.character(character_id, asset_root, accent)
+
+
+static func layered_world(game_id: String, accent: Color, soft: Color = CREAM) -> SceneTheme.LayeredWorld:
+	return SceneTheme.world(game_id, accent, soft)

@@ -10,6 +10,7 @@ const LOGIC_STEP := 1.0 / float(LOGIC_HZ)
 const MAX_FRAME_STEPS := 18
 const JUMP_BUFFER := 0.12
 const COYOTE_TIME := 0.09
+const COLLISION_EPSILON := 0.0001
 
 var config: Dictionary = {}
 var levels: Array = []
@@ -82,7 +83,17 @@ func handle_input(action: Dictionary) -> Dictionary:
 			return {"ok": true, "changed": not is_equal_approx(old_axis, axis), "target": axis_target}
 		"jump":
 			var jump_target := _control_target(int(action.get("player", -1)))
-			_actors()[jump_target].jumpBuffer = JUMP_BUFFER
+			var actor: Dictionary = _actors()[jump_target]
+			actor.jumpBuffer = JUMP_BUFFER
+			actor.jumpHeld = true
+			return {"ok": true, "changed": true, "target": jump_target}
+		"jump_release":
+			var jump_target := _control_target(int(action.get("player", -1)))
+			var actor: Dictionary = _actors()[jump_target]
+			actor.jumpHeld = false
+			actor.jumpBuffer = 0.0
+			if float(actor.get("vy", 0.0)) < 0.0:
+				actor.vy *= clampf(float(config.get("jumpReleaseMultiplier", 0.48)), 0.15, 0.9)
 			return {"ok": true, "changed": true, "target": jump_target}
 		"switch":
 			if int(state.get("playerCount", 1)) != 1:
@@ -104,6 +115,7 @@ func cancel_inputs() -> void:
 	for actor in _actors():
 		actor.vx = 0.0
 		actor.jumpBuffer = 0.0
+		actor.jumpHeld = false
 
 
 func tick(delta: float) -> bool:
@@ -145,26 +157,7 @@ func _step(delta: float) -> void:
 		actor.jumpBuffer = maxf(0.0, float(actor.get("jumpBuffer", 0.0)) - delta)
 		_move_horizontally(actor, delta)
 		actor.vy = float(actor.get("vy", 0.0)) + float(config.get("gravity", 1.8)) * delta
-		var previous_y := float(actor.get("y", 0.82))
-		actor.y = previous_y + float(actor.vy) * delta
-		actor.grounded = false
-		var landing_y := INF
-		var half_width := float(config.get("playerWidth", 0.052)) * 0.35
-		for raw_platform in _level().get("platforms", []):
-			if not raw_platform is Dictionary:
-				continue
-			var platform: Dictionary = raw_platform
-			var left := float(platform.get("x", 0.0))
-			var right := left + float(platform.get("w", 0.0))
-			var top := float(platform.get("y", 0.88))
-			if actor.vy >= 0.0 and previous_y <= top + 0.004 and float(actor.y) >= top and float(actor.x) + half_width >= left and float(actor.x) - half_width <= right:
-				landing_y = minf(landing_y, top)
-		if landing_y < INF:
-			actor.y = landing_y
-			actor.vy = 0.0
-			actor.grounded = true
-			if not was_grounded:
-				_add_event({"type": "land", "x": float(actor.x), "y": float(actor.y)})
+		_move_vertically(actor, delta, was_grounded)
 		if float(actor.y) > 1.08 or _hazard_hits(actor):
 			_actor_drop(index)
 			return
@@ -175,59 +168,158 @@ func _step(delta: float) -> void:
 
 func _move_horizontally(actor: Dictionary, delta: float) -> void:
 	var old_x := float(actor.x)
-	var next_x := clampf(old_x + float(actor.vx) * delta, 0.035, 0.965)
 	var half_width := float(config.get("playerWidth", 0.052)) * 0.5
-	var height := float(config.get("playerHeight", 0.095))
+	var next_x := clampf(old_x + float(actor.vx) * delta, half_width, 1.0 - half_width)
+	for obstacle in _horizontal_obstacles():
+		var rect: Rect2 = obstacle
+		if not _body_overlaps_vertical(actor, rect):
+			continue
+		var left_contact := rect.position.x - half_width
+		var right_contact := rect.end.x + half_width
+		if old_x <= left_contact + COLLISION_EPSILON and next_x > left_contact:
+			next_x = minf(next_x, left_contact)
+			actor.vx = 0.0
+		elif old_x >= right_contact - COLLISION_EPSILON and next_x < right_contact:
+			next_x = maxf(next_x, right_contact)
+			actor.vx = 0.0
+		elif next_x > left_contact and next_x < right_contact:
+			next_x = left_contact if absf(next_x - left_contact) < absf(next_x - right_contact) else right_contact
+			actor.vx = 0.0
+	actor.x = clampf(next_x, half_width, 1.0 - half_width)
+
+
+func _horizontal_obstacles() -> Array:
+	var obstacles: Array = []
+	for raw_platform in _level().get("platforms", []):
+		if not raw_platform is Dictionary or bool(raw_platform.get("oneWay", false)):
+			continue
+		obstacles.append(_rect(raw_platform))
 	for gate in _level().get("gates", []):
 		if bool(state.gatesOpen.get(str(gate.id), false)):
 			continue
-		if float(actor.y) <= float(gate.y) or float(actor.y) - height >= float(gate.y) + float(gate.h):
+		obstacles.append(_rect(gate))
+	return obstacles
+
+
+func _body_overlaps_vertical(actor: Dictionary, rect: Rect2) -> bool:
+	var foot := float(actor.get("y", 0.88))
+	var top := foot - float(config.get("playerHeight", 0.095))
+	return foot > rect.position.y + COLLISION_EPSILON and top < rect.end.y - COLLISION_EPSILON
+
+
+func _move_vertically(actor: Dictionary, delta: float, was_grounded: bool) -> void:
+	var old_y := float(actor.get("y", 0.88))
+	var old_top := old_y - float(config.get("playerHeight", 0.095))
+	var next_y := old_y + float(actor.get("vy", 0.0)) * delta
+	var half_width := float(config.get("playerWidth", 0.052)) * 0.5
+	var contact_y := INF if float(actor.vy) >= 0.0 else -INF
+	var landed := false
+	for raw_platform in _level().get("platforms", []):
+		if not raw_platform is Dictionary:
 			continue
-		var left := float(gate.x) - half_width
-		var right := float(gate.x) + float(gate.w) + half_width
-		if old_x <= left and next_x > left:
-			next_x = left
-			actor.vx = 0.0
-		elif old_x >= right and next_x < right:
-			next_x = right
-			actor.vx = 0.0
-	actor.x = next_x
+		var platform: Dictionary = raw_platform
+		var rect := _rect(platform)
+		if float(actor.x) + half_width <= rect.position.x + COLLISION_EPSILON or float(actor.x) - half_width >= rect.end.x - COLLISION_EPSILON:
+			continue
+		var one_way := bool(platform.get("oneWay", false))
+		if float(actor.vy) >= 0.0 and old_y <= rect.position.y + COLLISION_EPSILON and next_y >= rect.position.y:
+			if rect.position.y < contact_y:
+				contact_y = rect.position.y
+				landed = true
+		elif not one_way and float(actor.vy) < 0.0 and old_top >= rect.end.y - COLLISION_EPSILON and next_y - float(config.get("playerHeight", 0.095)) <= rect.end.y:
+			if rect.end.y + float(config.get("playerHeight", 0.095)) > contact_y:
+				contact_y = rect.end.y + float(config.get("playerHeight", 0.095))
+	for gate in _level().get("gates", []):
+		if bool(state.gatesOpen.get(str(gate.id), false)):
+			continue
+		var rect := _rect(gate)
+		if float(actor.x) + half_width <= rect.position.x + COLLISION_EPSILON or float(actor.x) - half_width >= rect.end.x - COLLISION_EPSILON:
+			continue
+		if float(actor.vy) >= 0.0 and old_y <= rect.position.y + COLLISION_EPSILON and next_y >= rect.position.y:
+			if rect.position.y < contact_y:
+				contact_y = rect.position.y
+				landed = true
+		elif float(actor.vy) < 0.0 and old_top >= rect.end.y - COLLISION_EPSILON and next_y - float(config.get("playerHeight", 0.095)) <= rect.end.y:
+			contact_y = maxf(contact_y, rect.end.y + float(config.get("playerHeight", 0.095)))
+	if landed:
+		actor.y = contact_y
+		actor.vy = 0.0
+		actor.grounded = true
+		if not was_grounded:
+			_add_event({"type": "land", "x": float(actor.x), "y": float(actor.y)})
+	elif contact_y > -INF:
+		actor.y = contact_y
+		actor.vy = 0.0
+		actor.grounded = false
+		actor.jumpHeld = false
+		_add_event({"type": "bump", "x": float(actor.x), "y": actor.y - float(config.get("playerHeight", 0.095))})
+	else:
+		actor.y = next_y
+		actor.grounded = false
 
 
 func _check_plates() -> void:
 	var level := _level()
-	var pressed: Dictionary = state.platesPressed
+	var previous: Dictionary = state.platesPressed
+	var pressed: Dictionary = {}
 	for plate in level.get("plates", []):
 		var id := str(plate.id)
-		if bool(pressed.get(id, false)):
-			continue
 		for actor in _actors():
 			var kind := str(plate.get("kind", "neutral"))
 			if kind != "neutral" and kind != str(actor.kind):
 				continue
-			if not bool(actor.grounded) or absf(float(actor.x) - float(plate.x)) > 0.036 or absf(float(actor.y) - float(plate.y)) > 0.015:
+			var half_width := float(config.get("playerWidth", 0.052)) * 0.5
+			var plate_width := float(plate.get("w", 0.072))
+			if not bool(actor.grounded) or float(actor.x) + half_width < float(plate.x) - plate_width * 0.5 or float(actor.x) - half_width > float(plate.x) + plate_width * 0.5 or absf(float(actor.y) - float(plate.y)) > 0.008:
 				continue
 			pressed[id] = true
-			actor.checkpoint = Vector2(float(actor.x), float(actor.y))
-			_add_event({"type": "plate", "x": float(plate.x), "y": float(plate.y), "kind": kind})
+			if not bool(previous.get(id, false)):
+				_add_event({"type": "plate", "x": float(plate.x), "y": float(plate.y), "kind": kind})
 			break
+	state.platesPressed = pressed
 	var open: Dictionary = state.gatesOpen
 	for gate in level.get("gates", []):
 		var id := str(gate.id)
-		if bool(open.get(id, false)):
+		var requirements: Array = gate.get("plates", [])
+		var should_open := not requirements.is_empty() and requirements.all(func(plate_id): return bool(pressed.get(str(plate_id), false)))
+		if should_open == bool(open.get(id, false)):
+			continue
+		if should_open:
+			open[id] = true
+			_add_event({"type": "gate", "x": float(gate.x) + float(gate.w) * 0.5, "y": float(gate.y) + float(gate.h) * 0.5})
+		elif not _gate_occupied(gate):
+			open[id] = false
+			_add_event({"type": "gate_close", "x": float(gate.x) + float(gate.w) * 0.5, "y": float(gate.y) + float(gate.h) * 0.5})
+	state.gatesOpen = open
+
+
+func _gate_occupied(gate: Dictionary) -> bool:
+	var rect := _rect(gate)
+	for actor in _actors():
+		var half_width := float(config.get("playerWidth", 0.052)) * 0.5
+		var body := Rect2(float(actor.x) - half_width, float(actor.y) - float(config.get("playerHeight", 0.095)), half_width * 2.0, float(config.get("playerHeight", 0.095)))
+		if rect.intersects(body):
+			return true
+	return false
+
+
+func is_gate_waiting_to_close(id: String) -> bool:
+	if bool(state.get("gatesOpen", {}).get(id, false)):
+		return false
+	for gate in _level().get("gates", []):
+		if str(gate.get("id", "")) != id:
 			continue
 		var requirements: Array = gate.get("plates", [])
-		if requirements.is_empty() or not requirements.all(func(plate_id): return bool(pressed.get(str(plate_id), false))):
-			continue
-		open[id] = true
-		_add_event({"type": "gate", "x": float(gate.x) + float(gate.w) * 0.5, "y": float(gate.y) + float(gate.h) * 0.5})
+		var powered := not requirements.is_empty() and requirements.all(func(plate_id): return bool(state.get("platesPressed", {}).get(str(plate_id), false)))
+		return not powered and _gate_occupied(gate)
+	return false
 
 
 func _hazard_hits(actor: Dictionary) -> bool:
 	var kind := str(actor.get("kind", "fire"))
-	var half_width := float(config.get("playerWidth", 0.052)) * 0.30
-	var height := float(config.get("playerHeight", 0.095)) * 0.66
-	var actor_rect := Rect2(float(actor.x) - half_width, float(actor.y) - height - 0.006, half_width * 2.0, height)
+	var half_width := float(config.get("playerWidth", 0.052)) * 0.5
+	var height := float(config.get("playerHeight", 0.095))
+	var actor_rect := Rect2(float(actor.x) - half_width, float(actor.y) - height, half_width * 2.0, height)
 	for raw in _level().get("hazards", []):
 		if not raw is Dictionary:
 			continue
@@ -288,10 +380,6 @@ func _check_exits() -> void:
 	var gems: Array = state.get("gems", [])
 	if gems.any(func(gem): return not bool(gem.get("taken", false))):
 		return
-	for gate in _level().get("gates", []):
-		if not bool(state.gatesOpen.get(str(gate.id), false)):
-			return
-	var exits: Dictionary = _level().get("exits", {})
 	var actors: Array = _actors()
 	if actors.size() < 2:
 		return
@@ -340,6 +428,7 @@ func _start_level(index: int) -> void:
 			"vy": 0.0,
 			"grounded": false,
 			"jumpBuffer": 0.0,
+			"jumpHeld": false,
 			"coyote": 0.0,
 			"facing": 1.0,
 			"checkpoint": Vector2(float(spawn[0]), float(spawn[1])),
@@ -372,6 +461,10 @@ func _control_target(requested: int) -> int:
 func _level() -> Dictionary:
 	var value: Variant = state.get("level", {})
 	return value if value is Dictionary else {}
+
+
+func _rect(value: Dictionary) -> Rect2:
+	return Rect2(float(value.get("x", 0.0)), float(value.get("y", 0.0)), float(value.get("w", 0.0)), float(value.get("h", 0.0)))
 
 
 func _add_event(event: Dictionary) -> void:

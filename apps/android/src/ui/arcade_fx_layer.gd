@@ -46,6 +46,8 @@ func set_palette(main: Color, secondary: Color) -> void:
 
 func emit_burst(position: Vector2, color: Color, count: int = 12, options: Dictionary = {}) -> void:
 	var scale := effects_scale()
+	if scale <= 0.0:
+		return
 	var requested := mini(maxi(0, count), maxi(0, int(round(float(count) * scale))))
 	var speed := float(options.get("speed", 78.0)) * intensity
 	var spread := float(options.get("spread", TAU))
@@ -112,7 +114,7 @@ func emit_directional_streak(
 
 
 func begin_trail(trail_id: String, position: Vector2, color: Color, width: float = 10.0) -> void:
-	if trail_id.is_empty():
+	if trail_id.is_empty() or effects_scale() <= 0.0:
 		return
 	_trails[trail_id] = {
 		"color": color,
@@ -168,6 +170,8 @@ func popup(text: String, position: Vector2, color: Color, font_size: int = 22, l
 
 
 func ring(position: Vector2, color: Color, radius: float = 20.0, life: float = 0.42, width: float = 2.4) -> void:
+	if effects_scale() <= 0.0:
+		return
 	var entry := _acquire_ring()
 	entry.active = true
 	entry.position = position
@@ -555,6 +559,14 @@ func _trail_capacity() -> int:
 
 func effects_scale() -> float:
 	var tree := get_tree()
+	if tree != null:
+		var store := tree.root.get_node_or_null("SaveStore")
+		if store != null:
+			var store_data: Variant = store.get("data")
+			if store_data is Dictionary:
+				var settings: Variant = store_data.get("settings", {})
+				if settings is Dictionary and bool(settings.get("reduceMotion", settings.get("reducedMotion", false))):
+					return 0.0
 	if tree == null:
 		return 1.0
 	var quality := tree.root.get_node_or_null("RuntimeQuality")

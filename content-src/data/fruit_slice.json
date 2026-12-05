@@ -1,5 +1,10 @@
 {
-  "version": 2,
+  "version": 3,
+  "sampleChapter": {
+    "id": "orchard-first-harvest",
+    "title": "果园初次丰收",
+    "description": "首批三组样章：安全划线、同划连切、预警避弹。"
+  },
   "specials": {
     "bomb": {
       "name": "炸弹",
@@ -24,6 +29,75 @@
     {"id":"frost","name":"冰霜果","color":"#8fd7e8","flesh":"#e8fbff","leaf":"#4d8fa3","shape":"kiwi","effect":"slow","duration":4.0},
     {"id":"magnet","name":"磁力果","color":"#9f8fd8","flesh":"#eee9ff","leaf":"#62539c","shape":"grape","effect":"magnet","duration":3.5},
     {"id":"blade","name":"旋风果","color":"#f2b95c","flesh":"#fff2c8","leaf":"#a9762c","shape":"orange","effect":"wide-blade","duration":3.0}
+  ],
+  "practiceWaves": [
+    {
+      "id": "hello-orchard",
+      "name": "跟着果香划一刀",
+      "goal": "切开 4 个水果",
+      "targetSlices": 4,
+      "announcement": "按住划过水果，抬手完成一刀。",
+      "stage": "orchard",
+      "volleys": [
+        {"at": 0.0, "items": [{"fruit":"apple","startX":0.36,"startY":1.04,"targetX":0.48,"apexY":0.30,"gravity":1.48}]},
+        {"at": 2.4, "items": [{"fruit":"orange","startX":0.62,"startY":1.04,"targetX":0.50,"apexY":0.27,"gravity":1.52}]},
+        {"at": 4.8, "items": [{"fruit":"pear","startX":-0.03,"startY":0.97,"targetX":0.40,"apexY":0.28,"gravity":1.56}]},
+        {"at": 7.2, "items": [{"fruit":"peach","startX":1.03,"startY":0.97,"targetX":0.61,"apexY":0.28,"gravity":1.56}]}
+      ]
+    },
+    {
+      "id": "one-stroke-harvest",
+      "name": "一条刀光三个果",
+      "goal": "完成一次同划三连",
+      "targetStroke": 3,
+      "announcement": "三根果香排成斜线：不要抬手，一次划过去。",
+      "stage": "grove",
+      "volleys": [
+        {"at": 0.0, "items": [
+          {"fruit":"apple","startX":0.24,"startY":1.04,"targetX":0.33,"apexY":0.32,"gravity":1.42},
+          {"fruit":"orange","startX":0.43,"startY":1.04,"targetX":0.50,"apexY":0.26,"gravity":1.46},
+          {"fruit":"strawberry","startX":0.62,"startY":1.04,"targetX":0.67,"apexY":0.32,"gravity":1.42}
+        ]},
+        {"at": 4.3, "items": [
+          {"fruit":"watermelon","startX":-0.03,"startY":0.99,"targetX":0.50,"apexY":0.26,"gravity":1.56},
+          {"fruit":"kiwi","startX":1.03,"startY":0.99,"targetX":0.62,"apexY":0.29,"gravity":1.56}
+        ]},
+        {"at": 8.4, "items": [
+          {"fruit":"lemon","startX":0.19,"startY":1.04,"targetX":0.36,"apexY":0.24,"gravity":1.62},
+          {"fruit":"mango","startX":0.40,"startY":1.04,"targetX":0.50,"apexY":0.24,"gravity":1.62},
+          {"fruit":"banana","startX":0.61,"startY":1.04,"targetX":0.64,"apexY":0.24,"gravity":1.62}
+        ]}
+      ]
+    },
+    {
+      "id": "watch-the-warning",
+      "name": "先听铃，再绕开",
+      "goal": "切开 5 个水果，避开炸弹",
+      "targetSlices": 5,
+      "announcement": "警示铃和惊叹号先出现。绕开炸弹，再切金色水果。",
+      "stage": "sunset",
+      "volleys": [
+        {"at": 0.0, "items": [{"fruit":"apple","startX":0.28,"startY":1.04,"targetX":0.36,"apexY":0.25,"gravity":1.60}]},
+        {"at": 2.6, "items": [{"fruit":"bomb","special":"bomb","startX":0.60,"startY":1.05,"targetX":0.56,"apexY":0.24,"gravity":1.56,"warning":1.15}]},
+        {"at": 3.1, "items": [{"fruit":"orange","startX":0.17,"startY":1.04,"targetX":0.31,"apexY":0.28,"gravity":1.60}]},
+        {"at": 6.0, "items": [{"fruit":"kiwi","special":"frost","startX":0.50,"startY":1.04,"targetX":0.50,"apexY":0.26,"gravity":1.56,"warning":0.65}]},
+        {"at": 9.1, "items": [
+          {"fruit":"strawberry","startX":0.18,"startY":1.04,"targetX":0.34,"apexY":0.26,"gravity":1.58},
+          {"fruit":"peach","special":"bonus","startX":0.50,"startY":1.04,"targetX":0.52,"apexY":0.21,"gravity":1.60,"warning":0.7},
+          {"fruit":"bomb","special":"bomb","startX":0.84,"startY":1.04,"targetX":0.71,"apexY":0.26,"gravity":1.58,"warning":1.15}
+        ]},
+        {"at": 13.0, "items": [{"fruit":"watermelon","startX":1.03,"startY":0.99,"targetX":0.55,"apexY":0.23,"gravity":1.60}]}
+      ]
+    },
+    {"id":"ribbon-four","name":"果香丝带","goal":"完成一次同划四连","targetStroke":4,"stage":"orchard","volleys":[{"at":0.0,"items":[{"fruit":"apple","startX":0.16,"startY":1.04,"targetX":0.30,"apexY":0.29},{"fruit":"orange","startX":0.34,"startY":1.04,"targetX":0.44,"apexY":0.23},{"fruit":"pear","startX":0.52,"startY":1.04,"targetX":0.58,"apexY":0.23},{"fruit":"peach","startX":0.70,"startY":1.04,"targetX":0.72,"apexY":0.29}]}]},
+    {"id":"crossing-paths","name":"交叉果路","goal":"切开 6 个水果","targetSlices":6,"stage":"grove","volleys":[{"at":0.0,"items":[{"fruit":"banana","startX":-0.03,"startY":0.98,"targetX":0.63,"apexY":0.20},{"fruit":"mango","startX":1.03,"startY":0.98,"targetX":0.37,"apexY":0.20}]},{"at":3.5,"items":[{"fruit":"apple","startX":0.24,"startY":1.04,"targetX":0.46,"apexY":0.22},{"fruit":"orange","startX":0.52,"startY":1.04,"targetX":0.50,"apexY":0.18},{"fruit":"lemon","startX":0.80,"startY":1.04,"targetX":0.54,"apexY":0.22}]},{"at":7.0,"items":[{"fruit":"watermelon","startX":0.50,"startY":1.04,"targetX":0.50,"apexY":0.16}]}]},
+    {"id":"cool-breeze","name":"冰霜慢动作","goal":"利用冰霜果切开 5 个水果","targetSlices":5,"stage":"night","volleys":[{"at":0.0,"items":[{"fruit":"kiwi","special":"frost","startX":0.50,"startY":1.04,"targetX":0.50,"apexY":0.24,"warning":0.65}]},{"at":1.3,"items":[{"fruit":"apple","startX":0.16,"startY":1.04,"targetX":0.28,"apexY":0.24},{"fruit":"orange","startX":0.36,"startY":1.04,"targetX":0.44,"apexY":0.20},{"fruit":"pear","startX":0.56,"startY":1.04,"targetX":0.60,"apexY":0.20},{"fruit":"peach","startX":0.76,"startY":1.04,"targetX":0.76,"apexY":0.24}]},{"at":6.0,"items":[{"fruit":"watermelon","startX":-0.03,"startY":0.98,"targetX":0.56,"apexY":0.19}]}]},
+    {"id":"magnet-basket","name":"磁力果篮","goal":"用磁力收齐 4 个水果","targetSlices":4,"stage":"grove","volleys":[{"at":0.0,"items":[{"fruit":"grape","special":"magnet","startX":0.50,"startY":1.04,"targetX":0.50,"apexY":0.25,"warning":0.65}]},{"at":1.3,"items":[{"fruit":"strawberry","startX":0.18,"startY":1.04,"targetX":0.36,"apexY":0.27},{"fruit":"lemon","startX":0.82,"startY":1.04,"targetX":0.64,"apexY":0.27}]},{"at":4.4,"items":[{"fruit":"banana","startX":0.22,"startY":1.04,"targetX":0.42,"apexY":0.23},{"fruit":"mango","startX":0.78,"startY":1.04,"targetX":0.58,"apexY":0.23}]}]},
+    {"id":"wide-blade","name":"旋风刀光","goal":"完成一次同划三连","targetStroke":3,"stage":"sunset","volleys":[{"at":0.0,"items":[{"fruit":"orange","special":"blade","startX":0.50,"startY":1.04,"targetX":0.50,"apexY":0.24,"warning":0.65}]},{"at":1.3,"items":[{"fruit":"apple","startX":0.18,"startY":1.04,"targetX":0.28,"apexY":0.24},{"fruit":"pear","startX":0.38,"startY":1.04,"targetX":0.44,"apexY":0.18},{"fruit":"peach","startX":0.58,"startY":1.04,"targetX":0.60,"apexY":0.18},{"fruit":"strawberry","startX":0.78,"startY":1.04,"targetX":0.76,"apexY":0.24}]}]},
+    {"id":"golden-choice","name":"金色时机","goal":"切开金色水果","targetGold":1,"stage":"night","volleys":[{"at":0.0,"items":[{"fruit":"apple","startX":0.20,"startY":1.04,"targetX":0.30,"apexY":0.23},{"fruit":"orange","special":"bonus","startX":0.50,"startY":1.04,"targetX":0.50,"apexY":0.19,"warning":0.7},{"fruit":"pear","startX":0.80,"startY":1.04,"targetX":0.70,"apexY":0.23}]},{"at":4.0,"items":[{"fruit":"bomb","special":"bomb","startX":0.50,"startY":1.04,"targetX":0.50,"apexY":0.22,"warning":1.15}]}]},
+    {"id":"orchard-rhythm","name":"果园节拍","goal":"完成两次同划三连","targetStrokeChains":2,"stage":"orchard","volleys":[{"at":0.0,"items":[{"fruit":"apple","startX":0.18,"startY":1.04,"targetX":0.28,"apexY":0.23},{"fruit":"orange","startX":0.40,"startY":1.04,"targetX":0.46,"apexY":0.19},{"fruit":"strawberry","startX":0.62,"startY":1.04,"targetX":0.64,"apexY":0.23}]},{"at":5.0,"items":[{"fruit":"banana","startX":0.72,"startY":1.04,"targetX":0.70,"apexY":0.23},{"fruit":"mango","startX":0.50,"startY":1.04,"targetX":0.52,"apexY":0.19},{"fruit":"lemon","startX":0.28,"startY":1.04,"targetX":0.34,"apexY":0.23}]}]},
+    {"id":"safe-harvest","name":"安全丰收","goal":"切开 7 个水果，避开炸弹","targetSlices":7,"stage":"sunset","volleys":[{"at":0.0,"items":[{"fruit":"bomb","special":"bomb","startX":0.32,"startY":1.04,"targetX":0.38,"apexY":0.20,"warning":1.15},{"fruit":"apple","startX":0.72,"startY":1.04,"targetX":0.66,"apexY":0.23}]},{"at":3.8,"items":[{"fruit":"orange","startX":0.18,"startY":1.04,"targetX":0.30,"apexY":0.22},{"fruit":"pear","startX":0.40,"startY":1.04,"targetX":0.46,"apexY":0.18},{"fruit":"peach","startX":0.62,"startY":1.04,"targetX":0.62,"apexY":0.18},{"fruit":"watermelon","startX":0.84,"startY":1.04,"targetX":0.76,"apexY":0.22}]},{"at":8.0,"items":[{"fruit":"kiwi","special":"frost","startX":0.50,"startY":1.04,"targetX":0.50,"apexY":0.21,"warning":0.65},{"fruit":"strawberry","startX":0.25,"startY":1.04,"targetX":0.35,"apexY":0.23},{"fruit":"mango","startX":0.75,"startY":1.04,"targetX":0.65,"apexY":0.23}]}]},
+    {"id":"first-harvest-finale","name":"初次丰收庆典","goal":"切开 9 个水果","targetSlices":9,"stage":"night","volleys":[{"at":0.0,"items":[{"fruit":"apple","startX":0.18,"startY":1.04,"targetX":0.30,"apexY":0.24},{"fruit":"orange","startX":0.50,"startY":1.04,"targetX":0.50,"apexY":0.18},{"fruit":"pear","startX":0.82,"startY":1.04,"targetX":0.70,"apexY":0.24}]},{"at":4.0,"items":[{"fruit":"bomb","special":"bomb","startX":0.50,"startY":1.04,"targetX":0.50,"apexY":0.18,"warning":1.15},{"fruit":"banana","startX":0.20,"startY":1.04,"targetX":0.32,"apexY":0.23},{"fruit":"mango","startX":0.80,"startY":1.04,"targetX":0.68,"apexY":0.23}]},{"at":8.0,"items":[{"fruit":"strawberry","startX":0.18,"startY":1.04,"targetX":0.30,"apexY":0.23},{"fruit":"peach","special":"bonus","startX":0.38,"startY":1.04,"targetX":0.44,"apexY":0.19,"warning":0.7},{"fruit":"lemon","startX":0.58,"startY":1.04,"targetX":0.58,"apexY":0.19},{"fruit":"watermelon","startX":0.78,"startY":1.04,"targetX":0.72,"apexY":0.23}]}]}
   ],
   "stages": [
     {"id":"orchard","name":"清晨果园","sky":["#fff5dc","#dff4ff"],"ground":"#d8f0c8","accent":"#8bbf86"},

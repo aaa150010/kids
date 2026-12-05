@@ -19,6 +19,9 @@ var _last_learning_note := ""
 var _last_immersive_player := -1
 var _session_wrong_ids: Array[String] = []
 var _feedback_visible := false
+var race_field: BoatRaceField
+var _last_answer_correct := false
+var _progress_saved := false
 
 func _ready() -> void:
 	build_shell()
@@ -116,6 +119,11 @@ func _build_session() -> void:
 		for index in mini(2, players.size()):
 			player_bar.add_child(_player_panel(index))
 		content_root.add_child(player_bar)
+	if game_id == "math":
+		race_field = BoatRaceField.new()
+		race_field.accent = accent
+		race_field.custom_minimum_size.y = 188
+		content_root.add_child(race_field)
 	stage = QuizStage.new()
 	stage.game_id = game_id
 	stage.accent = accent
@@ -229,6 +237,12 @@ func _refresh(persist: bool = true) -> void:
 			str(players[1].get("name", "乙")).left(6),
 		]
 	stage.update_question(question,int(engine.state.selected),engine.state.phase == "feedback",engine.state.scores,totals)
+	if is_instance_valid(race_field):
+		var race_progress: Array = []
+		for queue in engine.state.queues:
+			var index := race_progress.size()
+			race_progress.append(float(engine.state.scores[index]) / maxf(1.0, float(queue.size())))
+		race_field.update_race(race_progress, current, _last_answer_correct and engine.state.phase == "feedback")
 	for index in mini(2, players.size()):
 		if index < player_labels.size() and index < player_panels.size():
 			player_labels[index].text = "%s\n第 %s / %s 题\n得分 %s" % ["现在轮到你" if index == current else "等待下一轮",mini(int(engine.state.positions[index])+1,int(totals[index])),int(totals[index]),int(engine.state.scores[index])]
@@ -309,6 +323,7 @@ func _answer(index: int) -> void:
 		_refresh(false)
 		return
 	var question: Dictionary = result.question
+	_last_answer_correct = bool(result.correct)
 	if bool(result.correct):
 		_session_wrong_ids.erase(str(question.id))
 		_last_learning_note = "这一题已经掌握，本轮就把它从复习清单里划掉。"
@@ -339,8 +354,16 @@ func _next() -> void:
 	_refresh(false)
 
 func _finish() -> void:
+	var passed := true
+	if mode_id == "adventure" and not engine.state.scores.is_empty():
+		var score := int(engine.state.scores[0])
+		var total := maxi(1, int(engine.state.queues[0].size()))
+		passed = float(score) / float(total) >= 0.60
 	if not bool(engine.state.get("reported",false)):
-		engine.state.reported = true
+		_progress_saved = true
+		if mode_id == "adventure" and passed and not engine.state.scores.is_empty():
+			_progress_saved = SaveStore.complete_level("seat_1", game_id, level_id, QuizRules.stars(int(engine.state.scores[0]), int(engine.state.queues[0].size())), "adventure", int(engine.state.scores[0]))
+		engine.state.reported = _progress_saved
 	Speech.stop()
 	PlaygroundUI.clear(content_root)
 	var panel := PlaygroundUI.panel(PlaygroundUI.mix(accent,Color.WHITE,0.9),28,accent,2)
@@ -355,7 +378,7 @@ func _finish() -> void:
 	column.add_child(PlaygroundUI.label("又学会了新本领！",36,accent,700))
 	for index in players.size():
 		column.add_child(PlaygroundUI.label("%s · 答对 %s / %s 题" % [str(players[index].get("name", "玩家一" if index == 0 else "玩家二")),int(engine.state.scores[index]),engine.state.queues[index].size()],26,PlaygroundUI.INK,700,true))
-	if mode_id == "adventure":
+	if mode_id == "adventure" and passed:
 		var stars := GameTuning.stars(game_id,difficulty,int(engine.state.scores[0]),engine.state.queues[0].size())
 		var star_row := HBoxContainer.new()
 		star_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -365,7 +388,9 @@ func _finish() -> void:
 			star.modulate = Color.WHITE if index < stars else Color(1,1,1,0.24)
 			star_row.add_child(star)
 		column.add_child(star_row)
-		column.add_child(PlaygroundUI.label("这是本局评价，所有关卡都可以随时重新进入。",19,PlaygroundUI.INK_SOFT,500,true))
+		column.add_child(PlaygroundUI.label("这座小岛的完成记录已保存在这台平板上。" if _progress_saved else "记录暂时没有保存成功，可以再试一次。",19,PlaygroundUI.INK_SOFT,500,true))
+	elif mode_id == "adventure":
+		column.add_child(PlaygroundUI.label("再多答对几题就能完成航线；看看讲解，再练一次吧。",20,PlaygroundUI.INK_SOFT,600,true))
 	var actions := HFlowContainer.new()
 	actions.add_theme_constant_override("h_separation",14)
 	actions.add_child(PlaygroundUI.button("逐题复习",accent,_review_answers,"soft"))

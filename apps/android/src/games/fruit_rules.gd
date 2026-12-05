@@ -1,7 +1,7 @@
 class_name FruitRules
 extends GameSession
 
-const VERSION := 2
+const VERSION := 3
 const NORMAL_RADIUS := 0.055
 const BOMB_RADIUS := 0.06
 const GRAVITY := 1.62
@@ -50,6 +50,8 @@ func create_session(context: Dictionary) -> Dictionary:
 	var palette := _sanitize_palette(palette_source)
 	var missions := _sanitize_missions(content_data.get("missions", []))
 	var stages := _sanitize_stages(content_data.get("stages", []))
+	var waves := _sanitize_waves(content_data.get("practiceWaves", []), palette, stages)
+	var scripted := mode == "practice" and not waves.is_empty() and not bool(context.get("legacyMode", false))
 	var initial_remaining := float(config.challengeSeconds) if mode == "challenge" else 0.0
 	state.merge({
 		"snapshotVersion": VERSION,
@@ -69,12 +71,14 @@ func create_session(context: Dictionary) -> Dictionary:
 		"fruits": [],
 		"events": [],
 		"spawnQueue": [],
+		"warnings": [],
 		"config": config,
 		"palette": palette,
 		"difficulty": difficulty,
 		"lastSliceAt": -99.0,
 		"comboWindow": float(config.comboWindow),
 		"startedOnce": false,
+		"legacyMode": not scripted and mode == "practice",
 		"reported": false,
 		"wave": 1,
 		"waveSpawned": 0,
@@ -84,6 +88,20 @@ func create_session(context: Dictionary) -> Dictionary:
 		"missions": missions,
 		"stageIndex": 0,
 		"stages": stages,
+		"waves": waves,
+		"scripted": scripted,
+		"volleyIndex": 0,
+		"waveElapsed": 0.0,
+		"waveSliced": 0,
+		"waveGold": 0,
+		"waveClearTimer": 0.0,
+		"goalComplete": false,
+		"completedWaves": 0,
+		"strokes": {},
+		"nextStrokeId": 1,
+		"strokeChains": 0,
+		"bestStrokePoints": 0,
+		"skillCatalog": _sanitize_special_fruits(content_data.get("specialFruits", [])),
 		"skill": "",
 		"skillUntil": 0.0,
 		"goldSliced": 0,
@@ -112,6 +130,7 @@ func handle_input(action: Dictionary) -> Dictionary:
 		state.lastSliceAt = -99.0
 		state.nextSpawn = 0.25
 		state.fruits = []
+		state.warnings = []
 		state.wave = 1
 		state.waveSpawned = 0
 		state.launchIndex = 0
@@ -122,17 +141,35 @@ func handle_input(action: Dictionary) -> Dictionary:
 		state.skill = ""
 		state.skillUntil = 0.0
 		state.goldSliced = 0
+		state.volleyIndex = 0
+		state.waveElapsed = 0.0
+		state.waveSliced = 0
+		state.waveGold = 0
+		state.waveClearTimer = 0.0
+		state.goalComplete = false
+		state.completedWaves = 0
+		state.strokes = {}
+		state.nextStrokeId = 1
+		state.strokeChains = 0
+		state.bestStrokePoints = 0
 		state.reported = false
+		state.stageIndex = _stage_index_for_wave(0)
 		if str(state.modeId) == "challenge":
 			state.remaining = float(state.config.challengeSeconds)
 		else:
 			state.remaining = 0.0
 		state.events = []
 		_ensure_spawn_queue(10)
+		if bool(state.get("scripted", false)):
+			_spawn_initial_wave()
 		_sync_rng_state()
 		return {"ok": true, "started": true, "changed": true}
-	if kind == "slice" and str(state.get("phase", "")) == "playing":
-		return _slice_segment(action.get("from"), action.get("to"), bool(action.get("tap", false)))
+	if kind in ["slice", "begin_stroke", "end_stroke"] and str(state.get("phase", "")) == "playing":
+		if kind == "begin_stroke":
+			return _begin_stroke(int(action.get("stroke", 0)))
+		if kind == "end_stroke":
+			return _end_stroke(int(action.get("stroke", 0)))
+		return _slice_segment(action.get("from"), action.get("to"), bool(action.get("tap", false)), int(action.get("stroke", 0)))
 	if kind == "finish":
 		return _finish("手动结束")
 	return {"ok": false, "changed": false}
@@ -145,10 +182,8 @@ func tick(delta: float) -> bool:
 	if step <= 0.0:
 		return false
 	state.elapsed = float(state.elapsed) + step
-	if int(state.get("combo", 0)) > 0:
-		var last_slice := float(state.get("lastSliceAt", -99.0))
-		if last_slice < 0.0 or float(state.elapsed) - last_slice > float(state.get("comboWindow", 0.46)):
-			state.combo = 0
+	state.waveElapsed = float(state.get("waveElapsed", 0.0)) + step * motion_scale()
+	_update_warnings()
 	if str(state.get("modeId", "")) == "challenge":
 		state.remaining = maxf(0.0, float(state.get("remaining", 0.0)) - step)
 	if not str(state.get("skill", "")).is_empty() and float(state.get("elapsed", 0.0)) >= float(state.get("skillUntil", 0.0)):
@@ -163,20 +198,26 @@ func tick(delta: float) -> bool:
 			continue
 		var fruit: Dictionary = raw
 		var radius := maxf(0.02, float(fruit.get("radius", NORMAL_RADIUS)))
-		fruit.y = float(fruit.get("y", 0.0)) + float(fruit.get("vy", 0.0)) * step
-		fruit.x = float(fruit.get("x", 0.0)) + float(fruit.get("vx", 0.0)) * step
-		fruit.rotation = float(fruit.get("rotation", 0.0)) + float(fruit.get("spin", 0.0)) * step
-		fruit.vy = float(fruit.get("vy", 0.0)) + float(fruit.get("gravity", state.get("config", {}).get("gravity", GRAVITY))) * step
+		var motion := step * motion_scale()
+		fruit.y = float(fruit.get("y", 0.0)) + float(fruit.get("vy", 0.0)) * motion
+		fruit.x = float(fruit.get("x", 0.0)) + float(fruit.get("vx", 0.0)) * motion
+		fruit.rotation = float(fruit.get("rotation", 0.0)) + float(fruit.get("spin", 0.0)) * motion
+		fruit.vy = float(fruit.get("vy", 0.0)) + float(fruit.get("gravity", state.get("config", {}).get("gravity", GRAVITY))) * motion
+		if str(state.get("skill", "")) == "magnet" and str(fruit.get("special", "")) not in ["bomb", "magnet"]:
+			var dx := 0.5 - float(fruit.get("x", 0.5))
+			fruit.vx = move_toward(float(fruit.get("vx", 0.0)), signf(dx) * minf(absf(dx) * 1.8, 0.28), step * 0.85)
 		if float(fruit.y) - radius > 1.15:
 			if str(fruit.get("special", "")) != "bomb":
 				state.missed = int(state.get("missed", 0)) + 1
-				state.combo = 0
-				state.lastSliceAt = -99.0
 				_add_event({"type":"miss", "x":float(fruit.get("x", 0.5)), "y":minf(1.08, float(fruit.y))})
 			changed = true
 			continue
 		kept.append(fruit)
 	state.fruits = kept
+	if bool(state.get("scripted", false)):
+		_tick_scripted_practice(step)
+		_sync_rng_state()
+		return true
 	var mode := str(state.get("modeId", ""))
 	var config: Dictionary = state.get("config", {})
 	var max_active := maxi(1, int(config.get("maxFruits", MAX_ACTIVE)))
@@ -261,7 +302,7 @@ func tick(delta: float) -> bool:
 	return changed
 
 
-func _slice_segment(from_value: Variant, to_value: Variant, tap: bool = false) -> Dictionary:
+func _slice_segment(from_value: Variant, to_value: Variant, tap: bool = false, stroke_id: int = 0) -> Dictionary:
 	if not (from_value is Dictionary and to_value is Dictionary):
 		return {"ok": false, "changed": false}
 	if not (_finite_number(from_value.get("x")) and _finite_number(from_value.get("y"))):
@@ -283,7 +324,7 @@ func _slice_segment(from_value: Variant, to_value: Variant, tap: bool = false) -
 		if not (_finite_number(fruit.get("x")) and _finite_number(fruit.get("y"))):
 			continue
 		var center := Vector2(float(fruit.x), float(fruit.y))
-		var radius := maxf(0.02, float(fruit.get("radius", NORMAL_RADIUS))) * 1.10
+		var radius := maxf(0.02, float(fruit.get("radius", NORMAL_RADIUS))) * (1.42 if str(state.get("skill", "")) == "blade" else 1.10)
 		var distance := _distance_to_segment(center, start, finish)
 		if distance <= radius:
 			candidates.append({"index":index, "distance":distance})
@@ -305,6 +346,7 @@ func _slice_segment(from_value: Variant, to_value: Variant, tap: bool = false) -
 			kept.append(fruit)
 			continue
 		changed = true
+		var stroke := _stroke(stroke_id)
 		var special := str(fruit.get("special", ""))
 		if special in ["frost", "magnet", "blade"]:
 			_apply_skill(special)
@@ -321,6 +363,11 @@ func _slice_segment(from_value: Variant, to_value: Variant, tap: bool = false) -
 			state.bombs = int(state.bombs) + 1
 			state.combo = 0
 			state.lastSliceAt = -99.0
+			if not stroke.is_empty():
+				stroke.combo = 0
+				stroke.points = 0
+				stroke.bomb = true
+				state.strokes[str(stroke_id)] = stroke
 			state.score = maxi(0, int(state.score) - penalty)
 			var time_penalty := 0.0
 			if str(state.get("modeId", "")) == "challenge":
@@ -340,19 +387,24 @@ func _slice_segment(from_value: Variant, to_value: Variant, tap: bool = false) -
 			})
 			continue
 		var now := float(state.elapsed)
-		var last := float(state.get("lastSliceAt", -99.0))
-		if last >= 0.0 and now >= last and now - last <= float(state.get("comboWindow", 0.46)):
-			state.combo = int(state.combo) + 1
-		else:
-			state.combo = 1
+		state.combo = int(stroke.get("combo", 0)) + 1 if not stroke.is_empty() else 1
 		state.lastSliceAt = now
 		state.maxCombo = maxi(int(state.maxCombo), int(state.combo))
-		var points := 10 + maxi(0, int(state.combo) - 1) * 2
+		var points := 10
 		if special == "bonus":
 			points += maxi(0, int(state.config.bonusPoints))
 			state.goldSliced = int(state.get("goldSliced", 0)) + 1
 		state.score = int(state.score) + points
 		state.sliced = int(state.sliced) + 1
+		state.waveSliced = int(state.get("waveSliced", 0)) + 1
+		if special == "bonus":
+			state.waveGold = int(state.get("waveGold", 0)) + 1
+		if not stroke.is_empty():
+			stroke.combo = int(state.combo)
+			stroke.points = int(stroke.get("points", 0)) + points
+			stroke.fruits = int(stroke.get("fruits", 0)) + 1
+			state.strokes[str(stroke_id)] = stroke
+		_evaluate_goal()
 		var event_slice_angle := (float(fruit.get("rotation", 0.0)) + PI * 0.5) if tap_action else slice_angle
 		events.append({
 			"type":"slice",
@@ -368,12 +420,13 @@ func _slice_segment(from_value: Variant, to_value: Variant, tap: bool = false) -
 			"shape":str(fruit.get("shape", "apple")),
 			"points":points,
 			"combo":int(state.combo),
+			"stroke":stroke_id,
 			"radius":float(fruit.get("radius", NORMAL_RADIUS)),
 			"sliceAngle":event_slice_angle,
 			"rotation":float(fruit.get("rotation", 0.0)),
 			"spin":float(fruit.get("spin", 0.0)),
 		})
-		if int(state.combo) in [3, 5, 8, 12]:
+		if int(state.combo) >= 2:
 			events.append({
 				"type":"combo",
 				"combo":int(state.combo),
@@ -395,6 +448,233 @@ func drain_events() -> Array:
 	var values: Array = state.get("events", []).duplicate(true)
 	state.events = []
 	return values
+
+
+func motion_scale() -> float:
+	return 0.56 if str(state.get("skill", "")) == "frost" else 1.0
+
+
+func _stroke(stroke_id: int) -> Dictionary:
+	if stroke_id <= 0:
+		return {}
+	var strokes: Dictionary = state.get("strokes", {})
+	return strokes.get(str(stroke_id), {})
+
+
+func _begin_stroke(stroke_id: int) -> Dictionary:
+	if stroke_id <= 0:
+		return {"ok": false, "changed": false}
+	var strokes: Dictionary = state.get("strokes", {})
+	if strokes.has(str(stroke_id)):
+		return {"ok": true, "changed": false, "stroke": stroke_id}
+	strokes[str(stroke_id)] = {"combo": 0, "points": 0, "fruits": 0, "bomb": false}
+	state.strokes = strokes
+	state.nextStrokeId = maxi(int(state.get("nextStrokeId", 1)), stroke_id + 1)
+	return {"ok": true, "changed": true, "stroke": stroke_id}
+
+
+func _end_stroke(stroke_id: int) -> Dictionary:
+	var stroke := _stroke(stroke_id)
+	if stroke.is_empty():
+		return {"ok": false, "changed": false}
+	var count := int(stroke.get("fruits", 0))
+	var points := int(stroke.get("points", 0))
+	var combo := int(stroke.get("combo", 0))
+	var hit_bomb := bool(stroke.get("bomb", false))
+	var bonus := 0
+	if not hit_bomb and count >= 2:
+		combo = count
+		bonus = count * (count - 1) * 3
+		state.score = int(state.get("score", 0)) + bonus
+		points += bonus
+		state.strokeChains = int(state.get("strokeChains", 0)) + 1
+	state.bestStrokePoints = maxi(int(state.get("bestStrokePoints", 0)), points)
+	state.maxCombo = maxi(int(state.get("maxCombo", 0)), combo)
+	var strokes: Dictionary = state.get("strokes", {})
+	strokes.erase(str(stroke_id))
+	state.strokes = strokes
+	var active_combo := 0
+	for value in strokes.values():
+		if value is Dictionary:
+			active_combo = maxi(active_combo, int(value.get("combo", 0)))
+	state.combo = active_combo
+	state.lastSliceAt = float(state.get("elapsed", 0.0))
+	if not hit_bomb and count >= 2:
+		_evaluate_goal()
+	_evaluate_goal()
+	var event := {
+		"type": "stroke_end", "stroke": stroke_id, "combo": combo,
+		"count": count, "points": points, "bonus": bonus, "bomb": hit_bomb,
+	}
+	_add_event(event)
+	_check_mission([event])
+	return {"ok": true, "changed": true, "event": event}
+
+
+func cancel_strokes() -> void:
+	state.strokes = {}
+	state.combo = 0
+
+
+func _evaluate_goal() -> void:
+	var wave := current_wave()
+	if wave.is_empty() or bool(state.get("goalComplete", false)):
+		return
+	var complete := false
+	if wave.has("targetSlices"):
+		complete = int(state.get("waveSliced", 0)) >= int(wave.targetSlices)
+	elif wave.has("targetStroke"):
+		complete = int(state.get("maxCombo", 0)) >= int(wave.targetStroke)
+	elif wave.has("targetGold"):
+		complete = int(state.get("waveGold", 0)) >= int(wave.targetGold)
+	elif wave.has("targetStrokeChains"):
+		complete = int(state.get("strokeChains", 0)) >= int(wave.targetStrokeChains)
+	if complete:
+		state.goalComplete = true
+		state.waveClearTimer = 0.9
+		_add_event({"type":"wave_clear", "wave":int(state.get("wave", 1)), "name":str(wave.get("name", ""))})
+
+
+func _tick_scripted_practice(delta: float) -> void:
+	if bool(state.get("goalComplete", false)):
+		state.waveClearTimer = maxf(0.0, float(state.get("waveClearTimer", 0.0)) - delta)
+		if float(state.get("waveClearTimer", 0.0)) > 0.0:
+			return
+		var waves: Array = state.get("waves", [])
+		state.completedWaves = int(state.get("completedWaves", 0)) + 1
+		if int(state.get("wave", 1)) >= waves.size():
+			_finish("果园初次丰收完成")
+			return
+		_start_scripted_wave(int(state.get("wave", 1)))
+		return
+	var wave := current_wave()
+	var volleys: Array = wave.get("volleys", [])
+	var index := int(state.get("volleyIndex", 0))
+	var capacity := int(state.get("config", {}).get("maxFruits", MAX_ACTIVE))
+	if index < volleys.size() and float(state.get("waveElapsed", 0.0)) >= float(volleys[index].get("at", 0.0)) and (state.get("fruits", []) as Array).size() + (volleys[index].get("items", []) as Array).size() <= capacity:
+		_spawn_scripted_volley(volleys[index])
+		index += 1
+		state.volleyIndex = index
+	if not bool(state.get("scripted", false)):
+		return
+	if index >= volleys.size() and (state.get("fruits", []) as Array).is_empty() and (state.get("warnings", []) as Array).is_empty():
+		_add_event({"type":"retry_wave", "message":"没关系，再跟着果香试一次。"})
+		_start_scripted_wave(int(state.get("wave", 1)) - 1)
+
+
+func _start_scripted_wave(index: int) -> void:
+	var waves: Array = state.get("waves", [])
+	if waves.is_empty():
+		return
+	var safe_index := clampi(index, 0, waves.size() - 1)
+	var wave: Dictionary = waves[safe_index]
+	state.wave = safe_index + 1
+	state.waveElapsed = 0.0
+	state.waveSliced = 0
+	state.waveGold = 0
+	state.volleyIndex = 0
+	state.waveSpawned = 0
+	state.waveClearTimer = 0.0
+	state.goalComplete = false
+	state.fruits = []
+	state.warnings = []
+	cancel_strokes()
+	state.stageIndex = _stage_index_for_wave(safe_index)
+	_add_event({"type":"wave", "wave":state.wave, "stage":state.stageIndex, "name":str(wave.get("name", "")), "goal":str(wave.get("goal", "")), "announcement":str(wave.get("announcement", ""))})
+
+
+func _spawn_initial_wave() -> void:
+	var wave := current_wave()
+	var volleys: Array = wave.get("volleys", [])
+	if volleys.is_empty():
+		return
+	_spawn_scripted_volley(volleys[0])
+	state.volleyIndex = 1
+
+
+func current_wave() -> Dictionary:
+	var waves: Array = state.get("waves", [])
+	var index := clampi(int(state.get("wave", 1)) - 1, 0, maxi(0, waves.size() - 1))
+	return waves[index] if not waves.is_empty() and waves[index] is Dictionary else {}
+
+
+func _stage_index_for_wave(index: int) -> int:
+	var waves: Array = state.get("waves", [])
+	var stages: Array = state.get("stages", [])
+	if index < 0 or index >= waves.size():
+		return 0
+	for stage_index in stages.size():
+		if str(stages[stage_index].get("id", "")) == str(waves[index].get("stage", "")):
+			return stage_index
+	return index % maxi(1, stages.size())
+
+
+func _spawn_scripted_volley(volley: Dictionary) -> void:
+	for raw in volley.get("items", []):
+		if raw is Dictionary:
+			_spawn_scripted_item(raw)
+	state.volleys = int(state.get("volleys", 0)) + 1
+
+
+func _spawn_scripted_item(item: Dictionary) -> void:
+	var warning_seconds := float(item.get("warning", 0.0))
+	var entry := item.duplicate(true)
+	entry.spawnAt = float(state.get("waveElapsed", 0.0)) + warning_seconds
+	if warning_seconds > 0.0:
+		entry.id = "warning-%s-%s" % [int(state.get("wave", 1)), int(state.get("launchIndex", 0))]
+		state.warnings.append(entry)
+		state.launchIndex = int(state.get("launchIndex", 0)) + 1
+		_add_event({"type":"warning", "special":str(entry.get("special", "")), "x":float(entry.get("startX", 0.5)), "y":0.92, "seconds":warning_seconds})
+	else:
+		_launch_scripted_item(entry)
+
+
+func _update_warnings() -> void:
+	var remaining: Array = []
+	for warning in state.get("warnings", []):
+		if float(state.get("waveElapsed", 0.0)) >= float(warning.get("spawnAt", INF)):
+			_launch_scripted_item(warning)
+		else:
+			remaining.append(warning)
+	state.warnings = remaining
+
+
+func _launch_scripted_item(item: Dictionary) -> void:
+	var palette: Array = state.get("palette", [])
+	var kind := str(item.get("fruit", "apple"))
+	var special := str(item.get("special", ""))
+	if kind == "bomb":
+		kind = "orange"
+		special = "bomb"
+	var fruit := _fruit_for_kind(palette, kind)
+	if fruit.is_empty():
+		return
+	if special in ["frost", "magnet", "blade"]:
+		var catalog: Dictionary = state.get("skillCatalog", {})
+		fruit.merge(catalog.get(special, {}), true)
+	var start := Vector2(clampf(float(item.get("startX", 0.5)), -0.04, 1.04), clampf(float(item.get("startY", 1.04)), 0.94, 1.10))
+	var target_x := clampf(float(item.get("targetX", 0.5)), 0.06, 0.94)
+	var apex_y := clampf(float(item.get("apexY", 0.25)), 0.08, 0.46)
+	var gravity := clampf(float(item.get("gravity", state.get("config", {}).get("gravity", GRAVITY))), 1.0, 3.2)
+	var apex_time := sqrt(2.0 * maxf(0.30, start.y - apex_y) / gravity)
+	var radius := float(state.get("config", {}).get("fruitRadius", DEFAULT_FRUIT_RADIUS)) * _fruit_size_factor(kind)
+	if special == "bomb":
+		radius = float(state.get("config", {}).get("bombRadius", BOMB_RADIUS))
+	elif special == "bonus":
+		radius = float(state.get("config", {}).get("bonusRadius", radius))
+	state.fruits.append({
+		"id":"fruit-%s-%s" % [int(state.get("spawned", 0)), int(state.get("wave", 1))],
+		"kind":kind, "name":str(fruit.get("name", "水果")),
+		"color":str(fruit.get("color", "#d9534f")), "flesh":str(fruit.get("flesh", "#ffe0b8")),
+		"leaf":str(fruit.get("leaf", "#4f8248")), "shape":str(fruit.get("shape", "apple")),
+		"special":special, "x":start.x, "y":start.y,
+		"vx":(target_x - start.x) / maxf(0.28, apex_time), "vy":-gravity * apex_time,
+		"gravity":gravity, "radius":radius, "rotation":float(item.get("rotation", 0.0)),
+		"spin":float(item.get("spin", 0.32)), "spawnPoint":"scripted", "targetX":target_x, "apexY":apex_y,
+	})
+	state.spawned = int(state.get("spawned", 0)) + 1
+	state.waveSpawned = int(state.get("waveSpawned", 0)) + 1
+	_add_event({"type":"launch", "special":special, "x":start.x, "y":start.y})
 
 
 func _add_event(event: Dictionary) -> void:
@@ -439,6 +719,7 @@ func _spawn_one() -> void:
 		var fallback_fruit: Variant = palette[random.generator.randi_range(0, palette.size() - 1)]
 		fruit = fallback_fruit if fallback_fruit is Dictionary else {}
 	var special := ""
+		var special := ""
 	var closing := mode == "challenge" and bool(state.get("closing", false))
 	if mode == "challenge":
 		var bomb_chance := 0.0 if closing else clampf(float(config.get("bombChance", 0.0)), 0.0, 1.0)
@@ -469,7 +750,7 @@ func _spawn_one() -> void:
 		radius = float(config.get("bombRadius", BOMB_RADIUS))
 	elif special == "bonus":
 		radius = float(config.get("bonusRadius", base_radius))
-	state.fruits.append({
+	var fruit_state := {
 		"id": "fruit-%s-%s" % [str(state.get("spawned", 0)), str(state.get("wave", 1))],
 		"kind": str(fruit.get("id", "apple")),
 		"name": str(fruit.get("name", "水果")),
@@ -489,7 +770,18 @@ func _spawn_one() -> void:
 		"spawnPoint": str(launch.name),
 		"targetX": target_x,
 		"apexY": apex_y,
-	})
+	}
+	if special == "bomb" and not bool(state.get("scripted", false)):
+		state.warnings.append({
+			"special":"bomb", "startX":start.x, "startY":start.y,
+			"targetX":target_x, "apexY":apex_y, "gravity":gravity,
+			"fruit":kind, "spawnAt":float(state.get("waveElapsed", 0.0)) + 1.0,
+		})
+		_add_event({"type":"warning", "special":"bomb", "x":start.x, "y":0.92, "seconds":1.0})
+		state.launchIndex = int(state.get("launchIndex", 0)) + 1
+		_sync_rng_state()
+		return
+	state.fruits.append(fruit_state)
 	state.launchIndex = int(state.get("launchIndex", 0)) + 1
 	state.spawned = int(state.get("spawned", 0)) + 1
 	state.waveSpawned = int(state.get("waveSpawned", 0)) + 1
@@ -499,7 +791,10 @@ func _spawn_one() -> void:
 
 func _apply_skill(kind: String) -> void:
 	state.skill = kind
-	state.skillUntil = float(state.get("elapsed", 0.0)) + DEFAULT_SKILL_DURATION
+	var catalog: Dictionary = state.get("skillCatalog", {})
+	var definition: Dictionary = catalog.get(kind, {})
+	var duration := float(definition.get("duration", DEFAULT_SKILL_DURATION)) if not definition.is_empty() else DEFAULT_SKILL_DURATION
+	state.skillUntil = float(state.get("elapsed", 0.0)) + duration
 	_add_event({"type":"skill_start", "skill":kind})
 
 
@@ -702,6 +997,83 @@ func _sanitize_stages(value: Variant) -> Array:
 	return result
 
 
+func _sanitize_special_fruits(value: Variant) -> Dictionary:
+	var result := {}
+	if not value is Array:
+		return result
+	for raw in value:
+		if not raw is Dictionary or not str(raw.get("id", "")) in ["frost", "magnet", "blade"]:
+			continue
+		result[str(raw.id)] = {
+			"color": str(raw.get("color", "#8fd7e8")),
+			"flesh": str(raw.get("flesh", "#e8fbff")),
+			"leaf": str(raw.get("leaf", "#4d8fa3")),
+			"shape": str(raw.get("shape", "kiwi")),
+			"duration": clampf(float(raw.get("duration", DEFAULT_SKILL_DURATION)), 1.0, 8.0),
+		}
+	return result
+
+
+func _sanitize_waves(value: Variant, palette: Array, stages: Array) -> Array:
+	var result: Array = []
+	if not value is Array:
+		return result
+	var fruit_ids := {}
+	var stage_ids := {}
+	for fruit in palette:
+		fruit_ids[str(fruit.get("id", ""))] = true
+	for stage in stages:
+		stage_ids[str(stage.get("id", ""))] = true
+	for raw in value:
+		if not raw is Dictionary or result.size() >= 12:
+			continue
+		var identifier := str(raw.get("id", "")).strip_edges()
+		var volleys_value: Variant = raw.get("volleys", [])
+		if identifier.is_empty() or not volleys_value is Array or volleys_value.is_empty():
+			continue
+		var goals := 0
+		var wave := {
+			"id":identifier, "name":str(raw.get("name", identifier)),
+			"goal":str(raw.get("goal", "切开水果")), "stage":str(raw.get("stage", "orchard")),
+			"announcement":str(raw.get("announcement", "")), "volleys":[],
+		}
+		for goal in ["targetSlices", "targetStroke", "targetGold", "targetStrokeChains"]:
+			if raw.has(goal) and int(raw.get(goal, 0)) > 0:
+				wave[goal] = clampi(int(raw.get(goal, 1)), 1, 60)
+				goals += 1
+		if goals != 1 or not stage_ids.has(str(wave.stage)):
+			continue
+		var valid := true
+		for entry in volleys_value:
+			if not entry is Dictionary or not entry.get("items", []) is Array or (entry.items as Array).is_empty():
+				valid = false
+				break
+			var volley := {"at":clampf(float(entry.get("at", 0.0)), 0.0, 90.0), "items":[]}
+			for item in entry.items:
+				if not item is Dictionary or not (fruit_ids.has(str(item.get("fruit", ""))) or str(item.get("fruit", "")) == "bomb"):
+					valid = false
+					break
+				var special := str(item.get("special", ""))
+				if special not in ["", "bomb", "bonus", "frost", "magnet", "blade"] or str(item.get("fruit", "")) == "bomb" and special != "bomb":
+					valid = false
+					break
+				volley.items.append({
+					"fruit":str(item.get("fruit", "apple")), "special":special,
+					"startX":clampf(float(item.get("startX", 0.5)), -0.04, 1.04),
+					"startY":clampf(float(item.get("startY", 1.04)), 0.94, 1.10),
+					"targetX":clampf(float(item.get("targetX", 0.5)), 0.06, 0.94),
+					"apexY":clampf(float(item.get("apexY", 0.25)), 0.08, 0.46),
+					"gravity":clampf(float(item.get("gravity", 1.56)), 1.0, 3.2),
+					"warning":clampf(float(item.get("warning", 0.0)), 0.0, 2.0),
+				})
+			if not valid:
+				break
+			wave.volleys.append(volley)
+		if valid:
+			result.append(wave)
+	return result
+
+
 func _sanitize_config(value: Variant, difficulty: String, specials: Dictionary = {}, mode: String = "practice") -> Dictionary:
 	var source: Dictionary = value if value is Dictionary else {}
 	var bomb_special: Variant = specials.get("bomb", {})
@@ -883,7 +1255,7 @@ func _valid_fruits(value: Variant, palette: Array, mode: String, config: Diction
 		var special := str(fruit.special)
 		if not special in ["", "bomb", "bonus", "frost", "magnet", "blade"]:
 			return false
-		if mode == "practice" and not special.is_empty():
+		if mode == "practice" and not special.is_empty() and bool(state.get("legacyMode", false)):
 			return false
 		var x := float(fruit.x)
 		var y := float(fruit.y)
@@ -930,7 +1302,7 @@ func snapshot() -> Dictionary:
 
 
 func restore(value: Dictionary) -> bool:
-	if not value is Dictionary or int(value.get("snapshotVersion", 0)) != VERSION:
+	if not value is Dictionary or not int(value.get("snapshotVersion", 0)) in [2, VERSION]:
 		return false
 	if str(value.get("gameId", "")) != "fruit_slice":
 		return false
@@ -981,7 +1353,7 @@ func restore(value: Dictionary) -> bool:
 	var last_slice := float(last_slice_value)
 	if last_slice >= 0.0 and last_slice > float(state.elapsed) + 0.05:
 		return _reject_restore()
-	if int(state.combo) > 0 and (
+	if int(state.combo) > 0 and not bool(state.get("scripted", false)) and (
 		last_slice < 0.0
 		or float(state.elapsed) - last_slice > float(config.comboWindow) + 0.05
 	):
@@ -994,7 +1366,10 @@ func restore(value: Dictionary) -> bool:
 	var waves := int(config.practiceWaves)
 	var total := int(config.practiceFruits)
 	var per_wave := maxi(1, int(ceil(float(total) / float(waves))))
-	if mode == "practice":
+	if bool(state.get("scripted", false)):
+		if int(state.wave) < 1 or int(state.wave) > (state.get("waves", []) as Array).size():
+			return _reject_restore()
+	elif mode == "practice":
 		if int(state.wave) < 1 or int(state.wave) > waves or int(state.waveSpawned) > per_wave:
 			return _reject_restore()
 	else:
@@ -1003,10 +1378,12 @@ func restore(value: Dictionary) -> bool:
 			return _reject_restore()
 	if not state.get("closing", false) is bool:
 		return _reject_restore()
-	if mode == "practice" and int(state.spawned) > total:
+	if mode == "practice" and not bool(state.get("scripted", false)) and int(state.spawned) > total:
 		return _reject_restore()
 	var fruits_value: Variant = state.get("fruits", [])
 	if not _valid_fruits(fruits_value, palette, mode, config):
+		return _reject_restore()
+	if bool(state.get("scripted", false)):
 		return _reject_restore()
 	var queue_value: Variant = state.get("spawnQueue", [])
 	if state.has("spawnQueue") and not _spawn_queue_is_valid(queue_value, palette, mode):
@@ -1025,10 +1402,11 @@ func restore(value: Dictionary) -> bool:
 	state.combo = clampi(int(state.combo), 0, int(state.maxCombo))
 	state.spawned = maxi(0, int(state.spawned))
 	if mode == "practice":
-		state.wave = clampi(int(state.wave), 1, waves)
-		state.waveSpawned = clampi(int(state.waveSpawned), 0, per_wave)
+		state.wave = clampi(int(state.wave), 1, (state.get("waves", []) as Array).size() if bool(state.get("scripted", false)) else waves)
+		state.waveSpawned = maxi(0, int(state.waveSpawned)) if bool(state.get("scripted", false)) else clampi(int(state.waveSpawned), 0, per_wave)
 	else:
-		state.waveSpawned = maxi(0, int(state.waveSpawned))
+		if not bool(state.get("scripted", false)):
+			state.waveSpawned = maxi(0, int(state.waveSpawned))
 	state.launchIndex = maxi(0, int(state.get("launchIndex", 0)))
 	state.volleys = maxi(0, int(state.get("volleys", 0)))
 	state.closing = bool(state.get("closing", false))
@@ -1044,6 +1422,9 @@ func restore(value: Dictionary) -> bool:
 	)
 	if needs_more and queue_array.is_empty():
 		_ensure_spawn_queue(10)
+	if bool(state.get("scripted", false)):
+		state.strokes = {}
+		state.combo = 0
 	_sync_rng_state()
 	return true
 

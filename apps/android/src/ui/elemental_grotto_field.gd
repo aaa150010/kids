@@ -61,13 +61,15 @@ func consume_events(events: Array) -> void:
 		var kind := str(event.get("type", ""))
 		if kind in ["drop", "room_start"]:
 			cancel_gesture()
-		if kind in ["gem", "drop", "switch", "room", "room_retry", "room_start", "plate", "gate", "land"]:
+		if kind in ["gem", "drop", "switch", "room", "room_retry", "room_start", "plate", "gate", "gate_close", "land", "bump"]:
 			var at := _world_position(float(event.get("x", 0.5)), float(event.get("y", 0.5)))
 			_add_effect(kind, at, 0.55, _event_color(kind))
 			if kind in ["gem", "plate"]:
 				SfxMap.play(&"success")
 			elif kind == "gate":
 				SfxMap.play(&"win")
+			elif kind in ["gate_close", "bump"]:
+				SfxMap.play(&"tap")
 			elif kind == "drop":
 				SfxMap.play(&"error")
 			elif kind == "room":
@@ -137,9 +139,17 @@ func _draw_world() -> void:
 	for raw in level.get("platforms", []):
 		if raw is Dictionary:
 			var rect := _normalized_rect(raw)
+			var one_way := bool(raw.get("oneWay", false))
 			draw_rect(Rect2(rect.position + Vector2(0, 7), rect.size), Color(0.01, 0.02, 0.03, 0.34))
-			draw_style_box(PlaygroundUI.style(Color("#1b2630", 0.95), 5, Color("#a47755"), 2), rect)
+			draw_style_box(PlaygroundUI.style(Color("#263b45", 0.76) if one_way else Color("#1b2630", 0.95), 5, Color("#93c6cc") if one_way else Color("#a47755"), 2), rect)
 			draw_rect(Rect2(rect.position + Vector2(4, 3), Vector2(maxf(1.0, rect.size.x - 8), 3)), Color("#f2cf91", 0.38))
+			if one_way:
+				for marker in range(1, maxi(2, int(rect.size.x / 30.0))):
+					var x := rect.position.x + float(marker) * 30.0
+					if x > rect.end.x - 8.0:
+						continue
+					draw_line(Vector2(x - 5, rect.end.y - 6), Vector2(x, rect.end.y - 11), Color("#bce5e2", 0.72), 2.0, true)
+					draw_line(Vector2(x, rect.end.y - 11), Vector2(x + 5, rect.end.y - 6), Color("#bce5e2", 0.72), 2.0, true)
 	for raw in level.get("hazards", []):
 		if not raw is Dictionary:
 			continue
@@ -208,6 +218,7 @@ func _draw_gate_circuits(level: Dictionary) -> void:
 	for gate in level.get("gates", []):
 		var rect := _normalized_rect(gate)
 		var is_open := bool(opened.get(str(gate.id), false))
+		var waiting_clear := not is_open and engine.is_gate_waiting_to_close(str(gate.id))
 		for plate_id in gate.get("plates", []):
 			var plate: Dictionary = plates_by_id.get(str(plate_id), {})
 			if plate.is_empty():
@@ -219,10 +230,11 @@ func _draw_gate_circuits(level: Dictionary) -> void:
 		if is_open:
 			draw_style_box(PlaygroundUI.style(Color("#aaf0e2"), 4), Rect2(rect.position, Vector2(rect.size.x, 10.0)))
 			continue
-		draw_style_box(PlaygroundUI.style(Color("#514364"), 6, Color("#af91c8"), 2), rect)
+		var gate_tint := Color("#e5ba70") if waiting_clear else Color("#af91c8")
+		draw_style_box(PlaygroundUI.style(Color("#514364"), 6, gate_tint, 2), rect)
 		for index in 5:
 			var y := rect.position.y + rect.size.y * (float(index) + 0.5) / 5.0
-			draw_line(Vector2(rect.position.x + 5.0, y), Vector2(rect.end.x - 5.0, y), Color("#baa4ce"), 2.5, true)
+			draw_line(Vector2(rect.position.x + 5.0, y), Vector2(rect.end.x - 5.0, y), gate_tint, 2.5, true)
 	for plate in level.get("plates", []):
 		var point := _world_position(float(plate.x), float(plate.y))
 		var tint := Color("#ef8e47") if str(plate.kind) == "fire" else Color("#65c4e6") if str(plate.kind) == "water" else Color("#e9ca55")
@@ -272,6 +284,7 @@ func _gui_input(event: InputEvent) -> void:
 			_release_button(event.index)
 		accept_event()
 	elif event is InputEventScreenDrag:
+		_last_touch_msec = Time.get_ticks_msec()
 		_move_pointer(event.index, event.position)
 		accept_event()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -296,6 +309,8 @@ func _press_button(identifier: int, position: Vector2) -> void:
 		var key_text := str(key)
 		if key_text == "switch":
 			_pointers.clear()
+			action_requested.emit({"type": "jump_release", "player": 0})
+			action_requested.emit({"type": "jump_release", "player": 1})
 			action_requested.emit({"type": "switch"})
 			queue_redraw()
 			return
@@ -341,6 +356,8 @@ func _release_button(identifier: int) -> void:
 			if int(other.get("player", -1)) == player and not is_zero_approx(float(other.get("axis", 0.0))):
 				axis = float(other.axis)
 		action_requested.emit({"type": "axis", "player": player, "axis": axis})
+	elif str(pointer.get("button", "")).ends_with("_jump"):
+		action_requested.emit({"type": "jump_release", "player": player})
 	queue_redraw()
 
 

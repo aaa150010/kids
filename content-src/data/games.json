@@ -1510,6 +1510,15 @@
     ],
     "modes": [
       {
+        "id": "adventure",
+        "name": "花园闯关",
+        "player_range": [
+          1,
+          1
+        ],
+        "description": "8 座递进样关：目标、步数、果酱、礼盒和特殊糖组合"
+      },
+      {
         "id": "arcade",
         "name": "街机挑战",
         "player_range": [1, 1],
