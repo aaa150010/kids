@@ -1,10 +1,12 @@
 {
-  "version": 1,
+  "version": 2,
   "arenas": [
     {
       "id": "bamboo-yard",
       "title": "竹影练武场",
       "band": "easy",
+      "cpuSkill": 0.48,
+      "knockback": 0.075,
       "timeSeconds": 60,
       "maxHp": 3,
       "moveSpeed": 0.23,
@@ -19,6 +21,8 @@
       "id": "lantern-ring",
       "title": "灯笼回旋场",
       "band": "normal",
+      "cpuSkill": 0.70,
+      "knockback": 0.10,
       "timeSeconds": 52,
       "maxHp": 3,
       "moveSpeed": 0.30,
@@ -35,6 +39,8 @@
       "id": "storm-stage",
       "title": "风雷决胜场",
       "band": "challenge",
+      "cpuSkill": 0.88,
+      "knockback": 0.13,
       "timeSeconds": 46,
       "maxHp": 4,
       "moveSpeed": 0.36,

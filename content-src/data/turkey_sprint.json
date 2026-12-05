@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "title": "火鸡快跑",
   "stages": [
     {
@@ -7,11 +7,21 @@
       "distance": 42,
       "baseSpeed": 2.25,
       "interval": 1.05,
+      "title": "跟紧玉米线",
+      "objective": "先练习换道，再跳过矮栏",
+      "chaseSeconds": 6,
       "patterns": [
         {"kind": "fence", "lane": 1},
         {"kind": "branch", "lane": 0},
         {"kind": "fence", "lane": 2},
         {"kind": "branch", "lane": 1}
+      ],
+      "segments": [
+        {"at":1.0,"items":[{"kind":"fence","lane":1}]},
+        {"at":8.0,"items":[{"kind":"corn","lane":0},{"kind":"corn","lane":1},{"kind":"corn","lane":2}]},
+        {"at":15.0,"items":[{"kind":"fence","lane":0},{"kind":"corn","lane":1}]},
+        {"at":22.0,"items":[{"kind":"branch","lane":2},{"kind":"corn","lane":0}]},
+        {"at":30.0,"items":[{"kind":"fence","lane":0},{"kind":"fence","lane":2},{"kind":"corn","lane":1}]}
       ]
     },
     {
@@ -24,6 +34,17 @@
         {"kind": "branch", "lane": 2},
         {"kind": "fence", "lane": 1},
         {"kind": "branch", "lane": 0}
+      ],
+      "title": "追逐南瓜车",
+      "objective": "收集玉米拉开追逐，选择安全路或奖励路",
+      "chaseSeconds": 5,
+      "segments": [
+        {"at":1.0,"items":[{"kind":"branch","lane":0},{"kind":"fence","lane":2}]},
+        {"at":9.0,"items":[{"kind":"fence","lane":1},{"kind":"corn","lane":2},{"kind":"corn","lane":0,"value":18}]},
+        {"at":18.0,"items":[{"kind":"fence","lane":0},{"kind":"fence","lane":1},{"kind":"corn","lane":2,"value":24},{"kind":"boost","lane":2}]},
+        {"at":27.0,"items":[{"kind":"branch","lane":2},{"kind":"corn","lane":0},{"kind":"corn","lane":1}]},
+        {"at":36.0,"items":[{"kind":"fence","lane":0},{"kind":"branch","lane":1},{"kind":"corn","lane":2,"value":24}]},
+        {"at":45.0,"items":[{"kind":"fence","lane":0},{"kind":"fence","lane":2},{"kind":"corn","lane":1,"value":30}]}
       ]
     },
     {
@@ -37,6 +58,19 @@
         {"kind": "branch", "lane": 0},
         {"kind": "fence", "lane": 1},
         {"kind": "branch", "lane": 2}
+      ],
+      "title": "风车急转弯",
+      "objective": "组合障碍后选择冲刺或稳妥换道",
+      "chaseSeconds": 4,
+      "segments": [
+        {"at":1.0,"items":[{"kind":"branch","lane":1},{"kind":"fence","lane":2}]},
+        {"at":8.0,"items":[{"kind":"fence","lane":0},{"kind":"branch","lane":2},{"kind":"corn","lane":1}]},
+        {"at":15.0,"items":[{"kind":"fence","lane":0},{"kind":"fence","lane":1},{"kind":"corn","lane":2,"value":24},{"kind":"boost","lane":2}]},
+        {"at":22.0,"items":[{"kind":"branch","lane":2},{"kind":"fence","lane":1},{"kind":"corn","lane":0}]},
+        {"at":29.0,"items":[{"kind":"fence","lane":0},{"kind":"branch","lane":1},{"kind":"fence","lane":2},{"kind":"corn","lane":1,"height":0.30,"value":30}]},
+        {"at":36.0,"items":[{"kind":"branch","lane":0},{"kind":"branch","lane":2},{"kind":"corn","lane":1},{"kind":"boost","lane":1}]},
+        {"at":43.0,"items":[{"kind":"fence","lane":1},{"kind":"corn","lane":0,"value":30},{"kind":"corn","lane":2,"value":30}]},
+        {"at":52.0,"items":[{"kind":"fence","lane":0},{"kind":"fence","lane":2},{"kind":"corn","lane":1,"value":36}]}
       ]
     },
     {

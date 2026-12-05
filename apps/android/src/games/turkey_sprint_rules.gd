@@ -5,7 +5,7 @@ extends GameSession
 ## 具体关卡、角色、构图与节奏由本项目原创。
 ## 三车道输入和节拍生成参考 godot-demo-projects（MIT）的输入/2D 示例。
 
-const VERSION := 1
+const VERSION := 2
 const MODE := "arcade"
 const LANES := 3
 const EVENT_LIMIT := 48
@@ -50,6 +50,17 @@ func create_session(context: Dictionary) -> Dictionary:
 		"stageIndex": 0,
 		"stageClearTimer": 0.0,
 		"lane": 1,
+		"lanePosition": 1.0,
+		"targetLane": 1,
+		"jumpHeight": 0.0,
+		"jumpVelocity": 0.0,
+		"jumpHeld": false,
+		"jumpAge": 0.0,
+		"sliding": false,
+		"boostCharge": 1.0,
+		"chaseGap": 1.0,
+		"safeChoices": 0,
+		"bonusChoices": 0,
 		"jumpTime": 0.0,
 		"slideTime": 0.0,
 		"boostTime": 0.0,
@@ -78,18 +89,18 @@ func handle_input(action: Dictionary) -> Dictionary:
 		return {"ok": false, "changed": false}
 	match str(action.get("type", "")):
 		"left":
-			var previous := int(state.get("lane", 1))
-			state.lane = maxi(0, previous - 1)
-			return {"ok": state.lane != previous, "changed": state.lane != previous}
+			return _change_lane(-1)
 		"right":
-			var previous := int(state.get("lane", 1))
-			state.lane = mini(LANES - 1, previous + 1)
-			return {"ok": state.lane != previous, "changed": state.lane != previous}
+			return _change_lane(1)
 		"jump":
-			if float(state.get("jumpTime", 0.0)) > 0.0:
+			if float(state.get("jumpHeight", 0.0)) > 0.005 or bool(state.get("sliding", false)):
 				return {"ok": false, "changed": false}
-			state.jumpTime = 0.72
+			state.jumpHeight = 0.001
+			state.jumpVelocity = 0.92
+			state.jumpAge = 0.0
+			state.jumpHeld = true
 			state.slideTime = 0.0
+			state.sliding = false
 			_add_event({"type": "jump", "lane": int(state.get("lane", 1)), "x": 0.5, "y": 0.78})
 			return {"ok": true, "changed": true}
 		"slide":
@@ -97,15 +108,46 @@ func handle_input(action: Dictionary) -> Dictionary:
 				return {"ok": false, "changed": false}
 			state.slideTime = 0.68
 			state.jumpTime = 0.0
+			state.jumpHeight = 0.0
+			state.jumpVelocity = 0.0
+			state.jumpHeld = false
+			state.sliding = true
 			_add_event({"type": "slide", "lane": int(state.get("lane", 1)), "x": 0.5, "y": 0.78})
 			return {"ok": true, "changed": true}
 		"boost":
-			if float(state.get("boostTime", 0.0)) > 0.0:
+			if float(state.get("boostTime", 0.0)) > 0.0 or float(state.get("boostCharge", 1.0)) < 0.34:
 				return {"ok": false, "changed": false}
 			state.boostTime = 1.0
+			state.boostCharge = float(state.get("boostCharge", 1.0)) - 0.34
 			_add_event({"type": "boost", "lane": int(state.get("lane", 1)), "x": 0.5, "y": 0.78})
 			return {"ok": true, "changed": true}
 	return {"ok": false, "changed": false}
+
+
+func _change_lane(direction: int) -> Dictionary:
+	var previous := int(state.get("targetLane", state.get("lane", 1)))
+	var target := clampi(previous + direction, 0, LANES - 1)
+	state.targetLane = target
+	_add_event({"type":"lane_change", "lane":target})
+	return {"ok": target != previous, "changed": target != previous}
+
+
+func _update_runner(step: float) -> void:
+	state.lanePosition = move_toward(float(state.get("lanePosition", 1.0)), float(state.get("targetLane", 1)), step * 7.5)
+	state.lane = clampi(roundi(float(state.lanePosition)), 0, LANES - 1)
+	state.jumpTime = maxf(0.0, float(state.get("jumpTime", 0.0)) - step)
+	if float(state.get("jumpHeight", 0.0)) > 0.0 or float(state.get("jumpVelocity", 0.0)) > 0.0:
+		state.jumpAge = float(state.get("jumpAge", 0.0)) + step
+		var gravity := 3.35 if not bool(state.get("jumpHeld", false)) or float(state.get("jumpVelocity", 0.0)) < 0.15 else 2.20
+		state.jumpVelocity = float(state.get("jumpVelocity", 0.0)) - gravity * step
+		state.jumpHeight = float(state.get("jumpHeight", 0.0)) + float(state.get("jumpVelocity", 0.0)) * step
+		if float(state.get("jumpHeight", 0.0)) <= 0.0:
+			state.jumpHeight = 0.0
+			state.jumpVelocity = 0.0
+			state.jumpTime = 0.0
+			state.jumpHeld = false
+			_add_event({"type":"land", "lane":int(state.get("lane", 1)), "x":0.5, "y":0.78})
+	state.sliding = float(state.get("slideTime", 0.0)) > 0.0
 
 
 func tick(delta: float) -> bool:
@@ -125,6 +167,8 @@ func tick(delta: float) -> bool:
 	state.slideTime = maxf(0.0, float(state.get("slideTime", 0.0)) - step)
 	state.boostTime = maxf(0.0, float(state.get("boostTime", 0.0)) - step)
 	state.invulnerable = maxf(0.0, float(state.get("invulnerable", 0.0)) - step)
+	state.boostCharge = minf(1.0, float(state.get("boostCharge", 1.0)) + step * 0.045)
+	_update_runner(step)
 	var stage := _stage()
 	var base_speed := maxf(1.0, float(stage.get("baseSpeed", 1.8)))
 	var speed_scale := clampf(float(GameTuning.value("turkey_sprint", str(state.get("difficulty", "normal")), "startSpeed", 1.0)), 0.68, 1.40)
@@ -135,6 +179,15 @@ func tick(delta: float) -> bool:
 	var moved := speed * step
 	state.distance = float(state.get("distance", 0.0)) + moved
 	state.totalDistance = float(state.get("totalDistance", 0.0)) + moved
+	var chase_seconds := float(stage.get("chaseSeconds", 6.0))
+	state.chaseGap = maxf(0.18, float(state.get("chaseGap", 1.0)) - step / maxf(2.0, chase_seconds))
+	if float(state.get("boostTime", 0.0)) > 0.0:
+		state.chaseGap = minf(1.0, float(state.get("chaseGap", 1.0)) + step * 0.18)
+	if float(state.get("chaseGap", 1.0)) <= 0.19 and float(state.get("invulnerable", 0.0)) <= 0.0:
+		state.hearts = maxi(0, int(state.get("hearts", 3)) - 1)
+		state.chaseGap = 0.62
+		state.invulnerable = 2.5
+		_add_event({"type":"chase_hit", "lane":int(state.get("lane", 1)), "x":0.5, "y":0.77})
 	_spawn_pattern(step)
 	_move_objects(moved)
 	_check_objects()
@@ -186,6 +239,21 @@ func _spawn_pattern(delta: float) -> void:
 	var stage := _stage()
 	if stage.is_empty():
 		return
+	var segments_value: Variant = stage.get("segments", [])
+	if segments_value is Array and not segments_value.is_empty():
+		var distance := float(state.get("distance", 0.0))
+		var index := int(state.get("patternIndex", 0))
+		while index < segments_value.size() and distance >= float(segments_value[index].get("at", 0.0)):
+			var segment: Dictionary = segments_value[index]
+			var objects: Array = state.get("obstacles", [])
+			for item in segment.get("items", []):
+				if item is Dictionary:
+					objects.append(_make_route_item(item, index))
+			state.obstacles = objects
+			index += 1
+		state.patternIndex = index
+		state.spawnClock = 0.5
+		return
 	var interval := maxf(0.34, float(stage.get("interval", 0.95)))
 	var start_speed := clampf(float(GameTuning.value("turkey_sprint", str(state.get("difficulty", "normal")), "startSpeed", 1.0)), 0.68, 1.40)
 	interval *= 1.0 / start_speed
@@ -208,6 +276,18 @@ func _spawn_pattern(delta: float) -> void:
 	state.spawnClock = clock
 
 
+func _make_route_item(item: Dictionary, segment_index: int) -> Dictionary:
+	var kind := str(item.get("kind", "fence"))
+	var item_type := str(item.get("type", "obstacle"))
+	if kind in ["corn", "boost"]:
+		item_type = kind
+	return {
+		"id":"route-%s-%s" % [segment_index, (state.get("obstacles", []) as Array).size()],
+		"type":item_type, "kind":kind, "lane":clampi(int(item.get("lane", 1)), 0, 2),
+		"z":1.0, "value":int(item.get("value", 12)), "height":float(item.get("height", 0.0)),
+	}
+
+
 func _move_objects(moved: float) -> void:
 	var objects: Array = state.get("obstacles", []).duplicate(true)
 	var survivors: Array = []
@@ -225,8 +305,9 @@ func _check_objects() -> void:
 	var objects: Array = state.get("obstacles", []).duplicate(true)
 	var survivors: Array = []
 	var lane := int(state.get("lane", 1))
-	var jumping := float(state.get("jumpTime", 0.0)) > 0.0
-	var sliding := float(state.get("slideTime", 0.0)) > 0.0
+	var sliding := bool(state.get("sliding", false))
+	var lane_position := float(state.get("lanePosition", 1.0))
+	var height := float(state.get("jumpHeight", 0.0))
 	for raw in objects:
 		if not raw is Dictionary:
 			continue
@@ -235,16 +316,33 @@ func _check_objects() -> void:
 		if z > 0.10 or z < -0.04:
 			survivors.append(item)
 			continue
-		if int(item.get("lane", -1)) != lane:
+		if absf(float(item.get("lane", -1)) - lane_position) > 0.40:
+			survivors.append(item)
+			continue
+		var item_type := str(item.get("type", ""))
+		if item_type == "boost":
+			state.boostCharge = minf(1.0, float(state.get("boostCharge", 1.0)) + 0.55)
+			state.boostTime = maxf(float(state.get("boostTime", 0.0)), 0.65)
+			state.chaseGap = minf(1.0, float(state.get("chaseGap", 1.0)) + 0.2)
+			_add_event({"type":"boost", "lane":lane, "x":0.5, "y":0.77})
+			continue
+		if item_type == "obstacle" and str(item.get("kind", "")) == "fence" and height > 0.22:
+			item.resolved = true
 			survivors.append(item)
 			continue
 		if str(item.get("type", "")) == "corn":
+			if height + 0.08 < float(item.get("height", 0.0)):
+				survivors.append(item)
+				continue
 			state.coins = int(state.get("coins", 0)) + 1
-			state.score = int(state.get("score", 0)) + 12
-			_add_event({"type": "corn", "lane": lane, "x": 0.5, "y": 0.77})
+			var value := int(item.get("value", 12))
+			state.score = int(state.get("score", 0)) + value
+			state.chaseGap = minf(1.0, float(state.get("chaseGap", 1.0)) + 0.06)
+			state.boostCharge = minf(1.0, float(state.get("boostCharge", 1.0)) + 0.025)
+			_add_event({"type": "corn", "lane": lane, "x": 0.5, "y": 0.77, "value":value})
 			continue
 		var kind := str(item.get("kind", "fence"))
-		var cleared := (kind == "fence" and jumping) or (kind == "branch" and sliding)
+		var cleared := (kind == "fence" and height >= 0.15) or (kind == "branch" and sliding and height <= 0.03)
 		if cleared or float(state.get("invulnerable", 0.0)) > 0.0:
 			state.score = int(state.get("score", 0)) + 8
 			_add_event({"type": "clear", "kind": kind, "lane": lane, "x": 0.5, "y": 0.77})
@@ -252,6 +350,7 @@ func _check_objects() -> void:
 		state.hearts = maxi(0, int(state.get("hearts", 3)) - 1)
 		state.invulnerable = 1.0
 		state.boostTime = 0.0
+		state.chaseGap = maxf(0.18, float(state.get("chaseGap", 1.0)) - 0.22)
 		state.score = maxi(0, int(state.get("score", 0)) - 6)
 		_add_event({"type": "hurt", "kind": kind, "lane": lane, "x": 0.5, "y": 0.77})
 	state.obstacles = survivors
@@ -274,6 +373,14 @@ func _advance_stage() -> void:
 	state.jumpTime = 0.0
 	state.slideTime = 0.0
 	state.invulnerable = 1.0
+	state.lanePosition = 1.0
+	state.targetLane = 1
+	state.lane = 1
+	state.jumpHeight = 0.0
+	state.jumpVelocity = 0.0
+	state.jumpHeld = false
+	state.sliding = false
+	state.chaseGap = 1.0
 	_add_event({"type": "stage", "level": next_index + 1, "x": 0.5, "y": 0.72})
 
 

@@ -1,17 +1,22 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "title": "森林小飞跑",
   "config": {
     "difficulty": {
-      "easy": {"speed": 0.30, "speedRamp": 0.006, "obstacleGap": 0.95, "maxHearts": 4},
-      "normal": {"speed": 0.38, "speedRamp": 0.010, "obstacleGap": 0.78, "maxHearts": 3},
-      "challenge": {"speed": 0.46, "speedRamp": 0.014, "obstacleGap": 0.64, "maxHearts": 3}
+      "easy": {"speed": 0.30, "speedRamp": 0.004, "obstacleGap": 1.02, "maxHearts": 4},
+      "normal": {"speed": 0.36, "speedRamp": 0.006, "obstacleGap": 0.90, "maxHearts": 3},
+      "challenge": {"speed": 0.42, "speedRamp": 0.008, "obstacleGap": 0.78, "maxHearts": 3}
     },
+    "stages": [
+      {"id":"meadow-hop","name":"草坡轻跳","intent":"短按小跳，长按拿高处金币","chunks":["forest-01","forest-05"]},
+      {"id":"fern-slide","name":"蕨叶滑行","intent":"空中下滑取消跳跃，落地接滑铲","chunks":["forest-02","forest-03","forest-04"]},
+      {"id":"canopy-flow","name":"林梢连贯","intent":"在连续矮桩和高枝间切换动作","chunks":["forest-05","forest-04","forest-06"]}
+    ],
     "templates": [
       {
         "id": "forest-01",
-        "obstacles": [{"x": 0.78, "kind": "low"}],
-        "coins": [{"x": 0.45, "y": 0.78}, {"x": 0.70, "y": 0.64}, {"x": 0.86, "y": 0.64}]
+        "obstacles": [{"x": 0.88, "kind": "low"}],
+        "coins": [{"x": 0.45, "y": 0.78}, {"x": 0.84, "y": 0.62}, {"x": 1.02, "y": 0.60}]
       },
       {
         "id": "forest-02",
@@ -26,19 +31,19 @@
       {
         "id": "forest-04",
         "stage": 2,
-        "obstacles": [{"x": 0.78, "kind": "high"}, {"x": 1.42, "kind": "low"}],
+        "obstacles": [{"x": 0.88, "kind": "high"}, {"x": 1.68, "kind": "low"}],
         "coins": [{"x": 0.44, "y": 0.80}, {"x": 0.78, "y": 0.80}, {"x": 1.16, "y": 0.77}, {"x": 1.42, "y": 0.62}]
       },
       {
         "id": "forest-05",
         "stage": 2,
-        "obstacles": [{"x": 0.78, "kind": "low"}, {"x": 1.45, "kind": "low"}],
+        "obstacles": [{"x": 0.88, "kind": "low"}, {"x": 1.62, "kind": "low"}],
         "coins": [{"x": 0.48, "y": 0.78}, {"x": 0.78, "y": 0.64}, {"x": 1.13, "y": 0.77}, {"x": 1.45, "y": 0.64}]
       },
       {
         "id": "forest-06",
         "stage": 3,
-        "obstacles": [{"x": 0.78, "kind": "high"}, {"x": 1.40, "kind": "low"}, {"x": 2.06, "kind": "high"}],
+        "obstacles": [{"x": 0.88, "kind": "high"}, {"x": 1.74, "kind": "low"}, {"x": 2.60, "kind": "high"}],
         "coins": [{"x": 0.46, "y": 0.79}, {"x": 0.78, "y": 0.80}, {"x": 1.40, "y": 0.60}, {"x": 1.74, "y": 0.74}, {"x": 2.06, "y": 0.80}]
       }
     ]

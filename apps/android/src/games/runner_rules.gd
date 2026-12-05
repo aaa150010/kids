@@ -1,7 +1,7 @@
 class_name RunnerRules
 extends GameSession
 
-const VERSION := 2
+const VERSION := 3
 const LOGIC_HZ := 120
 const LOGIC_STEP := 1.0 / float(LOGIC_HZ)
 const PLAYER_X := 0.20
@@ -10,6 +10,8 @@ const GRAVITY := 2.55
 const JUMP_SPEED := -1.02
 const SLIDE_SECONDS := 0.62
 const INPUT_BUFFER := 0.17
+const COYOTE_SECONDS := 0.12
+const JUMP_HOLD_SECONDS := 0.24
 
 var config: Dictionary = {}
 var _accumulator := 0.0
@@ -42,6 +44,12 @@ func create_session(context: Dictionary) -> Dictionary:
 			"maxHearts": int(config.get("maxHearts", 3)),
 			"jumpBuffer": 0.0,
 			"slideBuffer": 0.0,
+			"grounded": true,
+			"coyote": COYOTE_SECONDS,
+			"jumpHeld": false,
+			"jumpAge": 0.0,
+			"fastFall": false,
+			"slideHeld": false,
 		},
 		"objects": [],
 		"distance": 0.0,
@@ -62,6 +70,9 @@ func create_session(context: Dictionary) -> Dictionary:
 		"stage": 1,
 		"stageDistance": 0.0,
 		"stageTarget": 12.0,
+		"courseDistance": 52.0,
+		"completedStages": 0,
+		"courseComplete": false,
 	}, true)
 	_accumulator = 0.0
 	return state
@@ -90,8 +101,17 @@ func handle_input(action: Dictionary) -> Dictionary:
 	match str(action.get("type", "")):
 		"jump":
 			return jump()
+		"jump_release":
+			state.player.jumpHeld = false
+			if float(state.player.get("vy", 0.0)) < -0.28:
+				state.player.vy = float(state.player.vy) * 0.48
+			return {"ok":true, "changed":true}
 		"slide":
 			return slide()
+		"slide_release":
+			state.player.slideHeld = false
+			state.player.slideTimer = minf(float(state.player.get("slideTimer", 0.0)), 0.18)
+			return {"ok":true, "changed":true}
 	return {"ok": false, "changed": false, "message": "这个操作现在不能用"}
 
 
@@ -104,11 +124,20 @@ func jump() -> Dictionary:
 		player.slideBuffer = 0.0
 		state.player = player
 		return {"ok": true, "changed": false, "buffered": true, "message": "落地前会接上这次跳跃"}
+	if not bool(player.get("grounded", true)) and float(player.get("coyote", 0.0)) <= 0.0:
+		player.jumpBuffer = INPUT_BUFFER
+		state.player = player
+		return {"ok":true, "changed":false, "buffered":true}
 	player.jumping = true
 	player.sliding = false
 	player.vy = JUMP_SPEED
 	player.jumpBuffer = 0.0
 	player.slideBuffer = 0.0
+	player.grounded = false
+	player.coyote = 0.0
+	player.jumpHeld = true
+	player.jumpAge = 0.0
+	player.fastFall = false
 	state.player = player
 	return {"ok": true, "changed": true, "event": "jump"}
 
@@ -120,9 +149,12 @@ func slide() -> Dictionary:
 	if bool(player.get("jumping", false)):
 		player.slideBuffer = INPUT_BUFFER
 		player.jumpBuffer = 0.0
+		player.fastFall = true
+		player.vy = maxf(float(player.get("vy", 0.0)), 0.40)
 		state.player = player
-		return {"ok": true, "changed": false, "buffered": true, "message": "落地时会接上滑铲"}
+		return {"ok": true, "changed": true, "buffered": true, "message": "松开跳跃，快速落地接滑铲"}
 	player.sliding = true
+	player.slideHeld = true
 	player.slideTimer = SLIDE_SECONDS
 	player.slideBuffer = 0.0
 	player.jumpBuffer = 0.0
@@ -135,6 +167,8 @@ func cancel_buffered_input() -> void:
 	if not player.is_empty():
 		player.jumpBuffer = 0.0
 		player.slideBuffer = 0.0
+		player.jumpHeld = false
+		player.slideHeld = false
 		state.player = player
 
 
@@ -158,20 +192,30 @@ func _step(delta: float) -> void:
 	player.invuln = maxf(0.0, float(player.get("invuln", 0.0)) - delta)
 	player.jumpBuffer = maxf(0.0, float(player.get("jumpBuffer", 0.0)) - delta)
 	player.slideBuffer = maxf(0.0, float(player.get("slideBuffer", 0.0)) - delta)
+	player.coyote = COYOTE_SECONDS if bool(player.get("grounded", true)) else maxf(0.0, float(player.get("coyote", 0.0)) - delta)
 	if float(player.get("slideTimer", 0.0)) > 0.0:
 		player.slideTimer = maxf(0.0, float(player.get("slideTimer", 0.0)) - delta)
 		if float(player.slideTimer) <= 0.0:
 			player.sliding = false
 	if bool(player.get("jumping", false)):
-		player.vy = float(player.get("vy", 0.0)) + GRAVITY * delta
+		player.jumpAge = float(player.get("jumpAge", 0.0)) + delta
+		var gravity := GRAVITY
+		if bool(player.get("jumpHeld", false)) and float(player.get("vy", 0.0)) < 0.0 and float(player.get("jumpAge", 0.0)) < JUMP_HOLD_SECONDS:
+			gravity *= 0.44
+		elif float(player.get("vy", 0.0)) > 0.0 or bool(player.get("fastFall", false)):
+			gravity *= 1.65
+		player.vy = float(player.get("vy", 0.0)) + gravity * delta
 		player.y = float(player.get("y", 0.0)) + float(player.get("vy", 0.0)) * delta
 		if float(player.get("y", 0.0)) >= GROUND_Y:
 			player.y = GROUND_Y
 			player.vy = 0.0
 			player.jumping = false
+			player.grounded = true
+			player.fastFall = false
 			_add_event({"type": "land", "x": PLAYER_X, "y": 0.80})
 			if float(player.get("jumpBuffer", 0.0)) > 0.0:
 				player.jumping = true
+				player.grounded = false
 				player.vy = JUMP_SPEED
 				player.jumpBuffer = 0.0
 				_add_event({"type": "buffered_jump"})
@@ -196,8 +240,13 @@ func _step(delta: float) -> void:
 		state.stageBonus = int(state.get("stageBonus", 0)) + 100
 		_add_event({"type": "stage", "stage": int(state.stage), "bonus": 100})
 	state.score = int(state.distance * 10.0) + int(state.coins) * 20 + int(state.get("stageBonus", 0))
+	if float(state.distance) >= float(state.get("courseDistance", 52.0)) and int(state.get("stage", 1)) >= 3:
+		state.courseComplete = true
+		_finish("森林练习路线完成")
+		return true
 	if int(player.get("hearts", 0)) <= 0:
 		_finish("小飞跑撞到了太多障碍")
+	return true
 
 
 func _spawn_if_needed(travel: float) -> void:
@@ -318,7 +367,7 @@ func _coin_reached(player: Dictionary, coin: Dictionary) -> bool:
 func _obstacle_hits(player: Dictionary, obstacle: Dictionary) -> bool:
 	var kind := str(obstacle.get("kind", "low"))
 	if kind == "high":
-		return not bool(player.get("sliding", false))
+	return not bool(player.get("sliding", false)) and float(player.get("y", 0.0)) > -0.055
 	return float(player.get("y", 0.0)) > -0.12 or bool(player.get("sliding", false))
 
 
@@ -342,6 +391,7 @@ func result() -> Dictionary:
 		"distance": float(state.get("distance", 0.0)),
 		"coins": int(state.get("coins", 0)),
 		"elapsed": float(state.get("elapsed", 0.0)),
+		"completedStages": mini(3, int(state.get("stage", 1))) if bool(state.get("courseComplete", false)) else maxi(0, int(state.get("stage", 1)) - 1),
 		"hearts": int(state.get("player", {}).get("hearts", 0)),
 	}
 
@@ -354,7 +404,7 @@ func snapshot() -> Dictionary:
 
 
 func restore(value: Dictionary) -> bool:
-	if _int(value.get("runnerVersion", null)) != VERSION:
+	if not _int(value.get("runnerVersion", null)) in [2, VERSION]:
 		return false
 	if not super.restore(value):
 		return false
@@ -376,6 +426,12 @@ func restore(value: Dictionary) -> bool:
 		return _reject()
 	state.phase = "result" if str(state.get("phase", "")) == "result" else "playing"
 	config = _sanitize_config(state.get("config", {}), str(state.get("difficulty", "normal")))
+	for key in ["grounded", "jumpHeld", "fastFall", "slideHeld"]:
+		if not state.player.has(key):
+			state.player[key] = key == "grounded"
+	for key in ["coyote", "jumpAge"]:
+		if not state.player.has(key):
+			state.player[key] = 0.0
 	state.config = config
 	_accumulator = 0.0
 	return true
@@ -385,12 +441,14 @@ func _sanitize_config(value: Variant, difficulty: String) -> Dictionary:
 	var source: Dictionary = value if value is Dictionary else {}
 	var level: Dictionary = source.get("difficulty", {}).get(difficulty, {}) if source.get("difficulty") is Dictionary else source
 	var templates: Variant = source.get("templates", [])
+	var stages: Variant = source.get("stages", [])
 	return {
 		"speed": clampf(float(level.get("speed", 0.38)), 0.22, 0.70),
 		"speedRamp": clampf(float(level.get("speedRamp", 0.010)), 0.002, 0.030),
 		"obstacleGap": clampf(float(level.get("obstacleGap", 0.78)), 0.48, 1.30),
 		"maxHearts": clampi(int(level.get("maxHearts", 3)), 2, 5),
 		"templates": templates if templates is Array else [],
+		"stages": stages if stages is Array else [],
 	}
 
 

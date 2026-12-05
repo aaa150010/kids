@@ -149,8 +149,14 @@ func _draw() -> void:
 		rect.position += shake
 		if rect.end.x < sky.position.x or rect.position.x > sky.end.x:
 			continue
-		draw_style_box(PlaygroundUI.style(accent.darkened(0.18), 8, accent.darkened(0.36), 2), Rect2(rect.position, Vector2(rect.size.x, 20)))
+		var kind := str(platform.get("kind", "normal"))
+		var tint := Color("#58a0ac") if kind == "moving" else Color("#dca64c") if kind == "spring" else accent
+		draw_style_box(PlaygroundUI.style(tint.darkened(0.12), 8, tint.darkened(0.36), 2), Rect2(rect.position, Vector2(rect.size.x, 20)))
 		draw_rect(Rect2(rect.position + Vector2(4, 4), Vector2(maxf(1.0, rect.size.x - 8), 4)), Color(1, 1, 1, 0.20))
+		if kind == "moving":
+			draw_line(rect.get_center() + Vector2(-14, 0), rect.get_center() + Vector2(14, 0), Color("#e2fbff"), 2.0, true)
+		elif kind == "spring":
+			draw_line(rect.position + Vector2(rect.size.x * 0.3, 2), rect.position + Vector2(rect.size.x * 0.7, 2), Color("#fff4b4"), 4.0, true)
 	var player: Dictionary = engine.state.get("player", {})
 	var px := sky.position.x + (float(player.get("x", 0.0)) - camera) * scale_x
 	var py := sky.position.y + float(player.get("y", 0.74)) * scale_y

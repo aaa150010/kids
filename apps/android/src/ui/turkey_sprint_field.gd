@@ -42,6 +42,8 @@ func cancel_inputs() -> void:
 	_presses.clear()
 	_mouse_press = {}
 	_pointer_id = -1
+	if engine != null and not engine.state.is_empty():
+		engine.state.jumpHeld = false
 
 
 func suspend_effects() -> void:
@@ -93,10 +95,12 @@ func _gui_input(event: InputEvent) -> void:
 		if event.pressed and _pointer_id < 0:
 			_pointer_id = event.index
 			_presses[event.index] = {"start": event.position, "last": event.position}
+			engine.state.jumpHeld = true
 		elif event.index == _pointer_id and _presses.has(event.index):
 			var press: Dictionary = _presses[event.index]
 			_presses.erase(event.index)
 			_pointer_id = -1
+			engine.state.jumpHeld = false
 			_resolve_swipe(Vector2(press.start), event.position)
 		accept_event()
 	elif event is InputEventScreenDrag and _presses.has(event.index):
@@ -110,7 +114,9 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		if event.pressed:
 			_mouse_press = {"start": event.position, "last": event.position}
+			engine.state.jumpHeld = true
 		elif not _mouse_press.is_empty():
+			engine.state.jumpHeld = false
 			_resolve_swipe(Vector2(_mouse_press.start), event.position)
 			_mouse_press = {}
 		accept_event()
@@ -170,6 +176,7 @@ func _draw() -> void:
 	_draw_objects(field)
 	_draw_turkey(field)
 	_draw_progress(field)
+	_draw_chase(field)
 
 
 func _draw_background(rect: Rect2) -> void:
@@ -215,7 +222,13 @@ func _draw_objects(rect: Rect2) -> void:
 		var lane := clampi(int(item.get("lane", 1)), 0, 2)
 		var point := _object_point(rect, lane, z)
 		var scale_value := lerpf(1.25, 0.38, z)
-		if str(item.get("type", "")) == "corn":
+		if bool(item.get("resolved", false)):
+			continue
+		if str(item.get("type", "")) == "boost":
+			draw_arc(point, 18.0 * scale_value, 0, TAU, 24, Color("#ffe391"), 5.0 * scale_value, true)
+			draw_line(point + Vector2(-10, 8) * scale_value, point + Vector2(0, -9) * scale_value, Color("#ffe391"), 4.0 * scale_value, true)
+			draw_line(point + Vector2(0, -9) * scale_value, point + Vector2(10, 8) * scale_value, Color("#ffe391"), 4.0 * scale_value, true)
+		elif str(item.get("type", "")) == "corn":
 			draw_circle(point, 11.0 * scale_value, Color("#f3bd3e"))
 			draw_circle(point + Vector2(-2, -2), 3.0 * scale_value, Color("#fff0a1"))
 		elif str(item.get("kind", "fence")) == "branch":
@@ -230,12 +243,11 @@ func _draw_objects(rect: Rect2) -> void:
 
 
 func _draw_turkey(rect: Rect2) -> void:
-	var lane := clampi(int(engine.state.get("lane", 1)), 0, 2)
-	var base := _object_point(rect, lane, 0.02)
-	var jump := float(engine.state.get("jumpTime", 0.0))
-	var jump_arc := sin(clampf(1.0 - jump / 0.72, 0.0, 1.0) * PI) * 54.0 if jump > 0.0 else 0.0
+	var lane := float(engine.state.get("lanePosition", 1.0))
+	var base := _lane_point(rect, lane, 0.02)
+	var jump_arc := float(engine.state.get("jumpHeight", 0.0)) * rect.size.y * 0.72
 	var center := base + Vector2(0, -jump_arc)
-	var squash := Vector2(1.22, 0.72) if float(engine.state.get("slideTime", 0.0)) > 0.0 else Vector2.ONE
+	var squash := Vector2(1.22, 0.62) if bool(engine.state.get("sliding", false)) else Vector2.ONE
 	draw_circle(center + Vector2(0, 8), 30.0 * squash.x, Color(0.30, 0.14, 0.08, 0.22))
 	var sprite_size := Vector2(112, 86) * squash
 	if ArcadeArt.draw_prop(self, "turkey_sprint", "actor", Rect2(center - sprite_size * 0.5, sprite_size)):
@@ -270,12 +282,28 @@ func _draw_progress(rect: Rect2) -> void:
 	var ratio := clampf(float(engine.state.get("distance", 0.0)) / maxf(1.0, float(stage.get("distance", 1.0))), 0.0, 1.0)
 	draw_style_box(PlaygroundUI.style(accent, 6), Rect2(bar.position, Vector2(bar.size.x * ratio, bar.size.y)))
 	draw_string(PlaygroundUI.font(), bar.position + Vector2(0, -6), "%s · %s%%" % [str(stage.get("name", "丰收路")), roundi(ratio * 100.0)], HORIZONTAL_ALIGNMENT_LEFT, bar.size.x, 14, ArcadeArt.FOREGROUND)
-	var hint := Rect2(rect.end.x - 260, rect.end.y - 52, 240, 34)
+	var hint := Rect2(rect.end.x - 300, rect.end.y - 52, 280, 34)
 	draw_style_box(PlaygroundUI.style(Color(1, 1, 1, 0.58), 14, Color(accent, 0.28), 1), hint)
 	draw_string(PlaygroundUI.font(), hint.position + Vector2(12, 22), "左右换道 · 上滑跳 · 下滑铲 · 点按冲刺", HORIZONTAL_ALIGNMENT_LEFT, hint.size.x - 24, 13, ArcadeArt.FOREGROUND)
 
 
+func _draw_chase(rect: Rect2) -> void:
+	var gap := float(engine.state.get("chaseGap", 1.0))
+	var bar := Rect2(rect.end.x - 232, rect.position.y + 18, 214, 12)
+	draw_style_box(PlaygroundUI.style(Color(1, 1, 1, 0.58), 6), bar)
+	draw_style_box(PlaygroundUI.style(Color("#e0ad54").lerp(Color("#8ab574"), gap), 6), Rect2(bar.position, Vector2(bar.size.x * gap, bar.size.y)))
+	draw_string(PlaygroundUI.font(), bar.position + Vector2(0, -6), "追逐距离 · 玉米能拉开", HORIZONTAL_ALIGNMENT_LEFT, bar.size.x, 14, ArcadeArt.FOREGROUND)
+	var pursuer := _object_point(rect, 0, -0.08 + (1.0 - gap) * 0.13) + Vector2(-30, 36)
+	draw_circle(pursuer, 22.0 + (1.0 - gap) * 9.0, Color("#654e3b", 0.72))
+	draw_circle(pursuer + Vector2(-8, -6), 4.0, Color("#fff1ce"))
+	draw_circle(pursuer + Vector2(8, -6), 4.0, Color("#fff1ce"))
+
+
 func _object_point(rect: Rect2, lane: int, z: float) -> Vector2:
+	return _lane_point(rect, float(lane), z)
+
+
+func _lane_point(rect: Rect2, lane: float, z: float) -> Vector2:
 	var bottom_x := rect.position.x + rect.size.x * (0.33 + float(lane) * 0.17)
 	var top_x := rect.position.x + rect.size.x * (0.44 + float(lane) * 0.06)
 	var y := rect.end.y - 72.0 - z * (rect.end.y - 72.0 - (rect.position.y + rect.size.y * 0.18))
@@ -284,7 +312,7 @@ func _object_point(rect: Rect2, lane: int, z: float) -> Vector2:
 
 func _runner_point() -> Vector2:
 	var rect := Rect2(24, 24, size.x - 48, size.y - 48)
-	return _object_point(rect, int(engine.state.get("lane", 1)), 0.02) + Vector2(0, -25)
+	return _lane_point(rect, float(engine.state.get("lanePosition", 1.0)), 0.02) + Vector2(0, -float(engine.state.get("jumpHeight", 0.0)) * rect.size.y * 0.72 - 25)
 
 
 func _stage() -> Dictionary:

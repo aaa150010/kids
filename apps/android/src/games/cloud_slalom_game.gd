@@ -108,6 +108,11 @@ func _consume_events(events: Array) -> void:
 			"gate":
 				SfxMap.play(&"success")
 				FeedbackKit.haptic(4)
+			"near_miss":
+				SfxMap.play(&"success")
+				show_toast("擦过雷暴 +12", 0.7)
+			"weather":
+				show_toast("顺风加速" if str(raw.get("kind", "")) == "updraft" else "乱流来了，轻轻修正", 0.8)
 			"hurt":
 				SfxMap.play(&"error")
 				FeedbackKit.haptic(13)
@@ -134,14 +139,15 @@ func _refresh() -> void:
 		_peak_score,
 		float(engine.state.get("elapsed", 0.0)),
 		status,
-		"第 %s 层 · 生命 %s · 星星 %s%s" % [
+		"第 %s 层 · 生命 %s · 星星 %s · 气流 %.1f%s" % [
 			int(engine.state.get("stageIndex", 0)) + 1,
 			int(engine.state.get("lives", 0)),
 			int(engine.state.get("stars", 0)),
+			float(engine.state.get("windX", 0.0)),
 			shield_text,
 		]
 	)
-	set_stage_status("%s · 拖动飞机穿过云门，金色星星会加分" % status)
+	set_stage_status("%s · 拖动引导，松手后飞机会缓慢停下" % status)
 	field.queue_redraw()
 
 
@@ -152,7 +158,7 @@ func _show_result() -> void:
 	var summary := engine.result()
 	var stage_values: Variant = engine.state.get("stages", [])
 	var stage_total := maxi(1, stage_values.size() if stage_values is Array else 1)
-	var completed := int(summary.get("level", 0)) >= stage_total and int(summary.get("lives", 0)) > 0
+	var completed := int(summary.get("level", 0)) >= stage_total and int(summary.get("lives", 0)) > 0 and int(summary.get("winner", -1)) == 0
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 12)
 	body.add_child(PlaygroundUI.label("穿过全部云层" if completed else "这次停在云海", 34, accent, 700))
@@ -182,8 +188,8 @@ func _show_result() -> void:
 func show_help() -> void:
 	var lines := [
 		"拖动屏幕控制飞机上下左右移动，飞机会自动向前穿越云层。",
-		"从云墙中间的缝隙穿过会得分，金色星星会额外加分。撞到云墙会损失生命。",
-		"护盾光环出现时可以挡住一次碰撞，护盾消失后要更小心。",
+		"从云墙中间的缝隙穿过会得分，偏在一侧的风险星奖励更高，但更靠近云墙。",
+		"绿色顺风会推动飞机，紫色乱流会摇晃；雷暴出现预警后才会落雷，提前绕开。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)
@@ -203,8 +209,8 @@ func begin_lesson(force: bool = false) -> void:
 		_open_pause_tools()
 	lesson_texts = [
 		"按住并拖动画面，控制飞机上下左右移动。",
-		"让飞机从云墙中间的缝隙穿过，金色星星会额外加分。",
-		"护盾可以挡住一次碰撞，生命用完本局结束。",
+		"顺着绿色气流能省力，紫色乱流要提前减速修正。",
+		"雷暴预警后再落雷；护盾可以挡住一次碰撞，风险星要靠边缘收集。",
 	]
 	_lesson_icons = ["play", "next", "check"]
 	super._show_lesson_page(0)

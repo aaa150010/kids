@@ -126,7 +126,7 @@ func _refresh() -> void:
 		_best_score,
 		float(engine.state.get("elapsed", 0.0)),
 		"生命 %s/%s" % [int(player.get("hearts", 0)), int(player.get("maxHearts", 5))],
-		"波次 %s · 火力 %s" % [int(engine.state.get("wave", 0)), int(player.get("power", 1))]
+		"波次 %s · 火力 %s · 母舰阶段 %s" % [int(engine.state.get("wave", 0)), int(player.get("power", 1)), int(engine.state.get("bossPhase", 0))]
 	)
 	if field != null and is_instance_valid(field):
 		field.queue_redraw()
@@ -156,10 +156,10 @@ func _show_result() -> void:
 	body.add_theme_constant_override("separation", 12)
 	body.add_child(PlaygroundUI.label("得分 %s" % score, 42, accent, 700))
 	body.add_child(PlaygroundUI.label(
-		"击落 %s 架 · 到达第 %s 波 · 本局最高 %s" % [
+		"击落 %s 架 · 到达第 %s 波 · %s" % [
 			int(summary.get("kills", 0)),
 			int(summary.get("wave", 0)),
-			maxi(_best_score, score),
+			"击退风暴母舰" if bool(summary.get("bossDefeated", false)) else "下次挑战母舰",
 		],
 		21,
 		PlaygroundUI.INK,
@@ -177,9 +177,9 @@ func _show_result() -> void:
 
 func show_help() -> void:
 	var lines := [
-		"拖动屏幕控制云朵飞机移动，飞机会自动向上开火。",
-		"红色弹丸和云朵敌机都会扣一颗心；金色和心形补给可以增强火力或回复生命。",
-		"每清完一波敌机，下一波会更快；本局得分只在当前这局显示。",
+		"按住飞机附近并相对拖动，飞机会跟随手指方向移动并自动开火。",
+		"敌机攻击前会亮起瞄准线；躲开红色弹丸，接住金色补给升级火力。",
+		"穿过巡逻、双翼和波浪编队，挑战三阶段风暴母舰；阶段变化会清空旧弹幕。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)
@@ -201,7 +201,8 @@ func _on_pause_changed(value: bool) -> void:
 	if value:
 		_save_clock = 0.0
 		_save("云朵飞行队暂停补存")
-	elif field != null and is_instance_valid(field):
+	if field != null and is_instance_valid(field):
+		field.cancel_gesture()
 		field.queue_redraw()
 
 

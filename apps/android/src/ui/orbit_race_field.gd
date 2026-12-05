@@ -201,10 +201,13 @@ func _draw_stars() -> void:
 
 
 func _draw_track(center: Vector2, radius: Vector2) -> void:
-	for width in [96.0, 70.0, 46.0]:
+	for width in [132.0, 104.0, 82.0]:
 		draw_ellipse_outline(center, radius + Vector2(width * 0.5, width * 0.33), Color(0.08, 0.11, 0.27, 0.56), width, 96)
 	draw_ellipse_outline(center, radius, Color("#303e72"), 76.0, 96)
-	draw_ellipse_outline(center, radius, Color(accent, 0.45), 70.0, 96)
+	for lane in 3:
+		var lane_radius := radius + Vector2.ONE * _lane_offset(lane)
+		draw_ellipse_outline(center, lane_radius, Color(accent, 0.42), 23.0, 96)
+		draw_ellipse_outline(center, lane_radius, Color(0.9, 0.95, 1.0, 0.25), 1.0, 96)
 	for dash_index in 30:
 		if dash_index % 2 != 0:
 			continue
@@ -215,23 +218,28 @@ func _draw_track(center: Vector2, radius: Vector2) -> void:
 
 func _draw_markings(center: Vector2, radius: Vector2) -> void:
 	var stage := _stage()
-	for raw_angle in stage.get("boostAngles", []):
-		var point := _ellipse_point(center, radius, float(raw_angle))
-		draw_colored_polygon(PackedVector2Array([
-			point + Vector2(-15, -10),
-			point + Vector2(18, 0),
-			point + Vector2(-15, 10),
-		]), Color("#ffe277"))
-	for raw_angle in stage.get("hazardAngles", []):
-		var point := _ellipse_point(center, radius, float(raw_angle))
-		draw_circle(point, 15.0, Color("#cf7091"))
-		draw_line(point + Vector2(-8, -8), point + Vector2(8, 8), Color("#fff1e8"), 3.0, true)
-		draw_line(point + Vector2(8, -8), point + Vector2(-8, 8), Color("#fff1e8"), 3.0, true)
-	for index in 3:
-		var angle := (float(index) + 1.0) * PI * 0.5
-		var point := _ellipse_point(center, radius, angle)
-		var outward := (point - center).normalized()
-		draw_line(point - outward * 24.0, point + outward * 24.0, Color("#b9cfe9", 0.65), 2.0, true)
+	for raw in stage.get("gates", []):
+		if not raw is Dictionary:
+			continue
+		var angle := float(raw.get("angle", 0.0))
+		var lane := int(raw.get("lane", 1))
+		var point := _ellipse_point(center, radius + Vector2.ONE * _lane_offset(lane), angle)
+		if str(raw.get("type", "boost")) == "boost":
+			draw_circle(point, 13.0, Color("#ffe277"))
+			draw_arc(point, 18.0, 0, TAU, 28, Color("#fff3af"), 3.0, true)
+			draw_line(point + Vector2(-8, -7), point + Vector2(1, 0), Color("#8f6d2e"), 3.0, true)
+			draw_line(point + Vector2(1, 0), point + Vector2(-8, 7), Color("#8f6d2e"), 3.0, true)
+		else:
+			draw_circle(point, 16.0, Color("#cf7091"))
+			draw_line(point + Vector2(-8, -8), point + Vector2(8, 8), Color("#fff1e8"), 3.0, true)
+			draw_line(point + Vector2(8, -8), point + Vector2(-8, 8), Color("#fff1e8"), 3.0, true)
+	for raw in stage.get("curveRanges", []):
+		if raw is Array and raw.size() == 2:
+			var points := PackedVector2Array()
+			for index in 22:
+				var angle := lerpf(float(raw[0]), float(raw[1]), float(index) / 21.0)
+				points.append(_ellipse_point(center, radius + Vector2.ONE * 42.0, angle))
+			draw_polyline(points, Color("#c3d4ef", 0.42), 3.0, true)
 	var start := _ellipse_point(center, radius, 0.0)
 	draw_line(start + Vector2(-32, 0), start + Vector2(32, 0), Color.WHITE, 4.0, true)
 
@@ -245,13 +253,13 @@ func _draw_runners(center: Vector2, radius: Vector2) -> void:
 			continue
 		var runner: Dictionary = runners_value[seat]
 		var tint := _runner_color(seat)
-		var lane := -18.0 if seat == 0 else 18.0
+		var lane := _lane_offset(int(round(float(runner.get("lane", 0.0)))))
 		var trail: Array = runner.get("trail", [])
 		for trail_index in trail.size():
 			var trail_entry: Dictionary = trail[trail_index]
-			var ghost := _ellipse_point(center, radius + Vector2.ONE * lane, float(trail_entry.get("angle", 0.0)))
+			var ghost := _ellipse_point(center, radius + Vector2.ONE * _lane_offset(int(round(float(trail_entry.get("lane", 0.0))))), float(trail_entry.get("angle", 0.0)))
 			draw_circle(ghost, 9.0 - float(trail_index) * 0.7, Color(tint, 0.17 - float(trail_index) * 0.015))
-		var point := _ellipse_point(center, radius + Vector2.ONE * lane, float(runner.get("angle", 0.0)))
+		var point := _ellipse_point(center, radius + Vector2.ONE * _lane_offset(int(round(float(runner.get("lane", 0.0))))), float(runner.get("angle", 0.0)))
 		var direction := int(runner.get("direction", 1))
 		var orbit_angle := float(runner.get("angle", 0.0))
 		var tangent := Vector2(-sin(orbit_angle) * (radius.x + lane), cos(orbit_angle) * (radius.y + lane))
@@ -268,7 +276,7 @@ func _draw_runners(center: Vector2, radius: Vector2) -> void:
 			point + Vector2(16 * direction, 0),
 			point + Vector2(9 * direction, 10),
 		]), tint.lightened(0.16))
-		draw_string(PlaygroundUI.font(), point + Vector2(-23, -23), "P%s" % (seat + 1), HORIZONTAL_ALIGNMENT_CENTER, 46, 13, Color.WHITE)
+		draw_string(PlaygroundUI.font(), point + Vector2(-23, -23), "电脑" if bool(runner.get("cpu", false)) else "P%s" % (seat + 1), HORIZONTAL_ALIGNMENT_CENTER, 46, 13, Color.WHITE)
 		if float(runner.get("boostTime", 0.0)) > 0.0:
 			draw_arc(point, 20.0, 0.0, TAU, 28, Color("#fff1a1", 0.82), 3.0, true)
 
@@ -279,7 +287,7 @@ func _draw_control_hints() -> void:
 		var rect := Rect2(20.0 if seat == 0 else size.x - 190.0, size.y - 70.0, 170.0, 48.0)
 		var tint := _runner_color(seat)
 		draw_style_box(PlaygroundUI.style(Color(0.04, 0.07, 0.18, 0.72), 16, Color(tint, 0.45), 1), rect)
-		draw_string(PlaygroundUI.font(), rect.position + Vector2(13, 21), "← 拖方向  点按加速 →" if count == 1 else "P%s 左右拖 · 点按加速" % (seat + 1), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 26, 14, Color(tint.lightened(0.45)))
+		draw_string(PlaygroundUI.font(), rect.position + Vector2(13, 21), "← 换道  点按冲刺 →" if count == 1 else "P%s 左右换道 · 点按冲刺" % (seat + 1), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 26, 14, Color(tint.lightened(0.45)))
 
 
 func _draw_stage_hud(center: Vector2, radius: Vector2) -> void:
@@ -292,6 +300,10 @@ func _draw_stage_hud(center: Vector2, radius: Vector2) -> void:
 		title += "    P2 %s / %s 圈" % [int(runners[1].get("laps", 0)), target_laps]
 	draw_string(PlaygroundUI.font(), center + Vector2(-radius.x, 35), str(stage.get("name", "星轨竞速")), HORIZONTAL_ALIGNMENT_CENTER, radius.x * 2.0, 22, Color.WHITE)
 	draw_string(PlaygroundUI.font(), center + Vector2(-radius.x, 10), title, HORIZONTAL_ALIGNMENT_CENTER, radius.x * 2.0, 16, Color(0.89, 0.84, 0.99))
+	if str(engine.state.get("phase", "")) == "countdown":
+		var count := maxi(1, ceili(float(engine.state.get("countdown", 0.0))))
+		draw_circle(center, 50.0, Color(0.06, 0.10, 0.25, 0.84))
+		draw_string(PlaygroundUI.font(), center + Vector2(-50, 18), str(count), HORIZONTAL_ALIGNMENT_CENTER, 100, 48, Color("#fff1a4"))
 
 
 func _stage() -> Dictionary:
@@ -315,7 +327,14 @@ func _runner_pixel(seat: int) -> Vector2:
 
 
 func _runner_color(seat: int) -> Color:
+	var runners: Array = engine.state.get("runners", [])
+	if seat >= 0 and seat < runners.size() and bool(runners[seat].get("cpu", false)):
+		return Color("#e4b351")
 	return Color("#f26f65") if seat == 0 else Color("#529de3")
+
+
+func _lane_offset(lane: int) -> float:
+	return -29.0 if lane == 0 else 0.0 if lane == 1 else 29.0
 
 
 func _ellipse_point(center: Vector2, radius: Vector2, angle: float) -> Vector2:

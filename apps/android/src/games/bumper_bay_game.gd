@@ -118,12 +118,14 @@ func _on_field_action(action: Dictionary) -> void:
 		return
 	var result := engine.handle_input(action)
 	if not bool(result.get("ok", false)):
-		if action.get("type", "") == "dash":
+		if action.get("type", "") in ["dash", "dash_release", "charge"]:
 			show_toast(str(result.get("message", "冲撞还在回气。")))
 		return
-	if action.get("type", "") == "dash":
+	if action.get("type") in ["dash", "dash_release"]:
 		SfxMap.play(&"move")
 		FeedbackKit.haptic(7)
+	elif action.get("type") == "charge":
+		SfxMap.play(&"select")
 	var events := engine.drain_events()
 	if not events.is_empty():
 		field.consume_events(events)
@@ -177,7 +179,7 @@ func _refresh() -> void:
 		status = "第 %s 回合" % int(engine.state.get("round", 1)) if not bool(engine.state.get("roundOver", false)) else "回合结束"
 		extra = "局分 %s:%s · 碰撞 %s" % [int(wins[0]), int(wins[1]), int(engine.state.get("bumps", 0))]
 	hud.set_values(score, _peak_score, float(engine.state.get("elapsed", 0.0)), status, "%s · %02d:%02d" % [extra, int(time_left) / 60, int(time_left) % 60])
-	set_stage_status("单人撞浮标，双人把对方推出安全圈 · 拖动驾驶，点“冲”加速")
+	set_stage_status("拖动转向并加速 · 按住“冲”蓄力，松手冲撞 · 外圈危险")
 	field.queue_redraw()
 
 
@@ -238,8 +240,8 @@ func begin_lesson(force: bool = false) -> void:
 	if not paused:
 		_open_pause_tools()
 	lesson_texts = [
-		"拖动自己的碰碰车，朝想去的方向开过去。",
-		"点下方“冲”按钮会用一次短冲刺，按钮回满后才能再次使用。",
+		"拖动自己的碰碰车控制车头方向，松开拖动后让车滑行。",
+		"按住“冲”蓄力，松手向车头冲撞；外侧黄色边缘有落水危险。",
 		"单人模式撞亮全部浮标，双人模式把对手推出海湾，先赢两回合获胜。",
 	]
 	_lesson_icons = ["game", "next", "check"]

@@ -12,6 +12,7 @@ var interactive := true
 
 var _arena_rect := Rect2()
 var _attack_buttons: Array = []
+var _guard_buttons: Array = []
 var _pointers: Dictionary = {}
 var _effects: Array = []
 var _clock := 0.0
@@ -77,6 +78,11 @@ func consume_events(events: Array) -> void:
 		match str(event.get("type", "")):
 			"swing":
 				_push_effect("ring", point, _seat_color(int(event.get("seat", 0))), 0.28, 46.0)
+			"windup":
+				_push_effect("ring", point, Color("#ffe4a1"), 0.20, 28.0)
+			"block":
+				_push_effect("ring", point, Color("#9ed9f1"), 0.40, 48.0)
+				flash_notice("正面格挡成功", 0.65)
 			"hit":
 				_push_effect("burst", point, Color("#ffd45c"), 0.42, 24.0 + float(event.get("strength", 0.5)) * 22.0)
 				_push_effect("ring", point, Color.WHITE, 0.34, 36.0)
@@ -103,15 +109,18 @@ func _layout() -> void:
 		Vector2(extent, extent)
 	)
 	_attack_buttons.clear()
-	var count := engine.players_count() if engine != null else 1
+	_guard_buttons.clear()
+	var count := 1 if engine.players_count() == 1 else engine.players_count() if engine != null else 1
 	for seat in count:
-		var x_ratio := 0.34 if count == 1 else (0.28 if seat == 0 else 0.72)
+		var x_ratio := 0.42 if count == 1 else (0.28 if seat == 0 else 0.72)
 		var center := Vector2(_arena_rect.position.x + _arena_rect.size.x * x_ratio, _arena_rect.end.y + 43.0)
 		_attack_buttons.append({
 			"seat": seat,
 			"rect": Rect2(center - Vector2(34, 34), Vector2(68, 68)),
 			"color": _seat_color(seat),
 		})
+		var guard_center := center + Vector2(-94 if count == 1 else (-84 if seat == 0 else 84), 0)
+		_guard_buttons.append({"seat": seat, "rect": Rect2(guard_center - Vector2(29, 29), Vector2(58, 58)), "color": _seat_color(seat)})
 
 
 func _process(delta: float) -> void:
@@ -233,8 +242,10 @@ func _draw_fighters() -> void:
 		facing = facing.normalized()
 		var swing := float(fighter.get("swing", 0.0))
 		var charge := clampf(float(fighter.get("charge", 0.0)), 0.0, 1.0)
-		var strike_progress := clampf(1.0 - swing / 0.42, 0.0, 1.0)
-		var blade_angle := facing.angle() + (sin(strike_progress * PI) * 1.15 if swing > 0.0 else sin(_clock * 4.0) * 0.06)
+		var phase := str(fighter.get("attackPhase", "idle"))
+		var strike_progress := clampf(float(fighter.get("attackElapsed", 0.0)) / 0.18, 0.0, 1.0)
+		var attack_angle := float(fighter.get("attackAngle", facing.angle()))
+		var blade_angle := attack_angle - 0.64 + strike_progress * 1.48 if phase == "active" else attack_angle - 0.18 if phase == "windup" else facing.angle() + sin(_clock * 4.0) * 0.06
 		var blade_length := 37.0 + (float(fighter.get("swingStrength", 0.0)) * 26.0 if swing > 0.0 else charge * 12.0)
 		var blade_start := center + Vector2(cos(blade_angle), sin(blade_angle)) * 14.0
 		var blade_end := center + Vector2(cos(blade_angle), sin(blade_angle)) * blade_length
@@ -249,6 +260,13 @@ func _draw_fighters() -> void:
 		draw_circle(center + Vector2(7, -9), 2.2, PlaygroundUI.INK)
 		if bool(fighter.get("charging", false)):
 			draw_arc(center, 28.0, -PI * 0.5, -PI * 0.5 + TAU * charge, 34, Color("#ffe36e"), 4.0, true)
+		if bool(fighter.get("guarding", false)):
+			var shield_angle := float(fighter.get("guardAngle", facing.angle()))
+			draw_arc(center, 32.0, shield_angle - 0.9, shield_angle + 0.9, 26, Color("#b0e9ff"), 7.0, true)
+		if phase == "windup":
+			draw_arc(center, 37.0, attack_angle - 0.5, attack_angle + 0.5, 28, Color("#ffe5a0"), 3.0, true)
+		if float(fighter.get("stun", 0.0)) > 0.0:
+			draw_arc(center, 25.0, 0, TAU, 22, Color("#d6b9ed"), 3.0, true)
 		var hp := int(fighter.get("hp", 0))
 		var max_hp := maxi(1, int(engine.state.arena.maxHp))
 		for hp_index in max_hp:
@@ -256,6 +274,17 @@ func _draw_fighters() -> void:
 
 
 func _draw_controls() -> void:
+	for raw in _guard_buttons:
+		var entry: Dictionary = raw
+		var seat := int(entry.seat)
+		var rect: Rect2 = entry.rect
+		var fighter: Dictionary = engine.state.fighters[seat]
+		var tint: Color = entry.color
+		var active := bool(fighter.get("guarding", false))
+		draw_circle(rect.get_center(), rect.size.x * 0.5, tint.lightened(0.18) if active else Color("#d6d4c7"))
+		draw_arc(rect.get_center(), 19, -PI * 0.9, -PI * 0.1, 24, Color("#fff9e4"), 5.0, true)
+		draw_line(rect.get_center() + Vector2(-16, 0), rect.get_center() + Vector2(16, 0), Color("#fff9e4"), 4.0, true)
+		draw_string(PlaygroundUI.font(), Vector2(rect.position.x - 8, rect.position.y + 18), "挡", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x + 16, 19, Color("#fff9e4"))
 	for raw in _attack_buttons:
 		var entry: Dictionary = raw
 		var seat := int(entry.seat)
@@ -360,6 +389,13 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _pointer_down(identifier: int, position: Vector2) -> void:
+	for raw in _guard_buttons:
+		var entry: Dictionary = raw
+		if (entry.get("rect", Rect2()) as Rect2).grow(8.0).has_point(position):
+			var seat := int(entry.get("seat", 0))
+			_pointers[identifier] = {"kind": "guard", "seat": seat, "position": position}
+			action_requested.emit({"type": "guard", "seat": seat, "active": true})
+			return
 	for raw in _attack_buttons:
 		var entry: Dictionary = raw
 		var rect: Rect2 = entry.get("rect", Rect2())
@@ -398,6 +434,8 @@ func _pointer_up(identifier: int) -> void:
 	_pointers.erase(identifier)
 	if str(pointer.get("kind", "")) == "attack":
 		action_requested.emit({"type": "release", "seat": int(pointer.get("seat", 0))})
+	elif str(pointer.get("kind", "")) == "guard":
+		action_requested.emit({"type": "guard", "seat": int(pointer.get("seat", 0)), "active": false})
 
 
 func _emit_steer(seat: int, position: Vector2) -> void:

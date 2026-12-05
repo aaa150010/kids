@@ -3,6 +3,8 @@ extends Control
 
 signal jump_requested
 signal slide_requested
+signal jump_released
+signal slide_released
 
 const PLAYER_X := 0.20
 
@@ -53,6 +55,9 @@ func set_interaction_enabled(value: bool) -> void:
 
 
 func cancel_gesture() -> void:
+	if _pressing:
+		jump_released.emit()
+		slide_released.emit()
 	_pressing = false
 	_gesture_used = false
 	_touch_index = -1
@@ -163,6 +168,8 @@ func _gui_input(event: InputEvent) -> void:
 			_pressing = true
 			_gesture_used = false
 			_pointer_start = event.position
+			jump_requested.emit()
+			jump_requested.emit()
 		elif event.index == _touch_index:
 			_finish_gesture(event.position)
 			_touch_index = -1
@@ -199,6 +206,7 @@ func _drag_gesture(position: Vector2) -> void:
 	if delta.y >= maxf(28.0, size.y * 0.05) and delta.y > absf(delta.x):
 		_gesture_used = true
 		slide_requested.emit()
+		jump_released.emit()
 
 
 func _finish_gesture(position: Vector2) -> void:
@@ -206,12 +214,10 @@ func _finish_gesture(position: Vector2) -> void:
 		return
 	_pressing = false
 	_drag_gesture(position)
+	jump_released.emit()
+	slide_released.emit()
 	if _gesture_used:
 		return
-	var delta := position - _pointer_start
-	if delta.length() <= maxf(28.0, size.y * 0.05):
-		jump_requested.emit()
-
 
 func _draw() -> void:
 	if engine == null or engine.state.is_empty() or size.x < 10.0 or size.y < 10.0:
@@ -348,5 +354,5 @@ func _draw_banner() -> void:
 
 func _draw_footer() -> void:
 	var font := PlaygroundUI.font()
-	draw_string(font, Vector2(24, 34), "轻点跳 · 下滑滑铲", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.90, 0.94, 0.90, 0.68))
+	draw_string(font, Vector2(24, 34), "按住跳高 · 松开落下 · 下滑滑铲", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.90, 0.94, 0.90, 0.68))
 	draw_string(font, Vector2(24, size.y - 26), "收集金币，越过木桩和树枝", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.90, 0.94, 0.90, 0.54))

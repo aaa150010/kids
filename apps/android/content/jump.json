@@ -8,6 +8,18 @@
     "gravity": 1.75,
     "perfectWindow": 0.045,
     "rescueCharges": 1,
+    "sequence": [
+      {"gap": 0.10, "width": 0.20, "kind": "normal"},
+      {"gap": 0.13, "width": 0.20, "kind": "normal"},
+      {"gap": 0.16, "width": 0.18, "y": 0.68, "kind": "normal"},
+      {"gap": 0.12, "width": 0.22, "y": 0.75, "kind": "normal"},
+      {"gap": 0.18, "width": 0.17, "y": 0.70, "kind": "narrow"},
+      {"gap": 0.12, "width": 0.20, "y": 0.75, "kind": "moving", "amplitude": 0.035, "speed": 1.5},
+      {"gap": 0.13, "width": 0.21, "kind": "spring"},
+      {"gap": 0.20, "width": 0.16, "y": 0.69, "kind": "narrow"},
+      {"gap": 0.15, "width": 0.19, "y": 0.75, "kind": "moving", "amplitude": 0.04, "speed": 1.2},
+      {"gap": 0.17, "width": 0.21, "kind": "spring"}
+    ],
     "difficulty": {
       "easy": {"gapMin": 0.10, "gapMax": 0.20, "chargeSeconds": 0.82, "gravity": 1.50, "perfectWindow": 0.065},
       "normal": {"gapMin": 0.13, "gapMax": 0.25, "chargeSeconds": 0.72, "gravity": 1.75, "perfectWindow": 0.045},

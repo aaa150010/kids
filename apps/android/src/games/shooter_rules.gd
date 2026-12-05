@@ -1,7 +1,7 @@
 class_name ShooterRules
 extends GameSession
 
-const VERSION := 2
+const VERSION := 3
 const LOGIC_HZ := 120
 const LOGIC_STEP := 1.0 / float(LOGIC_HZ)
 const PLAYER_FIRE_INTERVAL := 0.16
@@ -61,6 +61,7 @@ func create_session(context: Dictionary) -> Dictionary:
 			"fireTimer": 0.0,
 			"invuln": 1.1,
 			"power": 1,
+			"shield": 0.0,
 		},
 		"enemies": [],
 		"playerBullets": [],
@@ -83,6 +84,8 @@ func create_session(context: Dictionary) -> Dictionary:
 		"shield": 0,
 		"waveKills": 0,
 		"waveTarget": 0,
+		"bossPhase": 0,
+		"bossDefeated": false,
 		"milestones": [],
 	}, true)
 	_accumulator = 0.0
@@ -208,7 +211,7 @@ func _spawn_player_bullets() -> void:
 
 func _tick_waves(delta: float) -> void:
 	var active: Array = state.get("enemies", [])
-	if not active.is_empty():
+	if not active.is_empty() or bool(state.get("bossDefeated", false)):
 		return
 	var next_wave := float(state.get("nextWave", 0.0)) - delta
 	state.nextWave = next_wave
@@ -231,16 +234,31 @@ func _tick_waves(delta: float) -> void:
 func _spawn_wave(template: Dictionary, wave: int) -> void:
 	var enemies: Array = []
 	var entries: Array = template.get("enemies", [])
+	if bool(template.get("boss", false)):
+		enemies.append({
+			"id": "storm-mother", "x": 0.5, "y": -0.16, "targetY": 0.17,
+			"pattern": "boss", "speed": 0.15, "hp": 42, "maxHp": 42,
+			"shootTimer": 1.0, "attack": "aim", "attackStep": 0,
+			"bossPhase": 1, "phase": 0.0, "radius": 0.10, "kind": "boss",
+		})
+		state.bossPhase = 1
+		state.waveTarget = 1
+		_add_event({"type": "boss_phase", "phase": 1, "name": "风暴母舰"})
+		state.enemies = enemies
+		return
 	var difficulty_scale := float(config.get("enemyDensity", 1.0))
 	var count := maxi(1, int(ceil(float(entries.size()) * difficulty_scale)))
 	for index in count:
 		var raw: Dictionary = entries[index % entries.size()] if entries[index % entries.size()] is Dictionary else {}
 		var x := clampf(float(raw.get("x", 0.5)) + sin(float(wave) * 0.7 + float(index)) * 0.035, 0.10, 0.90)
+		var target_y := float(raw.get("y", 0.20 + float(index / 3) * 0.10))
 		enemies.append({
 			"id": "enemy-%s-%s" % [wave, index],
 			"x": x,
 			"y": -0.08 - float(raw.get("delay", 0.0)),
-			"pattern": str(raw.get("pattern", "sine")),
+			"pattern": str(raw.get("pattern", "sine")), "targetY": target_y,
+			"baseX": x, "attack": str(raw.get("attack", "aim")),
+			"age": 0.0, "maxHp": maxi(1, int(raw.get("hp", 1))),
 			"speed": float(raw.get("speed", 0.10)) * float(config.get("enemySpeed", 1.0)),
 			"hp": maxi(1, int(raw.get("hp", 1)) + (1 if wave % 7 == 0 else 0)),
 			"shootEvery": maxf(0.55, float(raw.get("shoot", 1.8)) / float(config.get("fireRate", 1.0))),
@@ -259,21 +277,33 @@ func _tick_enemies(delta: float) -> void:
 		if not raw is Dictionary:
 			continue
 		var enemy: Dictionary = raw
-		enemy.y = float(enemy.get("y", 0.0)) + float(enemy.get("speed", 0.1)) * delta
+		enemy.age = float(enemy.get("age", 0.0)) + delta
+		var target_y := float(enemy.get("targetY", 0.20))
+		if str(enemy.get("kind", "")) == "boss":
+			_tick_boss(enemy, delta)
+			kept.append(enemy)
+			continue
+		enemy.y = move_toward(float(enemy.get("y", 0.0)), target_y, float(enemy.get("speed", 0.1)) * delta)
 		match str(enemy.get("pattern", "sine")):
 			"left_dive":
-				enemy.x = maxf(0.08, float(enemy.get("x", 0.5)) - 0.06 * delta)
+				enemy.x = float(enemy.get("baseX", 0.5)) - sin(float(enemy.age) * 1.4) * 0.06
 			"right_dive":
-				enemy.x = minf(0.92, float(enemy.get("x", 0.5)) + 0.06 * delta)
+				enemy.x = float(enemy.get("baseX", 0.5)) + sin(float(enemy.age) * 1.4) * 0.06
 			"sine":
-				enemy.x = clampf(float(enemy.get("x", 0.5)) + sin(float(state.get("elapsed", 0.0)) * 2.8 + float(enemy.get("phase", 0.0))) * 0.08 * delta, 0.08, 0.92)
-		var shoot_timer := float(enemy.get("shootTimer", 0.0)) - delta
-		if shoot_timer <= 0.0:
-			shoot_timer = float(enemy.get("shootEvery", 1.8))
-			_spawn_enemy_bullet(enemy)
-		enemy.shootTimer = shoot_timer
-		if float(enemy.get("y", 0.0)) < 1.20:
+				enemy.x = clampf(float(enemy.get("baseX", 0.5)) + sin(float(enemy.age) * 1.8 + float(enemy.get("phase", 0.0))) * 0.06, 0.08, 0.92)
+		if bool(enemy.get("telegraph", false)):
+			if float(enemy.age) >= float(enemy.get("fireAt", 0.8)):
+				enemy.telegraph = false
+				_spawn_enemy_bullet(enemy)
+				enemy.shootTimer = float(enemy.get("shootEvery", 1.8))
 			kept.append(enemy)
+			continue
+		var shoot_timer := float(enemy.get("shootTimer", 0.0)) - delta
+		if shoot_timer <= 0.0 and float(enemy.y) > 0.04:
+			enemy.telegraph = true
+			enemy.fireAt = float(enemy.age) + 0.46
+		enemy.shootTimer = shoot_timer
+		kept.append(enemy)
 	state.enemies = kept
 
 
@@ -282,16 +312,59 @@ func _spawn_enemy_bullet(enemy: Dictionary) -> void:
 	if bullets.size() >= MAX_BULLETS:
 		return
 	var enemy_x := float(enemy.get("x", 0.5))
-	var spread := -0.16 if str(enemy.get("pattern", "")) == "left_dive" else 0.16 if str(enemy.get("pattern", "")) == "right_dive" else 0.0
-	bullets.append({
-		"x": enemy_x,
-		"y": float(enemy.get("y", 0.0)) + 0.035,
-		"vx": spread,
-		"vy": float(config.get("enemyBulletSpeed", 0.46)),
-		"radius": 0.016,
-	})
+	var player: Dictionary = state.get("player", {})
+	var velocity := Vector2(float(player.get("x", 0.5)) - enemy_x, float(player.get("y", 0.82)) - float(enemy.get("y", 0.0))).normalized() * float(config.get("enemyBulletSpeed", 0.46))
+	var angles := [0.0]
+	if str(enemy.get("attack", "aim")) == "spread":
+		angles = [-0.18, 0.0, 0.18]
+	for angle in angles:
+		bullets.append({"x": enemy_x, "y": float(enemy.get("y", 0.0)) + 0.035, "vx": velocity.rotated(angle).x, "vy": velocity.rotated(angle).y, "radius": 0.017, "shape": "orb"})
 	state.enemyBullets = bullets
 	_add_event({"type": "enemy_fire", "x": enemy_x, "y": float(enemy.get("y", 0.0))})
+
+
+func _tick_boss(enemy: Dictionary, delta: float) -> void:
+	enemy.y = move_toward(float(enemy.y), float(enemy.targetY), float(enemy.speed) * delta)
+	enemy.phase = float(enemy.get("phase", 0.0)) + delta
+	enemy.x = 0.5 + sin(float(enemy.phase) * 0.8) * 0.22
+	var ratio := float(enemy.get("hp", 1)) / maxf(1.0, float(enemy.get("maxHp", 42)))
+	var phase := 1 if ratio > 0.66 else 2 if ratio > 0.33 else 3
+	if phase != int(enemy.get("bossPhase", 1)):
+		enemy.bossPhase = phase
+		state.bossPhase = phase
+		enemy.shootTimer = 1.1
+		enemy.telegraph = false
+		state.enemyBullets = []
+		state.pickups = (state.get("pickups", []) as Array) + [{"x": float(enemy.x), "y": float(enemy.y), "kind": "power"}]
+		_add_event({"type": "boss_phase", "phase": phase, "name": "母舰变招 %s" % phase})
+	if float(enemy.y) < 0.08:
+		return
+	if bool(enemy.get("telegraph", false)):
+		if float(enemy.phase) >= float(enemy.get("fireAt", 0.0)):
+			enemy.telegraph = false
+			_spawn_boss_pattern(enemy)
+			enemy.shootTimer = 1.7 - float(phase) * 0.20
+		return
+	enemy.shootTimer = float(enemy.get("shootTimer", 1.0)) - delta
+	if float(enemy.shootTimer) <= 0.0:
+		enemy.telegraph = true
+		enemy.fireAt = float(enemy.phase) + 0.75
+		enemy.attackStep = int(enemy.get("attackStep", 0)) + 1
+		_add_event({"type": "boss_warning", "x": float(enemy.x), "y": float(enemy.y), "phase": phase, "pattern": phase})
+
+
+func _spawn_boss_pattern(enemy: Dictionary) -> void:
+	var bullets: Array = state.get("enemyBullets", [])
+	var phase := int(enemy.get("bossPhase", 1))
+	var player: Dictionary = state.get("player", {})
+	var aim := Vector2(float(player.get("x", 0.5)) - float(enemy.x), float(player.get("y", 0.82)) - float(enemy.y)).angle()
+	var count := 3 if phase == 1 else 7 if phase == 2 else 9
+	for index in count:
+		var angle := aim + (float(index) - float(count - 1) * 0.5) * (0.16 if phase == 1 else TAU / float(count))
+		var speed := float(config.get("enemyBulletSpeed", 0.46)) * (0.80 if phase >= 2 else 1.0)
+		bullets.append({"x": float(enemy.x), "y": float(enemy.y) + 0.035, "vx": cos(angle) * speed, "vy": sin(angle) * speed, "radius": 0.018, "shape": "storm"})
+	state.enemyBullets = bullets.slice(-MAX_BULLETS)
+	_add_event({"type": "enemy_fire", "x": float(enemy.x), "y": float(enemy.y), "boss": true})
 
 
 func _tick_bullets(delta: float) -> void:
@@ -360,6 +433,10 @@ func _check_collisions() -> void:
 					state.waveKills = int(state.get("waveKills", 0)) + 1
 					state.combo = int(state.get("combo", 0)) + 1
 					state.maxCombo = maxi(int(state.get("maxCombo", 0)), int(state.get("combo", 0)))
+					if str(enemy.get("kind", "")) == "boss":
+						state.bossDefeated = true
+						state.score = int(state.get("score", 0)) + 600
+						_add_event({"type": "boss_down", "x": float(enemy.get("x", 0.5)), "y": float(enemy.get("y", 0.0))})
 					if int(state.get("combo", 0)) in [3, 6, 9]:
 						state.pickups = (state.get("pickups", []) as Array) + [{
 							"x": float(enemy.get("x", 0.5)),
@@ -402,6 +479,7 @@ func _check_collisions() -> void:
 			_add_event({"type": "hurt", "x": float(player.get("x", 0.5)), "y": float(player.get("y", 0.82))})
 			break
 	player.hearts = maxi(0, hearts)
+	player.power = maxi(1, int(player.get("power", 1)) - (1 if hearts < int(player.get("hearts", hearts)) else 0))
 	state.player = player
 	_check_wave_clear()
 	var pickups: Array = state.get("pickups", [])
@@ -460,6 +538,7 @@ func result() -> Dictionary:
 		"maxCombo": int(state.get("maxCombo", 0)),
 		"elapsed": float(state.get("elapsed", 0.0)),
 		"hearts": int(state.get("player", {}).get("hearts", 0)),
+		"bossDefeated": bool(state.get("bossDefeated", false)),
 	}
 
 
@@ -471,7 +550,7 @@ func snapshot() -> Dictionary:
 
 
 func restore(value: Dictionary) -> bool:
-	if _int(value.get("shooterVersion", null)) != VERSION:
+	if _int(value.get("shooterVersion", null)) not in [2, VERSION]:
 		return false
 	if not super.restore(value):
 		return false
@@ -493,6 +572,14 @@ func restore(value: Dictionary) -> bool:
 		return _reject()
 	state.phase = "result" if str(state.get("phase", "")) == "result" else "playing"
 	state.config = _sanitize_config(state.get("config", {}), str(state.get("difficulty", "normal")))
+	if int(value.get("shooterVersion", 0)) == 2:
+		for enemy in state.enemies:
+			if not enemy is Dictionary:
+				continue
+			enemy.targetY = float(enemy.get("targetY", clampf(float(enemy.get("y", 0.2)), 0.12, 0.43)))
+			enemy.baseX = float(enemy.get("baseX", enemy.get("x", 0.5)))
+			enemy.age = float(enemy.get("age", 0.0))
+			enemy.attack = str(enemy.get("attack", "aim"))
 	return true
 
 

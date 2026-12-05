@@ -136,9 +136,12 @@ func _consume_events(events: Array) -> void:
 				FeedbackKit.haptic(14)
 			"stage_clear":
 				AudioFX.play("win")
-				show_toast("冲过这一片丰收路，下一段更快。", 1.1)
+				show_toast("这一段完成，读清新障碍再出发。", 1.1)
 			"stage":
-				show_toast("新的道路开始加速，留意矮栏和树枝。", 1.2)
+				show_toast(str(engine._stage().get("objective", "换道、跳跃和滑铲配合")), 1.8)
+			"chase_hit":
+				AudioFX.play("wrong")
+				show_toast("追逐车靠近了，吃玉米或用冲刺拉开距离。", 1.5)
 			"finish":
 				AudioFX.play("win")
 
@@ -201,9 +204,9 @@ func _show_result() -> void:
 
 func show_help() -> void:
 	var lines := [
-		"在画面左右滑动可以换到相邻跑道，向上滑跳过矮栏，向下滑从树枝下钻过。",
-		"轻点画面或按冲刺按钮会短暂加速。玉米会增加得分，撞到障碍会少一颗心。",
-		"道路会自动加速，先看清障碍再决定跳过、滑铲还是换道。",
+		"在画面左右滑动可以换到相邻跑道，向上滑并按住跳得更高，向下滑从树枝下钻过。",
+		"轻点画面或按冲刺按钮会短暂加速；玉米能增加得分并拉开追逐车。",
+		"安全路和玉米奖励路可以任选；追逐车靠近时会少一颗心。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)
@@ -224,7 +227,7 @@ func begin_lesson(force: bool = false) -> void:
 	lesson_texts = [
 		"在画面左右滑动或按换道按钮，在三条道路之间移动。",
 		"向上滑或点跳过越矮栏，向下滑或点滑铲钻过树枝。",
-		"轻点画面或按冲刺会短暂加速，玉米和连续通过障碍都会加分。",
+		"收玉米保持追逐距离；必要时冲刺，也可以放弃奖励走安全路。",
 	]
 	_lesson_icons = ["play", "next", "check"]
 	super._show_lesson_page(0)

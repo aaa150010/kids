@@ -138,6 +138,11 @@ func _for_event_sounds(events: Array) -> void:
 			"break":
 				AudioFX.play("pair")
 				FeedbackKit.haptic(10)
+			"block":
+				AudioFX.play("turn")
+				FeedbackKit.haptic(8)
+			"windup":
+				SfxMap.play(&"select")
 			"complete":
 				AudioFX.play("win")
 				FeedbackKit.haptic(16)
@@ -167,8 +172,8 @@ func _refresh() -> void:
 		var fighters: Array = engine.state.get("fighters", [])
 		extra = "体力 %s:%s" % [int(fighters[0].get("hp", 0)), int(fighters[1].get("hp", 0))]
 	var time_left := float(engine.state.get("timer", 0.0))
-	hud.set_values(score, _peak_score, float(engine.state.get("elapsed", 0.0)), "拖动后按住旋刃蓄力", "%s · %02d:%02d" % [extra, int(time_left) / 60, int(time_left) % 60])
-	set_stage_status("拖动小武者靠近目标，按住旋刃蓄力，松手挥击")
+	hud.set_values(score, _peak_score, float(engine.state.get("elapsed", 0.0)), "看前摇、选方向、适时格挡", "%s · %02d:%02d" % [extra, int(time_left) / 60, int(time_left) % 60])
+	set_stage_status("拖动朝向 · 按住旋刃蓄力后松开 · 按住“挡”正面格挡")
 	field.queue_redraw()
 
 
@@ -229,8 +234,8 @@ func begin_lesson(force: bool = false) -> void:
 	if not paused:
 		_open_pause_tools()
 	lesson_texts = [
-		"拖动小武者在圆形武场里移动，角色会朝向移动方向。",
-		"按住下方“旋”按钮累积挥击力量，松手后旋刃会向角色朝向攻击。",
+		"拖动小武者移动并选择朝向；松开后会先举起旋刃预警，再挥击。",
+		"按住“挡”朝正面格挡；背后攻击仍会命中，格挡成功会让对手短暂停顿。",
 		"单人模式击破全部木桩，双人模式先打掉对方全部体力获胜。",
 	]
 	_lesson_icons = ["game", "next", "check"]

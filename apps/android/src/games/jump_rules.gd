@@ -142,6 +142,7 @@ func tick(delta: float) -> bool:
 		return false
 	state.elapsed = float(state.get("elapsed", 0.0)) + step
 	state.boostTimer = maxf(0.0, float(state.get("boostTimer", 0.0)) - step)
+	_move_platforms()
 	var player: Dictionary = state.get("player", {}).duplicate(true)
 	if bool(player.get("charging", false)):
 		player.charge = minf(1.0, float(player.get("charge", 0.0)) + step / maxf(0.15, float(state.get("chargeSeconds", 0.72))))
@@ -239,8 +240,10 @@ func _land(landing: Dictionary) -> void:
 				state.boostTimer = 10.0
 	state.milestones = milestones
 	state.player.platform = target_index
+	if str(landing.get("kind", "normal")) == "spring":
+		state.boostTimer = 8.0
 	state.stage = 1 + int(int(state.get("jumps", 0)) / 12)
-	state.events = (state.get("events", []) as Array) + [{"type": "land", "index": target_index, "perfect": perfect, "combo": int(state.combo), "stage": int(state.stage)}]
+	state.events = (state.get("events", []) as Array) + [{"type": "land", "index": target_index, "perfect": perfect, "combo": int(state.combo), "stage": int(state.stage), "kind": str(landing.get("kind", "normal"))}]
 	_ensure_platforms()
 
 
@@ -287,6 +290,7 @@ func _landing_for(player: Dictionary, old_y: float) -> Dictionary:
 				"x": x,
 				"y": top,
 				"center": left + float(platform.get("width", 0.16)) * 0.5,
+				"kind": str(platform.get("kind", "normal")),
 			}
 	return {}
 
@@ -299,19 +303,38 @@ func _initial_platforms() -> Array:
 	return result
 
 
+func _move_platforms() -> void:
+	var platforms: Array = state.get("platforms", [])
+	var player: Dictionary = state.get("player", {})
+	for index in platforms.size():
+		var platform: Dictionary = platforms[index]
+		if str(platform.get("kind", "normal")) != "moving":
+			continue
+		var previous := float(platform.get("x", 0.0))
+		platform.x = float(platform.get("baseX", previous)) + sin(float(state.get("elapsed", 0.0)) * float(platform.get("speed", 1.0))) * float(platform.get("amplitude", 0.0))
+		if bool(player.get("onGround", false)) and int(player.get("platform", -1)) == index:
+			player.x = float(player.get("x", 0.0)) + float(platform.x) - previous
+		platforms[index] = platform
+	state.platforms = platforms
+	state.player = player
+
+
 func _ensure_platforms() -> void:
 	var platforms: Array = state.get("platforms", [])
 	var target_count := maxi(6, int(state.get("nextPlatform", 1)) + 6)
 	while platforms.size() < target_count:
 		var last: Dictionary = platforms[platforms.size() - 1] if not platforms.is_empty() else {"x": 0.1}
-		var gap := random.generator.randf_range(
-			float(config.get("gapMin", 0.13)),
-			float(config.get("gapMax", 0.25))
-		)
+		var sequence: Array = config.get("sequence", [])
+		var step: Dictionary = sequence[(platforms.size() - 1) % sequence.size()] if not sequence.is_empty() else {}
+		var gap := float(step.get("gap", 0.13)) if not step.is_empty() else random.generator.randf_range(float(config.get("gapMin", 0.13)), float(config.get("gapMax", 0.25)))
 		platforms.append({
 			"x": float(last.get("x", 0.1)) + float(last.get("width", 0.16)) + gap,
-			"y": PLATFORM_Y,
-			"width": random.generator.randf_range(0.14, 0.22),
+			"y": float(step.get("y", PLATFORM_Y)),
+			"width": float(step.get("width", 0.18)) if not step.is_empty() else random.generator.randf_range(0.14, 0.22),
+			"kind": str(step.get("kind", "normal")),
+			"baseX": float(last.get("x", 0.1)) + float(last.get("width", 0.16)) + gap,
+			"amplitude": float(step.get("amplitude", 0.0)),
+			"speed": float(step.get("speed", 1.0)),
 		})
 	state.platforms = platforms
 	_sync_rng_state()
@@ -351,6 +374,7 @@ func _make_config(content: Dictionary, difficulty: String) -> Dictionary:
 		"gravity": clampf(float(GameTuning.value("jump", difficulty, "gravity", source.get("gravity", GRAVITY))), 1.2, 2.4),
 		"perfectWindow": clampf(float(GameTuning.value("jump", difficulty, "perfectWindow", source.get("perfectWindow", 0.045))), 0.02, 0.10),
 		"rescueCharges": clampi(int(_difficulty_value(source, difficulty, "rescueCharges", 1)), 0, 3),
+		"sequence": source.get("sequence", []),
 	}
 
 

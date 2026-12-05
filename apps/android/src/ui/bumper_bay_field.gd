@@ -52,12 +52,14 @@ func cancel_inputs() -> void:
 	for raw in _pointers.values():
 		if raw is Dictionary:
 			seats[int(raw.get("seat", 0))] = true
+			if bool(raw.get("charging", false)):
+				action_requested.emit({"type": "cancel", "seat": int(raw.get("seat", 0))})
 	var cars_value: Variant = engine.state.get("cars", []) if engine != null else []
 	if cars_value is Array and not seats.is_empty():
 		for seat in seats:
 			if int(seat) >= 0 and int(seat) < cars_value.size() and cars_value[int(seat)] is Dictionary:
 				var car: Dictionary = cars_value[int(seat)]
-				action_requested.emit({"type": "steer", "seat": int(seat), "x": float(car.get("x", 0.5)), "y": float(car.get("y", 0.5))})
+				action_requested.emit({"type": "steer_release", "seat": int(seat)})
 	_pointers.clear()
 	queue_redraw()
 
@@ -94,6 +96,8 @@ func consume_events(events: Array) -> void:
 				flash_notice("碰碰车冲出安全海域")
 			"round_start":
 				flash_notice("第 %s 回合开始" % int(event.get("round", 1)))
+			"charge_full":
+				flash_notice("冲撞蓄力已满，松手出发", 0.7)
 			"complete":
 				_push_effect("burst", Vector2(size.x * 0.5, size.y * 0.42), Color("#ffd451"), 0.9, 72.0)
 
@@ -220,6 +224,16 @@ func _draw_arena() -> void:
 			true
 		)
 	draw_arc(center, radius - 5.0, 0, TAU, 80, Color("#fff0c1"), 6.0, true)
+	var safe_ratio := float(engine.state.arena.get("safeRadius", 0.36)) / 0.43
+	draw_arc(center, radius * safe_ratio, 0, TAU, 72, Color(0.95, 0.94, 0.69, 0.36), 2.0, true)
+	for raw in engine.state.arena.get("hazards", []):
+		if not raw is Dictionary:
+			continue
+		var vortex := _world_to_pixel(Vector2(float(raw.x), float(raw.y)))
+		var vortex_radius := float(raw.radius) * _arena_rect.size.x
+		for ring_index in 3:
+			var start := _clock * 1.4 + float(raw.get("phase", 0.0)) + float(ring_index) * 0.5
+			draw_arc(vortex, vortex_radius * (0.35 + float(ring_index) * 0.25), start, start + PI * 1.25, 32, Color(0.26, 0.54, 0.68, 0.68), 3.0, true)
 	for marker in 12:
 		var angle := TAU * float(marker) / 12.0 + _clock * 0.02
 		var point := center + Vector2(cos(angle), sin(angle)) * (radius - 14.0)
@@ -269,8 +283,12 @@ func _draw_cars() -> void:
 		var seat := int(car.get("seat", 0))
 		var center := _world_to_pixel(Vector2(float(car.get("x", 0.5)), float(car.get("y", 0.5))))
 		var velocity := Vector2(float(car.get("vx", 0.0)), float(car.get("vy", 0.0)))
-		var angle := velocity.angle() + PI * 0.5 if velocity.length_squared() > 0.001 else (0.0 if seat == 0 else PI)
-		var tint := _seat_color(seat)
+		var angle := float(car.get("heading", 0.0)) + PI * 0.5
+		var tint := Color("#e8b24c") if bool(car.get("cpu", false)) else _seat_color(seat)
+		if float(car.get("edgeDanger", 0.0)) > 0.5:
+			draw_arc(center, 35.0 + sin(_clock * 10.0) * 3.0, 0, TAU, 32, Color("#ffc46b"), 4.0, true)
+		if float(car.get("charge", 0.0)) > 0.0:
+			draw_arc(center, 40.0, -PI * 0.5, -PI * 0.5 + TAU * float(car.charge), 36, Color("#fff0a4"), 5.0, true)
 		for trail_index in 3:
 			var ghost := center - velocity.normalized() * 18.0 * float(trail_index + 1) if velocity.length_squared() > 0.001 else center
 			draw_circle(ghost, 24.0 - float(trail_index) * 4.0, Color(tint, 0.08 - float(trail_index) * 0.018))
@@ -304,9 +322,12 @@ func _draw_controls() -> void:
 		var seat := int(entry.seat)
 		var car: Dictionary = engine.state.cars[seat]
 		var ready := float(car.get("dashReady", 0.0)) <= 0.0
+		var charge := float(car.get("charge", 0.0))
 		draw_circle(rect.get_center() + Vector2(0, 4), rect.size.x * 0.5, Color(0.16, 0.10, 0.08, 0.16))
 		draw_circle(rect.get_center(), rect.size.x * 0.5, tint if ready else PlaygroundUI.mix(tint, Color.WHITE, 0.62))
 		draw_arc(rect.get_center(), rect.size.x * 0.46, 0, TAU, 34, Color("#fff9df"), 3.0, true)
+		if charge > 0.0:
+			draw_arc(rect.get_center(), rect.size.x * 0.44, -PI * 0.5, -PI * 0.5 + TAU * charge, 36, Color("#fff1a2"), 5.0, true)
 		for streak in 3:
 			var streak_y := rect.get_center().y - 20.0 + float(streak) * 7.0
 			draw_line(Vector2(rect.get_center().x - 17.0, streak_y), Vector2(rect.get_center().x - 4.0, streak_y), Color(1, 1, 1, 0.52), 2.0, true)
@@ -322,7 +343,7 @@ func _draw_controls() -> void:
 		draw_string(
 			PlaygroundUI.font(),
 			Vector2(rect.position.x - 24, rect.position.y - 8),
-			"玩家一" if seat == 0 else "玩家二",
+			"玩家一" if seat == 0 else "按住蓄力",
 			HORIZONTAL_ALIGNMENT_CENTER,
 			rect.size.x + 48,
 			15,
@@ -373,6 +394,8 @@ func _draw_status() -> void:
 			18,
 			ArcadeArt.MUTED
 		)
+	else:
+		draw_string(PlaygroundUI.font(), Vector2(size.x - 260, 32), "训练车会守内线，但不会读取你的输入", HORIZONTAL_ALIGNMENT_RIGHT, 236, 14, ArcadeArt.MUTED)
 
 
 func _draw_notice() -> void:
@@ -409,7 +432,7 @@ func _gui_input(event: InputEvent) -> void:
 		if event.pressed:
 			_pointer_down(event.index, event.position)
 		else:
-			_pointers.erase(event.index)
+			_pointer_up(event.index)
 	elif event is InputEventScreenDrag:
 		_last_touch_msec = Time.get_ticks_msec()
 		if _pointers.has(event.index):
@@ -422,7 +445,7 @@ func _gui_input(event: InputEvent) -> void:
 		if event.pressed:
 			_pointer_down(-1, event.position)
 		else:
-			_pointers.erase(-1)
+			_pointer_up(-1)
 	elif event is InputEventMouseMotion and _pointers.has(-1):
 		if Time.get_ticks_msec() - _last_touch_msec >= 500:
 			_pointer_move(-1, event.position)
@@ -434,7 +457,8 @@ func _pointer_down(identifier: int, position: Vector2) -> void:
 		var entry: Dictionary = raw
 		var rect: Rect2 = entry.get("rect", Rect2())
 		if rect.grow(8.0).has_point(position):
-			action_requested.emit({"type": "dash", "seat": int(entry.seat)})
+			_pointers[identifier] = {"seat": int(entry.seat), "position": position, "charging": true}
+			action_requested.emit({"type": "charge", "seat": int(entry.seat)})
 			return
 	if not _arena_rect.has_point(position):
 		return
@@ -446,6 +470,17 @@ func _pointer_down(identifier: int, position: Vector2) -> void:
 			return
 	_pointers[identifier] = {"seat": seat, "position": position}
 	_emit_steer(seat, position)
+
+
+func _pointer_up(identifier: int) -> void:
+	if not _pointers.has(identifier):
+		return
+	var pointer: Dictionary = _pointers[identifier]
+	_pointers.erase(identifier)
+	if bool(pointer.get("charging", false)):
+		action_requested.emit({"type": "dash_release", "seat": int(pointer.get("seat", 0))})
+	else:
+		action_requested.emit({"type": "steer_release", "seat": int(pointer.get("seat", 0))})
 
 
 func _pointer_move(identifier: int, position: Vector2) -> void:

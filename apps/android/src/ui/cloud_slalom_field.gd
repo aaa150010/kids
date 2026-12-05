@@ -180,12 +180,36 @@ func _draw_obstacles(rect: Rect2) -> void:
 		var y := rect.position.y + float(obstacle.get("y", 0.0)) * rect.size.y
 		var gap := rect.position.x + float(obstacle.get("gap", 0.5)) * rect.size.x
 		var gap_width := float(obstacle.get("gapWidth", 0.28)) * rect.size.x
+		var kind := str(obstacle.get("kind", "gate"))
+		if kind == "storm":
+			var storm := Rect2(gap - gap_width * 0.5, y - 30, gap_width, 60)
+			var charged := float(obstacle.get("age", 0.0)) >= float(obstacle.get("warning", 0.85))
+			draw_style_box(PlaygroundUI.style(Color("#485d85", 0.88), 16, Color("#ffe48a") if charged else Color("#d2e6f1"), 3), storm)
+			draw_circle(Vector2(gap, y - 10), 12.0, Color("#6c79a0"))
+			if charged and not bool(obstacle.get("scored", false)):
+				draw_polyline(PackedVector2Array([Vector2(gap - 5, y - 2), Vector2(gap + 5, y + 8), Vector2(gap - 3, y + 13), Vector2(gap + 5, y + 24)]), Color("#ffe58a"), 3.0, true)
+			else:
+				draw_string(PlaygroundUI.font(), Vector2(gap - 35, y + 6), "雷暴预警", HORIZONTAL_ALIGNMENT_CENTER, 70, 13, Color("#e6f5ff"))
+			continue
+		if kind in ["updraft", "turbulence"]:
+			var tint := Color("#b5f4d1") if kind == "updraft" else Color("#dbc7ed")
+			var width := gap_width if kind == "updraft" else rect.size.x
+			var center_x := gap if kind == "updraft" else rect.get_center().x
+			draw_line(Vector2(center_x - width * 0.5, y), Vector2(center_x + width * 0.5, y), tint, 4.0, true)
+			for index in 5:
+				var x := center_x - width * 0.4 + width * float(index) / 4.0
+				draw_line(Vector2(x, y + 18), Vector2(x + sin(_clock * 3.0 + index) * 10.0, y - 18), Color(tint, 0.80), 2.0, true)
+			draw_string(PlaygroundUI.font(), Vector2(center_x - 54, y - 24), "顺风气流" if kind == "updraft" else "乱流 · 稳住", HORIZONTAL_ALIGNMENT_CENTER, 108, 15, Color("#254e69"))
+			continue
 		var left_end := gap - gap_width * 0.5
 		var right_start := gap + gap_width * 0.5
 		_draw_cloud_bank(Rect2(rect.position.x - 20, y - 28, left_end - rect.position.x + 20, 56))
 		_draw_cloud_bank(Rect2(right_start, y - 28, rect.end.x - right_start + 20, 56))
 		if bool(obstacle.get("star", false)) and not bool(obstacle.get("scored", false)):
-			_draw_star(Vector2(gap, y), 12.0 + sin(_clock * 4.0) * 1.5, Color("#ffe17c"))
+			var risk_offset := gap_width * 0.38 if bool(obstacle.get("risk", false)) else 0.0
+			_draw_star(Vector2(gap + risk_offset, y), 12.0 + sin(_clock * 4.0) * 1.5, Color("#ffe17c"))
+			if bool(obstacle.get("risk", false)):
+				draw_string(PlaygroundUI.font(), Vector2(gap + risk_offset - 28, y + 31), "风险星", HORIZONTAL_ALIGNMENT_CENTER, 56, 12, Color("#805f25"))
 		if not bool(obstacle.get("scored", false)):
 			draw_line(Vector2(gap, y - 24), Vector2(gap, y + 24), Color(1, 1, 1, 0.24), 1.5, true)
 

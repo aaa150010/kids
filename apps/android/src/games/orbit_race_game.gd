@@ -94,7 +94,7 @@ func _process(delta: float) -> void:
 func _set_direction(seat: int, direction: int) -> void:
 	if is_input_blocked() or _result_visible:
 		return
-	var result := engine.handle_input({"type": "direction", "seat": seat, "direction": direction})
+	var result := engine.handle_input({"type": "lane", "seat": seat, "delta": -1 if direction < 0 else 1})
 	if bool(result.get("ok", false)):
 		SfxMap.play(&"move")
 		FeedbackKit.haptic(3)
@@ -127,7 +127,7 @@ func _consume_events(events: Array) -> void:
 				SfxMap.play(&"success")
 			"stage_clear":
 				AudioFX.play("win")
-				show_toast("一段星轨完成，继续下一段。", 1.1)
+				show_toast("这段星环完成，下一站准备出发。", 1.1)
 			"stage":
 				show_toast("新的星轨亮起，注意加速带和红色路障。", 1.2)
 			"finish":
@@ -145,20 +145,21 @@ func _refresh() -> void:
 		var runner: Dictionary = runners[index]
 		var progress := int(runner.get("laps", 0)) * 1000 + int(float(runner.get("totalTravelled", 0.0)) * 28.0)
 		total_progress += progress
-		seats.append("P%s %s圈 · 胜%s" % [
-			index + 1,
+		var lap_time := float(runner.get("bestLap", 0.0))
+		seats.append("%s %s圈 · %s" % [
+			"电脑" if bool(runner.get("cpu", false)) else "P%s" % (index + 1),
 			int(runner.get("laps", 0)),
-			int(runner.get("stageWins", 0)),
+			"最佳 %.2f 秒" % lap_time if lap_time > 0.0 else "尾流 %d%%" % int(float(runner.get("boostCharge", 0.0)) * 100.0),
 		])
 	_run_peak = maxi(_run_peak, total_progress)
 	hud.set_values(
 		total_progress,
 		_run_peak,
 		float(engine.state.get("elapsed", 0.0)),
-		"冲过终点" if str(engine.state.get("phase", "")) == "playing" else "准备下一段",
+		"准备起跑" if str(engine.state.get("phase", "")) == "countdown" else "换道与超车" if str(engine.state.get("phase", "")) == "playing" else "准备下一段",
 		" · ".join(seats)
 	)
-	set_stage_status("第 %s 段 · 拖左右换向，点按加速" % (int(engine.state.get("levelIndex", 0)) + 1))
+	set_stage_status("第 %s 段 · 左右换道，跟随前车攒尾流，点按冲刺" % (int(engine.state.get("levelIndex", 0)) + 1))
 	field.queue_redraw()
 
 
@@ -175,9 +176,10 @@ func _show_result() -> void:
 	body.add_theme_constant_override("separation", 12)
 	body.add_child(PlaygroundUI.label("星轨转转赛完成", 34, accent, 700))
 	for index in scores.size():
+		var runner: Dictionary = summary.get("runners", [])[index]
 		body.add_child(PlaygroundUI.label(
-			"玩家%s · 完成 %s 圈 · 赢得 %s 段" % [
-				"一" if index == 0 else "二",
+			"%s · 完成 %s 圈 · 赢得 %s 段" % [
+				"电脑车手" if bool(runner.get("cpu", false)) else "玩家%s" % ("一" if index == 0 else "二"),
 				int(scores[index]),
 				int(wins[index]) if index < wins.size() else 0,
 			],
@@ -196,9 +198,9 @@ func _show_result() -> void:
 
 func show_help() -> void:
 	var lines := [
-		"按当前绕行方向依次通过检查线，再穿过起点才算一圈。左右拖动可以换向。",
-		"轻点自己半屏使用加速器。黄色加速带会提速，红色路障会减速。",
-		"每一段先完成规定圈数的人获胜。全部赛段结束时比较胜场。",
+		"左右滑动切换三条车道，通过终点线才算一圈。弯道内外线速度不同。",
+		"跟随前车可积攒尾流；能量满后轻点自己半屏冲刺，黄色能量门会立即充满能量。",
+		"避开红色占道障碍，先完成规定圈数赢得赛段；全部赛段结束时比较胜场。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)
@@ -217,9 +219,9 @@ func begin_lesson(force: bool = false) -> void:
 	if not paused:
 		_open_pause_tools()
 	lesson_texts = [
-		"在属于自己的半屏左右拖动，角色会沿星轨切换方向。",
-		"轻点半屏使用加速器，黄色箭头也会提供短时加速。",
-		"避开红色减速路障，先跑完规定圈数的人赢得这一段。",
+		"在属于自己的半屏左右拖动，平滑切换到另一条车道。",
+		"跟随前车攒满尾流，再轻点半屏超车；黄色能量门可以立即补满。",
+		"弯道选内线省距离，外线更稳定；避开红色占道障碍。",
 	]
 	_lesson_icons = ["play", "next", "check"]
 	super._show_lesson_page(0)

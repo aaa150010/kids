@@ -1,12 +1,24 @@
 {
-  "version": 1,
+  "version": 2,
   "title": "云层穿越机",
   "stages": [
-    {"name": "棉花云门", "distance": 100, "interval": 1.30, "gapWidth": 0.34, "patterns": [0.50, 0.38, 0.62, 0.50]},
-    {"name": "风筝气流", "distance": 120, "interval": 1.15, "gapWidth": 0.31, "patterns": [0.32, 0.55, 0.75, 0.48]},
-    {"name": "雷雨边缘", "distance": 140, "interval": 1.00, "gapWidth": 0.29, "patterns": [0.26, 0.72, 0.42, 0.60, 0.32]},
-    {"name": "热气球道", "distance": 160, "interval": 0.88, "gapWidth": 0.27, "patterns": [0.60, 0.34, 0.76, 0.25, 0.50]},
-    {"name": "晚霞回廊", "distance": 180, "interval": 0.78, "gapWidth": 0.25, "patterns": [0.34, 0.68, 0.48, 0.22, 0.78, 0.56]},
-    {"name": "星月终点", "distance": 200, "interval": 0.70, "gapWidth": 0.23, "patterns": [0.24, 0.48, 0.76, 0.36, 0.62, 0.44, 0.82]}
+    {"name":"棉花云门","distance":100,"interval":1.35,"gateRate":0.52,"steerSpeed":0.92,"gapWidth":0.34,"patterns":[
+      {"gap":0.50,"star":true},{"gap":0.38,"kind":"updraft","wind":0.16},{"gap":0.62,"star":true,"risk":true},{"gap":0.50}
+    ]},
+    {"name":"风筝气流","distance":120,"interval":1.20,"gateRate":0.58,"steerSpeed":0.98,"gapWidth":0.31,"patterns":[
+      {"gap":0.32,"kind":"updraft","wind":0.28},{"gap":0.55,"star":true,"risk":true},{"gap":0.75,"drift":0.035},{"gap":0.48,"kind":"turbulence"}
+    ]},
+    {"name":"雷雨边缘","distance":140,"interval":1.15,"gateRate":0.62,"steerSpeed":1.02,"gapWidth":0.30,"patterns":[
+      {"gap":0.26,"kind":"storm","warning":1.15,"gapWidth":0.13},{"gap":0.72,"star":true,"risk":true},{"gap":0.42,"kind":"updraft","wind":-0.25},{"gap":0.60},{"gap":0.32,"kind":"storm","warning":1.0,"gapWidth":0.15}
+    ]},
+    {"name":"热气球道","distance":160,"interval":1.02,"gateRate":0.67,"steerSpeed":1.06,"gapWidth":0.28,"patterns":[
+      {"gap":0.60,"drift":0.07},{"gap":0.34,"kind":"turbulence"},{"gap":0.76,"star":true,"risk":true},{"gap":0.25,"kind":"updraft","wind":0.30},{"gap":0.50,"kind":"storm","warning":1.0,"gapWidth":0.14}
+    ]},
+    {"name":"晚霞回廊","distance":180,"interval":0.92,"gateRate":0.71,"steerSpeed":1.10,"gapWidth":0.27,"patterns":[
+      {"gap":0.34,"drift":0.08},{"gap":0.68,"kind":"storm","warning":0.95,"gapWidth":0.15},{"gap":0.48,"star":true,"risk":true},{"gap":0.22,"kind":"updraft","wind":0.30},{"gap":0.78,"kind":"turbulence"},{"gap":0.56}
+    ]},
+    {"name":"星月终点","distance":200,"interval":0.85,"gateRate":0.75,"steerSpeed":1.12,"gapWidth":0.26,"patterns":[
+      {"gap":0.24,"kind":"storm","warning":0.90,"gapWidth":0.15},{"gap":0.48,"star":true,"risk":true},{"gap":0.76,"drift":0.07},{"gap":0.36,"kind":"turbulence"},{"gap":0.62,"kind":"updraft","wind":-0.28},{"gap":0.44,"star":true,"risk":true},{"gap":0.82,"kind":"storm","warning":0.9,"gapWidth":0.13}
+    ]}
   ]
 }

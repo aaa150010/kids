@@ -152,6 +152,13 @@ func _draw() -> void:
 		for x in engine.width():
 			var rect := Rect2(_origin + Vector2(x, y) * _cell + shake, Vector2(_cell, _cell)).grow(-1.0)
 			draw_rect(rect, Color(0.10, 0.15, 0.19, 0.42) if (x + y) % 2 == 0 else Color(0.08, 0.12, 0.16, 0.38))
+	for raw in engine.state.get("obstacles", []):
+		if not raw is Dictionary:
+			continue
+		var point := Vector2i(int(raw.get("x", 0)), int(raw.get("y", 0)))
+		var center := _origin + (Vector2(point) + Vector2(0.5, 0.5)) * _cell + shake
+		draw_style_box(PlaygroundUI.style(Color("#815c3f"), int(_cell * 0.2), Color("#d3a26a"), 2), Rect2(center - Vector2.ONE * _cell * 0.34, Vector2.ONE * _cell * 0.68))
+		draw_line(center - Vector2(_cell * 0.22, _cell * 0.18), center + Vector2(_cell * 0.20, _cell * 0.17), Color("#bd8a57"), 2.0, true)
 	var body := engine.body_cells()
 	for index in body.size():
 		var center := _origin + (Vector2(body[index]) + Vector2(0.5, 0.5)) * _cell + shake

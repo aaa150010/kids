@@ -21,6 +21,8 @@ var _notice := ""
 var _notice_time := 0.0
 var _pointer_position := Vector2.ZERO
 var _pointer_visible := false
+var _drag_origin := Vector2.ZERO
+var _plane_origin := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -62,7 +64,7 @@ func consume_events(events: Array) -> void:
 			continue
 		var event: Dictionary = raw
 		var event_type := str(event.get("type", ""))
-		if event_type in ["enemy_down", "hurt", "heal", "power", "enemy_fire", "fire"]:
+		if event_type in ["enemy_down", "hurt", "heal", "power", "enemy_fire", "fire", "boss_phase", "boss_warning", "boss_down"]:
 			_effects.append({
 				"type": event_type,
 				"x": float(event.get("x", 0.5)),
@@ -90,6 +92,16 @@ func consume_events(events: Array) -> void:
 				_notice_time = 0.8
 			elif event_type == "enemy_fire":
 				_spawn_particles(Vector2(float(event.get("x", 0.5)), float(event.get("y", 0.0))), Color("#e8897d"), 4)
+			elif event_type == "boss_phase":
+				_notice = "风暴母舰 · 第 %s 阶段" % int(event.get("phase", 1))
+				_notice_time = 1.5
+			elif event_type == "boss_warning":
+				_notice = "母舰蓄力，先看弹幕空隙"
+				_notice_time = 0.70
+			elif event_type == "boss_down":
+				_spawn_particles(Vector2(float(event.get("x", 0.5)), float(event.get("y", 0.2))), Color("#ffe397"), 30)
+				_notice = "风暴散开了！"
+				_notice_time = 1.8
 	while _effects.size() > 32:
 		_effects.pop_front()
 
@@ -159,14 +171,14 @@ func _gui_input(event: InputEvent) -> void:
 				return
 			_touch_index = event.index
 			_pointer_active = true
-			_move_to(event.position)
+			_begin_drag(event.position)
 		elif event.index == _touch_index:
 			cancel_gesture()
 		accept_event()
 	elif event is InputEventScreenDrag:
 		_last_touch_msec = Time.get_ticks_msec()
 		if _pointer_active and event.index == _touch_index:
-			_move_to(event.position)
+			_drag_to(event.position)
 		accept_event()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if Time.get_ticks_msec() - _last_touch_msec < 500:
@@ -177,13 +189,29 @@ func _gui_input(event: InputEvent) -> void:
 				return
 			_mouse_down = true
 			_pointer_active = true
-			_move_to(event.position)
+			_begin_drag(event.position)
 		else:
 			cancel_gesture()
 		accept_event()
 	elif event is InputEventMouseMotion and _pointer_active and _mouse_down:
-		_move_to(event.position)
+		_drag_to(event.position)
 		accept_event()
+
+
+func _begin_drag(position: Vector2) -> void:
+	var player: Dictionary = engine.state.get("player", {})
+	_drag_origin = position
+	_plane_origin = Vector2(float(player.get("x", 0.5)), float(player.get("y", 0.82)))
+	_pointer_position = position
+	_pointer_visible = true
+
+
+func _drag_to(position: Vector2) -> void:
+	var offset := (position - _drag_origin) / Vector2(maxf(1.0, size.x), maxf(1.0, size.y)) * 1.12
+	var target := (_plane_origin + offset).clamp(Vector2(0.08, 0.46), Vector2(0.92, 0.92))
+	_pointer_position = position
+	_pointer_visible = true
+	move_requested.emit(target)
 
 
 func _move_to(position: Vector2) -> void:
@@ -275,7 +303,15 @@ func _draw_enemies() -> void:
 		var enemy: Dictionary = raw
 		var center := _point(float(enemy.get("x", 0.5)), float(enemy.get("y", 0.0)))
 		center.y += sin(_clock * 7.0 + float(enemy.get("x", 0.0)) * 9.0) * 2.0
-		var scale := minf(size.x, size.y) * 0.042
+		var boss := str(enemy.get("kind", "")) == "boss"
+		var scale := minf(size.x, size.y) * (0.10 if boss else 0.042)
+		if boss:
+			_draw_boss(enemy, center, scale)
+			continue
+		if bool(enemy.get("telegraph", false)):
+			var player: Dictionary = engine.state.get("player", {})
+			draw_line(center, _point(float(player.get("x", 0.5)), float(player.get("y", 0.82))), Color("#ffd591", 0.44), 2.0, true)
+			draw_arc(center, scale * 1.6, 0, TAU, 28, Color("#ffdf9b"), 3.0, true)
 		draw_circle(center, scale * 1.05, Color("#c9e3ef"))
 		draw_circle(center, scale * 0.75, Color("#6f9fc3"))
 		draw_circle(center + Vector2(-scale * 0.28, 0), scale * 0.16, Color("#eefcff"))
@@ -300,6 +336,25 @@ func _draw_enemy_bullets() -> void:
 			draw_line(center - Vector2(0, 13), center, Color("#ea7e72", 0.28), 2.0, true)
 			draw_circle(center, radius, Color("#ec806f"))
 			draw_circle(center, radius * 0.55, Color("#fff1c8"))
+
+
+func _draw_boss(enemy: Dictionary, center: Vector2, scale: float) -> void:
+	var tint := Color("#63749e") if int(enemy.get("bossPhase", 1)) < 3 else Color("#996e9c")
+	draw_style_box(SceneTheme.style_ellipse(Color("#273e61", 0.25)), Rect2(center + Vector2(-scale * 1.2, scale * 0.65), Vector2(scale * 2.4, scale * 0.55)))
+	draw_circle(center + Vector2(-scale * 0.8, 0), scale * 0.65, tint)
+	draw_circle(center + Vector2(scale * 0.8, 0), scale * 0.65, tint)
+	draw_style_box(SceneTheme.style_ellipse(tint), Rect2(center - Vector2(scale * 1.45, scale * 0.75), Vector2(scale * 2.9, scale * 1.5)))
+	draw_arc(center, scale * 0.65, 0, TAU, 32, Color("#e5c778"), 4.0, true)
+	draw_circle(center + Vector2(-scale * 0.25, 0), scale * 0.11, Color("#fff4c8"))
+	draw_circle(center + Vector2(scale * 0.25, 0), scale * 0.11, Color("#fff4c8"))
+	if bool(enemy.get("telegraph", false)):
+		draw_arc(center, scale * (1.6 + sin(_clock * 18.0) * 0.10), 0, TAU, 42, Color("#ffe8a5"), 5.0, true)
+		draw_string(PlaygroundUI.font(), center + Vector2(-90, -scale), "母舰蓄力 · 找空隙", HORIZONTAL_ALIGNMENT_CENTER, 180, 17, Color("#fff0c2"))
+	var width := minf(size.x * 0.42, 300.0)
+	var bar := Rect2((size.x - width) * 0.5, 44, width, 14)
+	draw_style_box(PlaygroundUI.style(Color("#283e5c"), 7), bar)
+	draw_style_box(PlaygroundUI.style(Color("#e8be68"), 7), Rect2(bar.position, Vector2(width * clampf(float(enemy.get("hp", 1)) / maxf(1.0, float(enemy.get("maxHp", 42))), 0.0, 1.0), bar.size.y)))
+	draw_string(PlaygroundUI.font(), Vector2(bar.position.x, 36), "风暴母舰 · 第 %s 阶段" % int(enemy.get("bossPhase", 1)), HORIZONTAL_ALIGNMENT_LEFT, width, 16, Color("#fff3cf"))
 
 
 func _draw_pickups() -> void:

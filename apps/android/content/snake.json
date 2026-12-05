@@ -17,6 +17,11 @@
       {"name": "晨光花园", "sky": "#e6f6d7", "gridA": "#eff7e7", "gridB": "#e9f3df", "snake": "#4a9c5f"},
       {"name": "彩虹果田", "sky": "#ffeccf", "gridA": "#f6ecdd", "gridB": "#f0e5d4", "snake": "#3f9271"},
       {"name": "夜晚藤蔓", "sky": "#d8e6f5", "gridA": "#e3eaf2", "gridB": "#dbe4ee", "snake": "#5d6fb2"}
+    ],
+    "obstacleLayouts": [
+      {"cells": []},
+      {"cells": [{"x": 7, "y": 4}, {"x": 8, "y": 4}, {"x": 13, "y": 9}, {"x": 14, "y": 9}]},
+      {"cells": [{"x": 10, "y": 4}, {"x": 11, "y": 4}, {"x": 10, "y": 9}, {"x": 11, "y": 9}, {"x": 5, "y": 7}, {"x": 16, "y": 7}]}
     ]
   }
 }

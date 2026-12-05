@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "title": "星轨转转赛",
   "tracks": [
     {"id": "mint", "name": "薄荷轨道", "accent": "#4aa58a", "soft": "#dff3ea"},
@@ -10,11 +10,11 @@
     {"id": "rainbow", "name": "彩虹轨道", "accent": "#b65b42", "soft": "#f7e4d5"}
   ],
   "stages": [
-    {"name": "起跑星环", "laps": 1, "baseSpeed": 1.05, "boostAngles": [0.9, 3.6], "hazardAngles": [2.2]},
-    {"name": "双向风带", "laps": 1, "baseSpeed": 1.12, "boostAngles": [0.5, 2.8, 5.2], "hazardAngles": [1.7, 4.25]},
-    {"name": "向日葵回廊", "laps": 2, "baseSpeed": 1.18, "boostAngles": [1.1, 4.6], "hazardAngles": [2.6, 5.55]},
-    {"name": "莓果弯道", "laps": 2, "baseSpeed": 1.25, "boostAngles": [0.35, 2.35, 4.1], "hazardAngles": [1.45, 3.55, 5.1]},
-    {"name": "萤火冲刺", "laps": 2, "baseSpeed": 1.34, "boostAngles": [0.8, 2.2, 3.8, 5.4], "hazardAngles": [1.35, 3.05, 4.85]},
-    {"name": "彩虹终点", "laps": 2, "baseSpeed": 1.45, "boostAngles": [0.45, 1.8, 3.25, 4.7, 5.8], "hazardAngles": [0.95, 2.55, 4.05, 5.15]}
+    {"name": "起跑星环", "laps": 2, "baseSpeed": 1.05, "laneSpeed": [1.02, 1.0, 0.99], "cpuSkill": 0.52, "curveRanges": [[1.2, 2.4]], "gates": [{"angle": 0.9, "lane": 1, "type": "boost"}, {"angle": 3.6, "lane": 0, "type": "boost"}, {"angle": 2.2, "lane": 1, "type": "hazard"}]},
+    {"name": "向日葵换道", "laps": 2, "baseSpeed": 1.12, "laneSpeed": [1.02, 1.0, 0.99], "cpuSkill": 0.62, "curveRanges": [[0.8, 2.0], [4.0, 5.0]], "gates": [{"angle": 0.5, "lane": 2, "type": "boost"}, {"angle": 2.8, "lane": 0, "type": "boost"}, {"angle": 1.7, "lane": 1, "type": "hazard"}, {"angle": 4.25, "lane": 2, "type": "hazard"}]},
+    {"name": "星风尾流", "laps": 2, "baseSpeed": 1.18, "laneSpeed": [1.03, 1.0, 0.99], "cpuSkill": 0.72, "curveRanges": [[1.0, 2.1], [3.7, 4.8]], "gates": [{"angle": 1.1, "lane": 0, "type": "boost"}, {"angle": 4.6, "lane": 2, "type": "boost"}, {"angle": 2.6, "lane": 0, "type": "hazard"}, {"angle": 5.55, "lane": 1, "type": "hazard"}]},
+    {"name": "莓果弯道", "laps": 2, "baseSpeed": 1.25, "laneSpeed": [1.04, 1.0, 0.99], "cpuSkill": 0.78, "curveRanges": [[0.7, 1.7], [2.8, 4.0], [5.0, 5.9]], "gates": [{"angle": 0.35, "lane": 2, "type": "boost"}, {"angle": 2.35, "lane": 1, "type": "boost"}, {"angle": 1.45, "lane": 0, "type": "hazard"}, {"angle": 3.55, "lane": 2, "type": "hazard"}, {"angle": 5.1, "lane": 1, "type": "hazard"}]},
+    {"name": "萤火冲刺", "laps": 3, "baseSpeed": 1.34, "laneSpeed": [1.04, 1.0, 0.99], "cpuSkill": 0.84, "curveRanges": [[1.0, 2.0], [3.8, 4.8]], "gates": [{"angle": 0.8, "lane": 0, "type": "boost"}, {"angle": 2.2, "lane": 2, "type": "boost"}, {"angle": 3.8, "lane": 1, "type": "boost"}, {"angle": 1.35, "lane": 0, "type": "hazard"}, {"angle": 3.05, "lane": 1, "type": "hazard"}, {"angle": 4.85, "lane": 2, "type": "hazard"}]},
+    {"name": "彩虹终点", "laps": 3, "baseSpeed": 1.45, "laneSpeed": [1.05, 1.0, 0.99], "cpuSkill": 0.90, "curveRanges": [[0.9, 2.0], [3.1, 4.2], [4.8, 5.8]], "gates": [{"angle": 0.45, "lane": 2, "type": "boost"}, {"angle": 1.8, "lane": 0, "type": "boost"}, {"angle": 3.25, "lane": 1, "type": "boost"}, {"angle": 4.7, "lane": 2, "type": "boost"}, {"angle": 0.95, "lane": 1, "type": "hazard"}, {"angle": 2.55, "lane": 2, "type": "hazard"}, {"angle": 4.05, "lane": 0, "type": "hazard"}, {"angle": 5.15, "lane": 1, "type": "hazard"}]}
   ]
 }

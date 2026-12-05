@@ -36,6 +36,8 @@ func create_session(context: Dictionary) -> Dictionary:
 		],
 		"direction": "right",
 		"pendingDirection": "right",
+		"turnQueue": [],
+		"obstacles": [],
 		"food": {},
 		"score": 0,
 		"elapsed": 0.0,
@@ -85,9 +87,14 @@ func turn(direction: String) -> Dictionary:
 		start_run()
 	if str(state.get("phase", "")) != "playing":
 		return {"ok": false, "changed": false, "message": "这一局已经结束啦"}
-	var current := str(state.get("direction", "right"))
+	var queue: Array = state.get("turnQueue", [])
+	if queue.size() >= 2:
+		return {"ok": true, "changed": false, "message": "已经记住接下来的两次转向啦"}
+	var current := str(queue.back()) if not queue.is_empty() else str(state.get("direction", "right"))
 	if _opposite(current, direction):
 		return {"ok": true, "changed": false, "message": "小蛇不能直接掉头"}
+	queue.append(direction)
+	state.turnQueue = queue
 	state.pendingDirection = direction
 	return {"ok": true, "changed": true, "direction": direction}
 
@@ -175,7 +182,10 @@ func result() -> Dictionary:
 
 
 func _step() -> void:
-	state.direction = str(state.get("pendingDirection", state.get("direction", "right")))
+	var queue: Array = state.get("turnQueue", [])
+	if not queue.is_empty():
+		state.direction = str(queue.pop_front())
+	state.turnQueue = queue
 	var body: Array = state.get("body", []).duplicate(true)
 	if body.is_empty():
 		_finish("小蛇迷路了")
@@ -187,6 +197,11 @@ func _step() -> void:
 		if _rescue_snake(next):
 			return
 		_finish("小蛇撞到了花园边缘")
+		return
+	if _obstacle_at(next):
+		if _rescue_snake(next):
+			return
+		_finish("小蛇碰到了花园里的树桩")
 		return
 	var food_value: Variant = state.get("food", {})
 	var food: Dictionary = food_value if food_value is Dictionary else {}
@@ -237,6 +252,7 @@ func _step() -> void:
 			if int(state.wave) % 4 == 0 and int(state.shields) < int(config.get("maxShields", 3)):
 				state.shields = int(state.shields) + 1
 			state.events = (state.get("events", []) as Array) + [{"type": "wave", "wave": int(state.wave), "stage": int(state.stage), "shields": int(state.shields)}]
+			_apply_obstacles()
 		_spawn_food()
 	else:
 		body.pop_back()
@@ -275,6 +291,9 @@ func _spawn_food() -> void:
 	for raw in state.get("body", []):
 		if raw is Dictionary:
 			occupied["%s:%s" % [int(raw.get("x", -1)), int(raw.get("y", -1))]] = true
+	for raw in state.get("obstacles", []):
+		if raw is Dictionary:
+			occupied["%s:%s" % [int(raw.get("x", -1)), int(raw.get("y", -1))]] = true
 	var candidates: Array = []
 	for y in height():
 		for x in width():
@@ -302,6 +321,30 @@ func _finish(reason: String) -> void:
 	state.reason = reason
 	state.winner = -1
 	state.events = (state.get("events", []) as Array) + [{"type": "finished", "reason": reason}]
+
+
+func _obstacle_at(point: Vector2i) -> bool:
+	for raw in state.get("obstacles", []):
+		if raw is Dictionary and int(raw.get("x", -1)) == point.x and int(raw.get("y", -1)) == point.y:
+			return true
+	return false
+
+
+func _apply_obstacles() -> void:
+	var layouts: Array = config.get("obstacleLayouts", [])
+	if layouts.is_empty():
+		state.obstacles = []
+		return
+	var layout: Dictionary = layouts[posmod(int(state.get("stage", 1)) - 1, layouts.size())]
+	var obstacles: Array = []
+	for raw in layout.get("cells", []):
+		if not raw is Dictionary:
+			continue
+		var point := Vector2i(int(raw.get("x", -1)), int(raw.get("y", -1)))
+		if point.x <= 1 or point.y <= 1 or point.x >= width() - 2 or point.y >= height() - 2:
+			continue
+		obstacles.append({"x": point.x, "y": point.y})
+	state.obstacles = obstacles
 
 
 func drain_events() -> Array:
@@ -335,6 +378,7 @@ func _make_config(content: Dictionary, difficulty: String) -> Dictionary:
 		"stepSeconds": clampf(speed, 0.05, 0.30),
 		"minStepSeconds": clampf(float(GameTuning.value("snake", difficulty, "minStepSeconds", source.get("minStepSeconds", 0.060))), 0.04, 0.14),
 		"foodScore": maxi(1, int(source.get("foodScore", 10))),
+		"obstacleLayouts": source.get("obstacleLayouts", []),
 		"maxShields": clampi(int(_difficulty_value(source, difficulty, "maxShields", 3)), 1, 5),
 	}
 

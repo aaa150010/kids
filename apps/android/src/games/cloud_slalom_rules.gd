@@ -5,7 +5,7 @@ extends GameSession
 ## 只参考“持续操控飞机穿越障碍”的通用循环。
 ## 关卡与视觉由本项目原创，物理更新参考 godot-demo-projects（MIT）。
 
-const VERSION := 1
+const VERSION := 2
 const MODE := "arcade"
 const EVENT_LIMIT := 48
 
@@ -59,6 +59,8 @@ func create_session(context: Dictionary) -> Dictionary:
 		"lives": maxi(1, int(GameTuning.value("cloud_slalom", str(context.get("difficulty", "normal")), "shields", 3))),
 		"shield": 1.0,
 		"shieldCharge": false,
+		"windX": 0.0,
+		"windY": 0.0,
 		"streak": 0,
 		"lastGate": 0,
 		"targetX": 0.5,
@@ -115,13 +117,19 @@ func tick(delta: float) -> bool:
 	state.shield = maxf(0.0, float(state.get("shield", 0.0)) - step)
 	var previous := Vector2(float(state.x), float(state.y))
 	var target := Vector2(float(state.get("targetX", previous.x)), float(state.get("targetY", previous.y)))
-	var desired := ((target - previous) * 14.0).limit_length(1.44)
-	var velocity := Vector2(float(state.vx), float(state.vy)).move_toward(desired, 12.0 * step)
-	var next_position := previous + (velocity * step).limit_length(previous.distance_to(target))
+	var desired := ((target - previous) * 8.0).limit_length(float(stage.get("steerSpeed", 0.95)))
+	var wind := _weather_force(previous)
+	var velocity := Vector2(float(state.vx), float(state.vy)).move_toward(desired + wind, 4.5 * step)
+	var next_position := previous + velocity * step
+	if previous.distance_to(target) < 0.01 and wind.is_zero_approx():
+		velocity = velocity.move_toward(Vector2.ZERO, 6.0 * step)
+		next_position = previous + velocity * step
 	state.x = clampf(next_position.x, 0.08, 0.92)
 	state.y = clampf(next_position.y, 0.22, 0.88)
 	state.vx = velocity.x
 	state.vy = velocity.y
+	state.windX = wind.x
+	state.windY = wind.y
 	_spawn_obstacles(step)
 	_move_obstacles(previous, step)
 	var patterns: Array = stage.get("patterns", [])
@@ -172,6 +180,7 @@ func restore(value: Dictionary) -> bool:
 		state = {}
 		return false
 	state.events = []
+	state.cloudSlalomVersion = VERSION
 	return true
 
 
@@ -202,6 +211,10 @@ func _spawn_obstacles(delta: float) -> void:
 			"gapWidth": float(stage.get("gapWidth", 0.28)) * gap_scale,
 			"scored": false,
 			"star": bool(gate.get("star", pattern_index % 3 == 1)),
+			"kind": str(gate.get("kind", "gate")),
+			"wind": float(gate.get("wind", 0.0)),
+			"warning": float(gate.get("warning", 0.85)),
+			"risk": bool(gate.get("risk", false)),
 		})
 		state.obstacles = obstacles
 		state.patternIndex = pattern_index + 1
@@ -223,6 +236,8 @@ func _move_obstacles(previous: Vector2, delta: float) -> void:
 		obstacle.gap = float(obstacle.get("center", old_gap)) + sin(float(obstacle.age) * 2.0) * float(obstacle.get("drift", 0.0))
 		var relative_before := previous.y - old_y
 		var relative_after := position.y - float(obstacle.y)
+		if str(obstacle.get("kind", "gate")) == "storm" and not bool(obstacle.get("scored", false)) and relative_after <= 0.18 and relative_after >= -0.03:
+			_resolve_storm(obstacle, position)
 		if not bool(obstacle.scored) and relative_before >= 0.0 and relative_after <= 0.0:
 			var crossing := clampf(relative_before / maxf(0.000001, relative_before - relative_after), 0.0, 1.0)
 			_resolve_gate(obstacle, previous.lerp(position, crossing), lerpf(old_gap, float(obstacle.gap), crossing))
@@ -239,11 +254,20 @@ func _resolve_gate(obstacle: Dictionary, player: Vector2, gap: float) -> void:
 	var distance := float(stage.get("distance", 1.0)) / float(maxi(1, patterns.size()))
 	state.distance = float(state.distance) + distance
 	state.totalDistance = float(state.totalDistance) + distance
+	if str(obstacle.get("kind", "gate")) in ["updraft", "turbulence"]:
+		state.streak = int(state.get("streak", 0)) + 1
+		state.score = int(state.get("score", 0)) + 8
+		_add_event({"type": "weather", "kind": str(obstacle.get("kind", "")), "x": player.x, "y": player.y})
+		return
+	if str(obstacle.get("kind", "gate")) == "storm":
+		_resolve_storm(obstacle, player)
+		return
 	var distance_from_center := absf(player.x - gap)
 	if distance_from_center + 0.013 <= float(obstacle.gapWidth) * 0.5:
 		state.streak = int(state.get("streak", 0)) + 1
 		var points := 20 + mini(5, int(state.streak) - 1) * 4
-		var star := bool(obstacle.star) and distance_from_center <= 0.043
+		var star_x := gap + (float(obstacle.gapWidth) * 0.38 if bool(obstacle.get("risk", false)) else 0.0)
+		var star := bool(obstacle.star) and absf(player.x - star_x) <= 0.043
 		if star:
 			state.stars = int(state.stars) + 1
 			state.shieldCharge = true
@@ -284,7 +308,7 @@ func _finish(reason: String) -> void:
 		return
 	state.phase = "finished"
 	state.reason = reason
-	state.winner = 0
+	state.winner = 0 if int(state.get("lives", 0)) > 0 else -1
 	_add_event({"type": "finish", "x": float(state.get("x", 0.5)), "y": float(state.get("y", 0.76))})
 
 
@@ -295,6 +319,38 @@ func _stage() -> Dictionary:
 		return {}
 	var index := clampi(int(state.get("stageIndex", 0)), 0, stages.size() - 1)
 	return stages[index] if stages[index] is Dictionary else {}
+
+
+func _weather_force(position: Vector2) -> Vector2:
+	var force := Vector2.ZERO
+	for raw in state.get("obstacles", []):
+		if not raw is Dictionary or absf(position.y - float(raw.get("y", -1.0))) > 0.12:
+			continue
+		var kind := str(raw.get("kind", "gate"))
+		if kind == "updraft" and absf(position.x - float(raw.get("gap", 0.5))) < float(raw.get("gapWidth", 0.28)) * 0.7:
+			force += Vector2(float(raw.get("wind", 0.0)), -0.26)
+		elif kind == "turbulence":
+			force += Vector2(sin(float(state.get("elapsed", 0.0)) * 7.0) * 0.32, cos(float(state.get("elapsed", 0.0)) * 6.0) * 0.18)
+	return force
+
+
+func _resolve_storm(obstacle: Dictionary, player: Vector2) -> void:
+	if bool(obstacle.get("scored", false)) or float(obstacle.get("age", 0.0)) < float(obstacle.get("warning", 0.85)) + 0.25:
+		return
+	obstacle.scored = true
+	var hit := absf(player.x - float(obstacle.get("gap", 0.5))) < float(obstacle.get("gapWidth", 0.08)) * 0.5 + 0.015
+	if hit:
+		state.streak = 0
+		if bool(state.get("shieldCharge", false)):
+			state.shieldCharge = false
+			_add_event({"type": "shield", "x": player.x, "y": player.y})
+		elif float(state.get("shield", 0.0)) <= 0.0:
+			state.lives = maxi(0, int(state.get("lives", 0)) - 1)
+			state.shield = 0.8
+			_add_event({"type": "hurt", "x": player.x, "y": player.y})
+	else:
+		state.score = int(state.get("score", 0)) + 12
+		_add_event({"type": "near_miss", "x": player.x, "y": player.y, "points": 12})
 
 
 func _add_event(event: Dictionary) -> void:

@@ -74,6 +74,8 @@ func _build_screen() -> void:
 	field.bind(engine)
 	field.jump_requested.connect(_do_jump)
 	field.slide_requested.connect(_do_slide)
+	field.jump_released.connect(func(): engine.handle_input({"type":"jump_release"}))
+	field.slide_released.connect(func(): engine.handle_input({"type":"slide_release"}))
 	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	field.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content_root.add_child(field)
@@ -81,11 +83,13 @@ func _build_screen() -> void:
 	tools.alignment = FlowContainer.ALIGNMENT_CENTER
 	tools.add_theme_constant_override("h_separation", 12)
 	tools.add_theme_constant_override("v_separation", 6)
-	var jump_button := PlaygroundUI.button("跳起来", accent, _do_jump, "primary")
+	var jump_button := PlaygroundUI.button("按住跳高", accent, _do_jump, "primary")
 	jump_button.custom_minimum_size = Vector2(180, 56)
+	jump_button.button_up.connect(func(): engine.handle_input({"type":"jump_release"}))
 	tools.add_child(jump_button)
 	var slide_button := PlaygroundUI.button("滑过去", accent, _do_slide, "soft")
 	slide_button.custom_minimum_size = Vector2(180, 56)
+	slide_button.button_up.connect(func(): engine.handle_input({"type":"slide_release"}))
 	tools.add_child(slide_button)
 	set_game_tools(tools)
 
@@ -117,7 +121,7 @@ func _process(delta: float) -> void:
 					"hit":
 						SfxMap.play(&"mistake")
 						FeedbackKit.haptic(10)
-					"magnet", "shield", "stage":
+			"magnet", "shield", "stage":
 						SfxMap.play(&"success")
 		field.queue_redraw()
 		_save_clock += delta
@@ -166,7 +170,7 @@ func _refresh() -> void:
 		_best_score,
 		float(engine.state.get("elapsed", 0.0)),
 		"生命 %s/%s" % [int(player.get("hearts", 0)), int(player.get("maxHearts", 3))],
-		"第 %s 段 · 金币 %s" % [int(engine.state.get("stage", 1)), int(engine.state.get("coins", 0))]
+		"第 %s/3 段 · 金币 %s" % [mini(3, int(engine.state.get("stage", 1))), int(engine.state.get("coins", 0))]
 	)
 	if field != null and is_instance_valid(field):
 		field.queue_redraw()
@@ -194,10 +198,11 @@ func _show_result() -> void:
 	var score := int(summary.get("score", 0))
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 12)
-	body.add_child(PlaygroundUI.label("得分 %s" % score, 42, accent, 700))
+	body.add_child(PlaygroundUI.label("森林路线完成" if bool(engine.state.get("courseComplete", false)) else "得分 %s" % score, 38, accent, 700))
+	body.add_child(PlaygroundUI.label("本局得分 %s" % score, 26, accent, 700, true))
 	body.add_child(PlaygroundUI.label(
-		"跑出 %s 段路 · 收集 %s 枚金币 · 本局最高 %s" % [
-			int(summary.get("distance", 0)),
+		"完成 %s/3 段 · 收集 %s 枚金币 · 本款最佳 %s" % [
+			mini(3, int(engine.state.get("stage", 1))),
 			int(summary.get("coins", 0)),
 			maxi(_best_score, score),
 		],
@@ -209,16 +214,16 @@ func _show_result() -> void:
 	open_modal("森林小飞跑 · 本局结束", body, [
 		{"text": "再来一局", "icon": "restart", "kind": "soft", "callback": func(): _close_top_modal(); restart_requested.emit()},
 		{"text": "回游戏大厅", "icon": "home", "kind": "primary", "callback": func(): _close_top_modal(); back_requested.emit()},
-	], "退出后本局成绩不会保留", false)
-	Speech.speak("本局跑出 %s 段路，收集 %s 枚金币，得分 %s。" % [int(summary.get("distance", 0)), int(summary.get("coins", 0)), score], "runner-result")
+	], "本款最佳会保留；重开从草坡轻跳开始", false)
+	Speech.speak("本局完成 %s 段路线，收集 %s 枚金币，得分 %s。" % [mini(3, int(engine.state.get("stage", 1))), int(summary.get("coins", 0)), score], "runner-result")
 	AudioFX.play("win")
 
 
 func show_help() -> void:
 	var lines := [
-		"轻点画面或“跳起来”按钮越过矮木桩，向下滑或点“滑过去”钻过树枝。",
+		"按下画面或跳跃按钮立即起跳，按得久跳得高，松开提前落下。",
 		"自动向前跑，越跑越快；金币会增加分数，撞到障碍会少一颗心。",
-		"生命用完时结束。落地前按跳跃或滑铲，落地会立即接上。",
+		"空中下滑会快速落地并接滑铲。离开边缘后仍有短暂起跳机会。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)
@@ -227,7 +232,7 @@ func show_help() -> void:
 	open_modal("森林小飞跑规则", body, [
 		{"text": "读给我听", "icon": "speech", "kind": "soft", "callback": func(): Speech.speak(" ".join(PackedStringArray(lines)), "runner-help")},
 		{"text": "知道了", "icon": "check", "kind": "primary", "callback": func(): _close_top_modal()},
-	], "单人街机 · 最高分挑战")
+	], "单人路线 · 三段森林练习")
 	Speech.speak(" ".join(PackedStringArray(lines)), "runner-help")
 
 
@@ -253,7 +258,7 @@ func _best_for_player() -> int:
 	var record: Dictionary = SaveStore.records_for(str(players[0].id))
 	var games_value: Variant = record.get("games", {})
 	var entry: Variant = games_value.get(game_id, {}) if games_value is Dictionary else {}
-	return maxi(0, int(entry.get("bestScore", 0))) if entry is Dictionary else 0
+	return maxi(maxi(0, int(entry.get("bestScore", 0))) if entry is Dictionary else 0, int(SaveStore.progress(game_id).get("bestScore", 0)))
 
 
 func _save(note: String, resume: bool = true) -> void:

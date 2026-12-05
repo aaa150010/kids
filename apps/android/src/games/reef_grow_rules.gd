@@ -48,6 +48,11 @@ func create_session(context: Dictionary) -> Dictionary:
 			"lives": 3,
 			"invulnerable": 1.0,
 			"trail": [],
+			"targetX": 0.32 + float(index) * 0.36,
+			"targetY": 0.56,
+			"vx": 0.0,
+			"vy": 0.0,
+			"facing": 1.0,
 		})
 	state.merge({
 		"reefGrowVersion": VERSION,
@@ -91,8 +96,8 @@ func handle_input(action: Dictionary) -> Dictionary:
 		clampf(float(action.get("y", player.get("y", 0.5))), 0.18, 0.90)
 	)
 	var previous := Vector2(float(player.get("x", 0.5)), float(player.get("y", 0.5)))
-	player.x = target.x
-	player.y = target.y
+	player.targetX = target.x
+	player.targetY = target.y
 	var trail: Array = player.get("trail", [])
 	trail.push_front({"x": previous.x, "y": previous.y, "age": 0.0})
 	player.trail = trail.slice(0, 6)
@@ -181,6 +186,17 @@ func _update_players(delta: float) -> void:
 		for item in trail:
 			item.age = float(item.get("age", 0.0)) + delta
 		player.trail = trail.filter(func(item): return float(item.get("age", 0.0)) < 0.32)
+		var position := Vector2(float(player.get("x", 0.5)), float(player.get("y", 0.5)))
+		var target := Vector2(float(player.get("targetX", position.x)), float(player.get("targetY", position.y)))
+		var desired := (target - position).limit_length(0.60) * 1.7
+		var velocity := Vector2(float(player.get("vx", 0.0)), float(player.get("vy", 0.0))).move_toward(desired, delta * 1.9)
+		position += velocity * delta
+		player.x = clampf(position.x, 0.05, 0.95)
+		player.y = clampf(position.y, 0.18, 0.90)
+		player.vx = velocity.x
+		player.vy = velocity.y
+		if absf(velocity.x) > 0.015:
+			player.facing = signf(velocity.x)
 	state.playerStates = players_value
 
 
@@ -222,7 +238,7 @@ func _make_fish(wave: int) -> Dictionary:
 	var types: Array = types_value if types_value is Array and not types_value.is_empty() else [{"id": "coral"}]
 	var fish_type: Dictionary = types[posmod(size + int(state.get("spawned", 0)), types.size())]
 	return {
-		"id": "fish-%s" % str(Time.get_ticks_usec()),
+		"id": "fish-%s-%s" % [int(state.get("levelIndex", 0)), int(state.get("spawned", 0))],
 		"x": -0.08 if direction > 0.0 else 1.08,
 		"y": random.generator.randf_range(0.20, 0.86),
 		"size": size,
@@ -241,7 +257,24 @@ func _move_fish(delta: float) -> void:
 		if not raw is Dictionary:
 			continue
 		var item: Dictionary = raw
-		item.x = float(item.get("x", 0.0)) + float(item.get("direction", 1.0)) * float(item.get("speed", 0.1)) * delta
+		var position := Vector2(float(item.get("x", 0.0)), float(item.get("y", 0.5)))
+		var swim := Vector2(float(item.get("direction", 1.0)) * float(item.get("speed", 0.1)), 0.0)
+		var nearest := INF
+		var response := Vector2.ZERO
+		for player in state.get("playerStates", []):
+			if not player is Dictionary:
+				continue
+			var difference := position - Vector2(float(player.get("x", 0.5)), float(player.get("y", 0.5)))
+			if difference.length() < nearest:
+				nearest = difference.length()
+				if nearest < 0.23:
+					var size_difference := int(item.get("size", 1)) - int(player.get("size", 1))
+					if size_difference > 0:
+						response = -difference.normalized() * float(item.get("speed", 0.1)) * 0.55
+					elif size_difference < 0:
+						response = difference.normalized() * float(item.get("speed", 0.1)) * 0.48
+		item.x = position.x + (swim + response).x * delta
+		item.y = clampf(position.y + response.y * delta, 0.18, 0.90)
 		item.wobble = float(item.get("wobble", 0.0)) + delta * 3.2
 		if float(item.x) >= -0.15 and float(item.x) <= 1.15:
 			alive.append(item)
@@ -262,7 +295,10 @@ func _check_collect(delta: float) -> void:
 				continue
 			var item: Dictionary = fish[fish_index]
 			var fish_pos := Vector2(float(item.get("x", 0.5)), float(item.get("y", 0.5)))
-			if player_pos.distance_to(fish_pos) > 0.052 + float(player.get("size", 1)) * 0.007:
+			var mouth := player_pos + Vector2(float(player.get("facing", 1.0)) * (0.019 + float(player.get("size", 1)) * 0.004), 0.0)
+			var edible := player_size >= fish_size
+			var bite_point := mouth if edible else player_pos
+			if bite_point.distance_to(fish_pos) > 0.044 + float(player.get("size", 1)) * 0.007:
 				continue
 			consumed[fish_index] = true
 			var player_size := int(player.get("size", 1))
