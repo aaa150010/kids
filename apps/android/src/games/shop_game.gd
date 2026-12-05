@@ -67,8 +67,8 @@ func _show_map() -> void:
 			"id": number,
 			"title": str(order.get("title", "小小商店")),
 			"subtitle": str(order.get("band", "")),
-			"locked": false,
-			"stars": 0,
+			"locked": not SaveStore.level_available(game_id, number, mode_id),
+			"stars": SaveStore.level_rating(game_id, number, mode_id),
 			"in_progress": in_progress,
 		})
 	var browser := GameBrowser.new()
@@ -83,6 +83,9 @@ func _show_map() -> void:
 
 
 func _choose_level(number: int) -> void:
+	if not SaveStore.level_available(game_id, number, mode_id):
+		show_toast("先完成前一单，这家小店就会开门")
+		return
 	if str(engine.state.get("phase", "")) in ["basket", "pay"] and number == level_id:
 		_view = "counter"
 		_build_game()
@@ -560,6 +563,7 @@ func _show_result() -> void:
 		return
 	_result_visible = true
 	var stars := int(engine.state.get("stars", 0))
+	var saved := SaveStore.complete_level("seat_1", game_id, level_id, stars, mode_id, int(engine.state.get("score", 0)))
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 12)
 	var trophy := ArtLibrary.semantic_picture("trophy", "ui", Vector2(84, 84))
@@ -586,7 +590,7 @@ func _show_result() -> void:
 		actions.append({"text": "下一单", "icon": "next", "kind": "primary", "callback": func(): _close_top_modal(); _choose_level(level_id + 1)})
 	else:
 		actions[-1].kind = "primary"
-	open_modal("订单完成", body, actions, "钱数算得清清楚楚")
+	open_modal("订单完成", body, actions, "完成记录已保存" if saved else "记录暂未保存，可再试一次")
 	SfxMap.play(&"win")
 	FeedbackKit.haptic(12)
 

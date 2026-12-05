@@ -214,6 +214,7 @@ func _build_scene() -> void:
 	content_root.add_child(player_row)
 	board = SpotBoard.new()
 	board.accent = accent
+	board.player_index = 0
 	board.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	board.point_tapped.connect(_tap)
@@ -264,10 +265,10 @@ func _player_names() -> String:
 	return " 和 ".join(names)
 
 
-func _tap(position: Vector2, touch_radius: float, side: String) -> void:
+func _tap(position: Vector2, touch_radius: float, side: String, finder: int = 0) -> void:
 	if is_input_blocked() or engine.state.phase != "playing":
 		return
-	var result := engine.handle_input({"type": "tap", "x": position.x, "y": position.y, "touchRadius": touch_radius, "side": side})
+	var result := engine.handle_input({"type": "tap", "x": position.x, "y": position.y, "touchRadius": touch_radius, "side": side, "playerIndex": finder})
 	if not bool(result.get("ok", false)):
 		return
 	if bool(result.get("already", false)):

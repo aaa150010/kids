@@ -87,11 +87,11 @@ func _level(number: int = -1) -> Dictionary:
 
 
 func _unlocked(number: int) -> bool:
-	return number >= 1 and number <= _levels_cache.size()
+	return number >= 1 and number <= _levels_cache.size() and SaveStore.level_available(game_id, number, mode_id)
 
 
 func _stars_for(number: int) -> int:
-	return 0
+	return SaveStore.level_rating(game_id, number, mode_id)
 
 
 func _can_resume_level(number: int) -> bool:
@@ -481,7 +481,8 @@ func _show_result() -> void:
 	var summary := engine.result()
 	if summary.is_empty():
 		return
-	engine.state.reported = true
+	var saved := SaveStore.complete_level("seat_1", game_id, level_id, int(summary.get("stars", 0)), mode_id, int(summary.get("steps", 0)))
+	engine.state.reported = saved
 	if _result_visible:
 		return
 	_result_visible = true
@@ -522,7 +523,7 @@ func _show_result() -> void:
 		actions.append({"text": "下一关", "icon": "next", "kind": "primary", "callback": _go_next_level})
 	else:
 		actions.append({"text": "回大厅", "icon": "home", "kind": "primary", "callback": func(): _close_top_modal(); back_requested.emit()})
-	open_modal("路线完成", body, actions, "成绩只保留在本局", false)
+	open_modal("路线完成", body, actions, "完成记录已保存" if saved else "记录暂未保存，可再试一次", false)
 	SfxMap.play(&"win")
 	FeedbackKit.haptic(14)
 	var spoken := str(_level().get("explanation", "小机器人到达了小旗。"))

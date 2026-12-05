@@ -3,7 +3,7 @@ extends GameSession
 
 const VERSION := 1
 const BANDS := ["easy", "normal", "challenge"]
-const COMMANDS := ["up", "down", "left", "right"]
+const COMMANDS := ["up", "down", "left", "right", "repeat_start", "repeat_end"]
 const DIRECTION_NAMES := {
 	"up": "上",
 	"down": "下",
@@ -231,6 +231,32 @@ func step() -> Dictionary:
 	if program.is_empty():
 		return {"ok": false, "message": "先在右边选几条方向指令"}
 	var cursor := int(state.get("cursor", 0))
+	if str(program[cursor]) == "repeat_start":
+		var repeat_count := clampi(int(_level().get("repeatCount", 2)), 2, 4)
+		var repeat_stack: Array = state.get("repeatStack", [])
+		repeat_stack.append({"start": cursor, "remaining": repeat_count})
+		state.repeatStack = repeat_stack
+		state.cursor = cursor + 1
+		state.steps = int(state.get("steps", 0)) + 1
+		return {"ok": true, "event": "repeat_start", "count": repeat_count}
+	if str(program[cursor]) == "repeat_end":
+		var stack: Array = state.get("repeatStack", [])
+		if stack.is_empty():
+			state.phase = "retry"
+			state.reason = "循环结束块前面缺少开始块"
+			return {"ok": true, "event": "blocked", "reason": str(state.reason)}
+		var loop: Dictionary = stack.back()
+		var remaining := int(loop.get("remaining", 0)) - 1
+		if remaining <= 0:
+			stack.pop_back()
+			state.cursor = cursor + 1
+		else:
+			loop.remaining = remaining
+			stack[stack.size() - 1] = loop
+			state.cursor = int(loop.get("start", cursor)) + 1
+		state.repeatStack = stack
+		state.steps = int(state.get("steps", 0)) + 1
+		return {"ok": true, "event": "repeat_end", "remaining": remaining}
 	if cursor < 0 or cursor >= program.size():
 		return {"ok": false, "message": "程序已经走完，请修改后再试"}
 	var command := str(program[cursor])

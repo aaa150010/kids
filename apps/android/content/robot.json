@@ -12,7 +12,7 @@
       "goal": {"x": 4, "y": 2},
       "walls": [],
       "stars": [{"x": 2, "y": 2}],
-      "allowedCommands": ["up", "left", "right", "down"],
+      "allowedCommands": ["up", "left", "right", "down", "repeat_start", "repeat_end"],
       "slotLimit": 7,
       "par": 4,
       "solution": ["right", "right", "right", "right"],

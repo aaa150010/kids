@@ -5,12 +5,14 @@ signal command_selected(command: String)
 signal program_item_selected(index: int)
 signal program_item_moved(from_index: int, to_index: int)
 
-const COMMAND_ORDER := ["up", "left", "right", "down"]
+const COMMAND_ORDER := ["up", "left", "right", "down", "repeat_start", "repeat_end"]
 const COMMAND_NAMES := {
 	"up": "上",
 	"down": "下",
 	"left": "左",
 	"right": "右",
+	"repeat_start": "循环开始",
+	"repeat_end": "循环结束",
 }
 const MIN_TOUCH := 44.0
 
