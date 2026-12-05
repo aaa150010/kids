@@ -459,7 +459,8 @@ func _draw() -> void:
 
 func _draw_backdrop(shake: Vector2) -> void:
 	var full := Rect2(Vector2.ZERO, size)
-	draw_style_box(_style(Color("#f8f1e5"), 28, Color(accent, 0.22), 2), full.grow(-2.0))
+	ArcadeArt.draw_backdrop(self, "pinball", full, 0.08, Vector2(0.50, 0.50))
+	draw_style_box(_style(Color(0.02, 0.03, 0.06, 0.18), 14, Color(accent, 0.42), 2), full.grow(-2.0))
 	var wash := Rect2(8.0, 8.0, size.x - 16.0, size.y - 16.0)
 	draw_style_box(_style(Color(soft, 0.55), 23, Color.TRANSPARENT, 0), wash)
 	for index in 18:
@@ -471,7 +472,7 @@ func _draw_backdrop(shake: Vector2) -> void:
 
 func _draw_board(shake: Vector2) -> void:
 	var card := Rect2(_board_card.position + shake, _board_card.size)
-	draw_style_box(_style(Color("#fff8e8"), 30, Color(accent, 0.52), 3), card)
+	draw_style_box(_style(Color(0.05, 0.05, 0.10, 0.84), 16, Color(accent, 0.62), 3), card)
 	var inner := _world_rect.grow(1.0)
 	inner.position += shake
 	draw_style_box(_style(Color("#20162f"), 25, Color("#c7b6e4"), 2), inner)

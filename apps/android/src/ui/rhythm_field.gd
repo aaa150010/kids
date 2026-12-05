@@ -276,8 +276,9 @@ func _on_store_changed() -> void:
 func _draw() -> void:
 	var width := maxf(640.0, size.x)
 	var height := maxf(480.0, size.y)
+	ArcadeArt.draw_backdrop(self, "rhythm", Rect2(Vector2.ZERO, size), 0.08, Vector2(0.50, 0.50))
 	draw_style_box(
-		PlaygroundUI.style(PlaygroundUI.mix(accent, Color.WHITE, 0.94), 28, PlaygroundUI.mix(accent, Color.WHITE, 0.50), 2, 8, Color(0, 0, 0, 0.10)),
+		PlaygroundUI.style(Color(0.04, 0.02, 0.07, 0.26), 14, Color(accent, 0.50), 2, 8, Color(0, 0, 0, 0.14)),
 		Rect2(Vector2.ZERO, Vector2(width, height))
 	)
 	_layout_track(Vector2(width, height))

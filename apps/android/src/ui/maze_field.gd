@@ -225,8 +225,9 @@ func _layout() -> void:
 func _draw() -> void:
 	if level.is_empty() or state.is_empty():
 		return
-	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(soft, Color.WHITE, 0.18), 26, PlaygroundUI.mix(accent, Color.WHITE, 0.50), 2, 9, Color(0, 0, 0, 0.10)), Rect2(Vector2.ZERO, size))
-	draw_style_box(PlaygroundUI.style(Color("#fffdf5"), 24, PlaygroundUI.mix(accent, Color.WHITE, 0.38), 3), _map_rect)
+	ArcadeArt.draw_backdrop(self, "maze", Rect2(Vector2.ZERO, size), 0.12, Vector2(0.50, 0.50))
+	draw_style_box(PlaygroundUI.style(Color(0.03, 0.05, 0.04, 0.32), 14, Color(accent, 0.50), 2), Rect2(Vector2.ZERO, size))
+	draw_style_box(PlaygroundUI.style(Color(0.035, 0.06, 0.045, 0.78), 14, Color(accent, 0.55), 3), _map_rect)
 	var width := int(level.get("width", 0))
 	var height := int(level.get("height", 0))
 	for y in height:
@@ -234,9 +235,10 @@ func _draw() -> void:
 			var cell := Vector2i(x, y)
 			var rect := Rect2(_origin + Vector2(float(x), float(y)) * _cell_size, Vector2(_cell_size, _cell_size)).grow(-1.0)
 			if _is_wall(cell):
-				draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(accent, Color("#644f38"), 0.42), 6, accent.darkened(0.2), 1), rect)
+				draw_style_box(PlaygroundUI.style(Color("#253028"), 3, Color("#8c9272"), 1), rect)
+				draw_line(rect.position + Vector2(3, 3), rect.position + Vector2(rect.size.x - 3, 3), Color("#c2c7a0", 0.28), 1.5, true)
 			else:
-				var tint := Color("#f3f7e8") if (x + y) % 2 == 0 else Color("#eef4df")
+				var tint := Color(0.10, 0.15, 0.10, 0.80) if (x + y) % 2 == 0 else Color(0.08, 0.13, 0.09, 0.78)
 				draw_rect(rect, tint)
 				if (x + y) % 5 == 0:
 					draw_circle(rect.position + Vector2(rect.size.x * 0.24, rect.size.y * 0.24), maxf(1.5, _cell_size * 0.045), Color(accent, 0.13))
@@ -446,8 +448,8 @@ func _draw_partner_goal() -> void:
 	var complete := bool(state.get("partnerGoalComplete", false))
 	var rect := Rect2(_map_rect.position + Vector2(14, 12), Vector2(150, 32))
 	var tint := Color("#4e8f5b") if complete else Color("#f0c85c")
-	draw_style_box(PlaygroundUI.style(Color(1, 1, 1, 0.92), 13, tint, 2), rect)
-	_text("伙伴指引 %s/%s%s" % [used, maximum, " · 完成" if complete else ""], rect.get_center(), 13, accent.darkened(0.18))
+	draw_style_box(PlaygroundUI.style(Color(0.04, 0.07, 0.05, 0.82), 8, tint, 2), rect)
+	_text("伙伴指引 %s/%s%s" % [used, maximum, " · 完成" if complete else ""], rect.get_center(), 13, ArcadeArt.FOREGROUND)
 
 
 func _draw_dpad() -> void:

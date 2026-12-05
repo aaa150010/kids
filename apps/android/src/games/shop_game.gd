@@ -73,6 +73,7 @@ func _show_map() -> void:
 		})
 	var browser := GameBrowser.new()
 	browser.configure(entries, {
+		"game_id": game_id,
 		"accent": accent,
 		"title": "今天开哪一家小店？",
 		"subtitle": "看订单取货、扫码、找零，再把纸袋交给顾客。",

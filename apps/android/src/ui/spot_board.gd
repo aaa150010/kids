@@ -344,15 +344,16 @@ func _emit_tap(point: Vector2) -> void:
 
 
 func _draw() -> void:
-	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(accent, Color.WHITE, 0.9), 26, PlaygroundUI.mix(accent, Color.WHITE, 0.55), 2, 7, Color(0, 0, 0, 0.1)), Rect2(Vector2.ZERO, size))
+	ArcadeArt.draw_backdrop(self, "spot", Rect2(Vector2.ZERO, size), 0.08, Vector2(0.50, 0.48))
+	draw_style_box(PlaygroundUI.style(Color(0.025, 0.035, 0.045, 0.42), 18, Color(accent, 0.58), 2, 7, Color(0, 0, 0, 0.20)), Rect2(Vector2.ZERO, size))
 	var font := PlaygroundUI.font()
 	for side in 2:
 		var rect: Rect2 = panel_rects()[side]
 		var label := "原图 · 仔细看" if side == 0 else "变化图 · 找不同"
-		draw_string(font, Vector2(rect.position.x + 6.0, rect.position.y - 11.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, PlaygroundUI.INK_SOFT)
+		draw_string(font, Vector2(rect.position.x + 6.0, rect.position.y - 11.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, ArcadeArt.FOREGROUND)
 		_draw_panel(rect, side)
 	var divider: float = panel_rects()[0].end.x + 8.0
-	draw_line(Vector2(divider, panel_rects()[0].position.y), Vector2(divider, panel_rects()[0].end.y), PlaygroundUI.mix(accent, Color.WHITE, 0.55), 2.0, true)
+	draw_line(Vector2(divider, panel_rects()[0].position.y), Vector2(divider, panel_rects()[0].end.y), Color(accent, 0.72), 2.0, true)
 	for ripple in _tap_ripples:
 		var life := clampf(float(ripple.get("life", 0.0)) / 0.36, 0.0, 1.0)
 		var center: Vector2 = ripple.position

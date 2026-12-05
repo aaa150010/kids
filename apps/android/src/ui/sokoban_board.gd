@@ -442,8 +442,9 @@ func _dock_direction_at(point: Vector2) -> String:
 
 func _draw() -> void:
 	var font := PlaygroundUI.font()
+	ArcadeArt.draw_backdrop(self, "sokoban", Rect2(Vector2.ZERO, size), 0.10, Vector2(0.50, 0.50))
 	draw_style_box(
-		_cached_style("outer", PlaygroundUI.mix(soft, Color.WHITE, 0.22), 32, PlaygroundUI.mix(accent, Color.WHITE, 0.50), 2, 9, Color(0.10, 0.07, 0.04, 0.13)),
+		_cached_style("outer", Color(0.05, 0.04, 0.03, 0.36), 16, Color(accent, 0.50), 2, 9, Color(0, 0, 0, 0.18)),
 		Rect2(Vector2.ZERO, size)
 	)
 	_draw_board_card(font)
@@ -452,12 +453,12 @@ func _draw() -> void:
 
 func _draw_board_card(font: Font) -> void:
 	draw_style_box(
-		_cached_style("board_card", Color("#fffaf0"), 26, PlaygroundUI.mix(accent, Color.WHITE, 0.45), 2, 5, Color(0.10, 0.07, 0.04, 0.10)),
+		_cached_style("board_card", Color(0.05, 0.04, 0.03, 0.80), 16, Color(accent, 0.52), 2, 5, Color(0, 0, 0, 0.18)),
 		_board_rect
 	)
 	var level_number := int(state.get("levelId", 1))
 	var title := "第 %s 间 · %s" % [level_number, str(level.get("title", "仓库推推乐"))]
-	draw_string(font, _board_rect.position + Vector2(20, 28), title, HORIZONTAL_ALIGNMENT_LEFT, _board_rect.size.x - 300, 21, accent)
+	draw_string(font, _board_rect.position + Vector2(20, 28), title, HORIZONTAL_ALIGNMENT_LEFT, _board_rect.size.x - 300, 21, ArcadeArt.highlight(accent))
 	draw_string(
 		font,
 		_board_rect.position + Vector2(20, 46),
@@ -465,7 +466,7 @@ func _draw_board_card(font: Font) -> void:
 		HORIZONTAL_ALIGNMENT_LEFT,
 		_board_rect.size.x - 300,
 		13,
-		PlaygroundUI.INK_SOFT
+		ArcadeArt.MUTED
 	)
 	var moves := int(state.get("moves", 0))
 	var par := int(level.get("parMoves", 0))

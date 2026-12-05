@@ -385,7 +385,8 @@ func _draw() -> void:
 
 func _draw_backdrop(shake: Vector2) -> void:
 	var full := Rect2(Vector2.ZERO, size)
-	draw_style_box(_style(Color("#f9f2e6"), 30, Color(accent, 0.18), 2), full.grow(-2.0))
+	ArcadeArt.draw_backdrop(self, "breakout", full, 0.07, Vector2(0.50, 0.50))
+	draw_style_box(_style(Color(0.03, 0.04, 0.05, 0.18), 14, Color(accent, 0.42), 2), full.grow(-2.0))
 	var wash := Rect2(12.0, 12.0, size.x - 24.0, size.y - 24.0)
 	draw_style_box(_style(Color(soft, 0.58), 24, Color.TRANSPARENT, 0), wash)
 	for index in 15:
@@ -400,11 +401,11 @@ func _draw_empty() -> void:
 
 
 func _draw_board(shake: Vector2) -> void:
-	draw_style_box(_style(Color("#fff9ed"), 32, Color(accent, 0.45), 3), _board_card)
+	draw_style_box(_style(Color(0.06, 0.05, 0.04, 0.82), 16, Color(accent, 0.58), 3), _board_card)
 	var inner := _board_card.grow(-9.0)
-	draw_style_box(_style(Color("#7c3f20"), 25, Color("#f0cf9f"), 3), inner)
+	draw_style_box(_style(Color("#4b2a1a"), 14, Color("#b78b59"), 3), inner)
 	var field := Rect2(_world_rect.position + shake, _world_rect.size)
-	draw_rect(field, Color("#9a512b"))
+	draw_rect(field, Color("#743b23"))
 	var brick_top := _world_to_pixel(Vector2(0.035, 0.055))
 	var brick_bottom := _world_to_pixel(Vector2(0.965, 0.965))
 	var field_rect := Rect2(brick_top, brick_bottom - brick_top)

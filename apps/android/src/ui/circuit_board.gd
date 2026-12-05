@@ -309,12 +309,13 @@ func _blocked() -> bool:
 
 func _draw() -> void:
 	var board_height := maxf(120.0, size.y - DOCK_HEIGHT)
+	ArcadeArt.draw_backdrop(self, "circuit", Rect2(Vector2.ZERO, size), 0.09, Vector2(0.50, 0.50))
 	draw_style_box(
 		_cached_style(
 			"control",
-			PlaygroundUI.mix(soft, Color.WHITE, 0.22),
-			30,
-			PlaygroundUI.mix(accent, Color.WHITE, 0.48),
+			Color(0.04, 0.04, 0.03, 0.36),
+			16,
+			Color(accent, 0.48),
 			2,
 			8,
 			Color(0.15, 0.09, 0.04, 0.12)
@@ -322,7 +323,7 @@ func _draw() -> void:
 		Rect2(Vector2.ZERO, size)
 	)
 	draw_style_box(
-		_cached_style("paper", PAPER, 24, PlaygroundUI.mix(accent, Color.WHITE, 0.60), 2, 5, Color(0.20, 0.10, 0.04, 0.10)),
+		_cached_style("paper", Color(0.06, 0.05, 0.04, 0.76), 16, Color(accent, 0.58), 2, 5, Color(0, 0, 0, 0.18)),
 		Rect2(Vector2(8, 8), Vector2(maxf(1.0, size.x - 16.0), maxf(1.0, board_height - 12.0)))
 	)
 	if engine == null or engine.width() <= 0 or engine.height() <= 0:

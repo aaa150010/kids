@@ -187,7 +187,8 @@ func _draw() -> void:
 	if level.is_empty() or state.is_empty():
 		return
 	var showcase := bool(state.get("showcase", false)) or str(state.get("phase", "")) == "finished"
-	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(soft, Color.WHITE, 0.30), 26, PlaygroundUI.mix(accent, Color.WHITE, 0.48), 2, 8, Color(0, 0, 0, 0.12)), Rect2(Vector2.ZERO, size))
+	ArcadeArt.draw_backdrop(self, "pixel_art", Rect2(Vector2.ZERO, size), 0.14, Vector2(0.50, 0.50))
+	draw_style_box(PlaygroundUI.style(Color(0.025, 0.03, 0.06, 0.18), 14, Color(accent, 0.50), 2), Rect2(Vector2.ZERO, size))
 	var width := int(level.get("width", 0))
 	var height := int(level.get("height", 0))
 	var target: Array = level.get("target", [])
@@ -203,7 +204,7 @@ func _draw() -> void:
 				_cell_size * float(height) + _gap * float(height - 1) + showcase_pad * 2.0
 			)
 		)
-		draw_style_box(PlaygroundUI.style(Color("#fffdf7"), 16, accent, 3, 5, Color(0, 0, 0, 0.15)), art_rect)
+		draw_style_box(PlaygroundUI.style(Color(0.04, 0.05, 0.09, 0.90), 12, Color(accent, 0.70), 3, 7, Color(0, 0, 0, 0.22)), art_rect)
 	for index in width * height:
 		var rect := cell_rect(index)
 		var fx: Dictionary = _cell_fx.get(index, {})
@@ -217,7 +218,7 @@ func _draw() -> void:
 			draw_rect(rect.grow(_gap * 0.5), _palette_color(palette, paint_color if paint_color > 0 else target_color))
 			continue
 		draw_style_box(
-			PlaygroundUI.style(Color("#fffef9"), maxi(2, int(_cell_size * 0.12)), Color("#ddd6eb"), 1),
+			PlaygroundUI.style(Color(0.10, 0.10, 0.16, 0.68), maxi(2, int(_cell_size * 0.12)), Color(accent, 0.22), 1),
 			rect.grow(-_gap * 0.5)
 		)
 		if paint_color > 0:

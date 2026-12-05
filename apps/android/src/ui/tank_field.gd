@@ -355,6 +355,7 @@ func _draw() -> void:
 	if engine == null or _board_rect.size.x <= 1.0:
 		return
 	var shake := _shake
+	ArcadeArt.draw_backdrop(self, "tank", Rect2(Vector2.ZERO, size), 0.10, Vector2(0.50, 0.50))
 	_draw_board_card(shake)
 	_draw_grid(shake)
 	_draw_base(shake)
@@ -379,11 +380,11 @@ func _draw() -> void:
 func _draw_board_card(shake: Vector2) -> void:
 	var rect := Rect2(_board_rect.position + shake, _board_rect.size)
 	draw_style_box(
-		_cached_style("board_card", PlaygroundUI.mix(soft, Color.WHITE, 0.16), 30, PlaygroundUI.mix(accent, Color.WHITE, 0.48), 2, 10, Color(0.06, 0.09, 0.14, 0.14)),
+		_cached_style("board_card", Color(0.03, 0.05, 0.08, 0.50), 16, Color(accent, 0.50), 2, 10, Color(0, 0, 0, 0.20)),
 		rect
 	)
 	draw_style_box(
-		_cached_style("grid_paper", Color("#fbfaf4"), 24, PlaygroundUI.mix(accent, Color.WHITE, 0.64), 1),
+		_cached_style("grid_paper", Color(0.04, 0.06, 0.08, 0.82), 12, Color(accent, 0.58), 1),
 		Rect2(_grid_rect.position - Vector2(12, 12) + shake, _grid_rect.size + Vector2(24, 24))
 	)
 
@@ -902,7 +903,7 @@ func _draw_header() -> void:
 	if str(engine.state.get("modeId", "")) == "classic":
 		title = "合作图 %s · %s" % [level_id, str(level.get("title", "坦克小卫士"))]
 	var font := PlaygroundUI.font()
-	draw_string(font, _board_rect.position + Vector2(26, 35), title, HORIZONTAL_ALIGNMENT_LEFT, _board_rect.size.x - 380.0, 22, accent)
+	draw_string(font, _board_rect.position + Vector2(26, 35), title, HORIZONTAL_ALIGNMENT_LEFT, _board_rect.size.x - 380.0, 22, ArcadeArt.highlight(accent))
 	var targets: Array = level.get("targets", [])
 	var active_targets := 0
 	for target in targets:
@@ -923,7 +924,7 @@ func _draw_header() -> void:
 		stats_parts.append("泡泡弹 %s/%s" % [int(engine.state.get("shotsFired", 0)), int(level.get("parShots", 0))])
 	else:
 		stats_parts.append("泡泡弹 %s" % int(engine.state.get("shotsFired", 0)))
-	draw_string(font, _board_rect.position + Vector2(26, 58), " · ".join(PackedStringArray(stats_parts)), HORIZONTAL_ALIGNMENT_LEFT, _board_rect.size.x - 52.0, 14, PlaygroundUI.INK_SOFT)
+	draw_string(font, _board_rect.position + Vector2(26, 58), " · ".join(PackedStringArray(stats_parts)), HORIZONTAL_ALIGNMENT_LEFT, _board_rect.size.x - 52.0, 14, ArcadeArt.MUTED)
 	if not waves.is_empty():
 		var base_text := "基地安全" if engine.base_alive() else "基地失守"
 		var base_color := Color("#4d8f66") if engine.base_alive() else Color("#a95043")

@@ -11,6 +11,13 @@ static func has_stage(game_id: String) -> bool:
 	return ResourceLoader.exists(ROOT + game_id + "/stage.webp")
 
 
+static func stage_texture(game_id: String) -> Texture2D:
+	var path := ROOT + game_id + "/stage.webp"
+	if ResourceLoader.exists(path):
+		return load(path) as Texture2D
+	return null
+
+
 static func surface(accent: Color, amount: float = 0.15) -> Color:
 	return INK.lerp(accent, amount)
 

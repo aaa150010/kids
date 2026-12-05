@@ -167,9 +167,10 @@ func index_at(point: Vector2) -> int:
 func _draw() -> void:
 	if level.is_empty() or state.is_empty():
 		return
-	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(soft, Color.WHITE, 0.25), 28, PlaygroundUI.mix(accent, Color.WHITE, 0.48), 2, 8, Color(0, 0, 0, 0.12)), Rect2(Vector2.ZERO, size))
+	ArcadeArt.draw_backdrop(self, "slide_puzzle", Rect2(Vector2.ZERO, size), 0.16, Vector2(0.50, 0.50))
+	draw_style_box(PlaygroundUI.style(Color(0.025, 0.035, 0.055, 0.20), 14, Color(accent, 0.50), 2), Rect2(Vector2.ZERO, size))
 	var margin := clampf(minf(size.x, size.y) * 0.035, 12.0, 30.0)
-	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(accent, Color("#25364b"), 0.42), 24, accent.darkened(0.24), 4, 5), _board_rect)
+	draw_style_box(PlaygroundUI.style(Color(0.025, 0.04, 0.07, 0.82), 14, Color(accent, 0.66), 4, 8, Color(0, 0, 0, 0.28)), _board_rect)
 	var dimension := maxi(3, int(level.get("size", 3)))
 	var tiles: Array = state.get("tiles", [])
 	var hint_index := int(state.get("hintTile", -1))
@@ -186,8 +187,8 @@ func _draw() -> void:
 		_draw_tile(Rect2(rect.position + offset, rect.size), value, index == hint_index, index == _press_index and _pressed)
 	if str(state.get("phase", "")) == "finished":
 		var banner := Rect2(size.x * 0.16, size.y - margin - 74.0, size.x * 0.68, 64.0)
-		draw_style_box(PlaygroundUI.style(Color("#fff9ed"), 22, accent, 3, 8, Color(0, 0, 0, 0.16)), banner)
-		_text("拼好啦！", banner.get_center(), 26, accent, true)
+		draw_style_box(PlaygroundUI.style(Color(0.04, 0.06, 0.10, 0.92), 12, Color(accent, 0.80), 3, 8, Color(0, 0, 0, 0.20)), banner)
+		_text("拼好啦！", banner.get_center(), 26, ArcadeArt.highlight(accent), true)
 		var age: float = _clock - _celebrate_started
 		if age >= 0.0 and age < 1.1:
 			var ratio := clampf(age / 1.1, 0.0, 1.0)
@@ -210,9 +211,9 @@ func _draw_slide_trails() -> void:
 
 
 func _draw_blank(rect: Rect2) -> void:
-	draw_style_box(PlaygroundUI.style(Color("#c7d3df"), 18, Color("#71849a"), 3), rect.grow(-2.0))
+	draw_style_box(PlaygroundUI.style(Color(0.035, 0.055, 0.085, 0.88), 10, Color(accent, 0.34), 2), rect.grow(-2.0))
 	var inner := rect.grow(-rect.size.x * 0.10)
-	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(accent, Color.BLACK, 0.20), 13, Color("#d9e2ea"), 2), inner)
+	draw_style_box(PlaygroundUI.style(Color(0.04, 0.07, 0.10, 0.78), 8, Color(accent, 0.50), 2), inner)
 	var center := rect.get_center()
 	for index in 4:
 		var angle := PI * 0.25 + PI * 0.5 * index

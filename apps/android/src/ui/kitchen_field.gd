@@ -213,8 +213,9 @@ func _action_rect_at(position: Vector2) -> Rect2:
 
 
 func _draw() -> void:
+	ArcadeArt.draw_backdrop(self, "kitchen", Rect2(Vector2.ZERO, size), 0.08, Vector2(0.50, 0.50))
 	draw_style_box(
-		PlaygroundUI.style(PlaygroundUI.mix(accent, Color.WHITE, 0.94), 28, PlaygroundUI.mix(accent, Color.WHITE, 0.48), 2, 8, Color(0, 0, 0, 0.10)),
+		PlaygroundUI.style(Color(0.06, 0.03, 0.02, 0.28), 14, Color(accent, 0.48), 2, 8, Color(0, 0, 0, 0.14)),
 		Rect2(Vector2.ZERO, size)
 	)
 	_layout()

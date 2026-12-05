@@ -340,10 +340,11 @@ func _blocked() -> bool:
 
 func _draw() -> void:
 	var outer := Rect2(Vector2.ZERO, size)
+	ArcadeArt.draw_backdrop(self, "sentence_train", outer, 0.08, Vector2(0.50, 0.50))
 	draw_style_box(PlaygroundUI.style(
-		PlaygroundUI.mix(soft, Color.WHITE, 0.34),
-		28,
-		PlaygroundUI.mix(accent, Color.WHITE, 0.48),
+		Color(0.05, 0.03, 0.02, 0.42),
+		16,
+		Color(accent, 0.48),
 		2,
 		8,
 		Color(0.21, 0.12, 0.04, 0.12)
@@ -506,6 +507,9 @@ func _draw_locomotive() -> void:
 		var wheel_center := Vector2(rect.position.x + cab_width * 0.36 + float(wheel_index) * rect.size.x * 0.28, rect.end.y - 7.0)
 		draw_circle(wheel_center, 17.0, WOOD_DARK)
 		draw_circle(wheel_center, 9.0, BRASS)
+		for spoke in 4:
+			var spoke_angle := _clock * 4.8 + float(wheel_index) * 0.7 + float(spoke) * PI * 0.5
+			draw_line(wheel_center, wheel_center + Vector2(cos(spoke_angle), sin(spoke_angle)) * 8.0, Color(WOOD_DARK, 0.78), 2.0, true)
 		draw_circle(wheel_center, 3.0, WOOD_DARK)
 	var font := PlaygroundUI.font()
 	draw_string(

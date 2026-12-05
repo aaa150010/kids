@@ -241,7 +241,7 @@ func _render() -> void:
 	var row := HBoxContainer.new()
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override("separation", 14)
-	var main_panel := PlaygroundUI.panel(Color(1, 1, 1, 0.76), 28, PlaygroundUI.mix(accent, Color.WHITE, 0.55), 1)
+	var main_panel := PlaygroundUI.panel(Color(0.03, 0.045, 0.055, 0.32), 18, Color(accent, 0.62), 2)
 	main_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	main_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	main_panel.modulate.a = 1.0 if has_card_intro else 0.0

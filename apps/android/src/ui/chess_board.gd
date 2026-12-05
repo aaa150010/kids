@@ -189,9 +189,10 @@ func _draw() -> void:
 	if gap <= 0:
 		return
 	_ensure_style_accent()
-	draw_style_box(_cached_style("board_outer", PlaygroundUI.mix(accent, Color.WHITE, 0.92), 30, PlaygroundUI.mix(accent, Color.WHITE, 0.55), 2), Rect2(Vector2.ZERO, size))
+	ArcadeArt.draw_backdrop(self, "chess", Rect2(Vector2.ZERO, size), 0.12, Vector2(0.50, 0.50))
+	draw_style_box(_cached_style("board_outer", Color(0.025, 0.04, 0.035, 0.18), 14, Color(accent, 0.62), 2), Rect2(Vector2.ZERO, size))
 	var board_rect := audit_bounds()
-	draw_style_box(_cached_style("board_paper", Color("#fff0cf"), 24, Color("#bc8458"), 3, 6, Color(0, 0, 0, 0.10)), board_rect)
+	draw_style_box(_cached_style("board_paper", Color(0.14, 0.09, 0.055, 0.90), 15, Color("#d7b17b"), 3, 8, Color(0, 0, 0, 0.28)), board_rect)
 	_draw_grid(origin, gap)
 	_draw_palaces(origin, gap)
 	_draw_river(origin, float(layout.gap_x), gap)
@@ -225,7 +226,7 @@ func _draw() -> void:
 
 
 func _draw_grid(_origin: Vector2, gap: float) -> void:
-	var line_color := Color("#8e5737")
+	var line_color := Color("#d0a979")
 	var width := maxf(1.5, gap * 0.022)
 	for row in ChessRules.ROWS:
 		draw_line(position_for(row * ChessRules.COLS), position_for(row * ChessRules.COLS + 8), line_color, width, true)
@@ -238,7 +239,7 @@ func _draw_grid(_origin: Vector2, gap: float) -> void:
 
 
 func _draw_palaces(_origin: Vector2, gap: float) -> void:
-	var line_color := Color("#8e5737")
+	var line_color := Color("#d0a979")
 	var width := maxf(1.5, gap * 0.022)
 	for row in [0, 7]:
 		draw_line(position_for(int(row) * 9 + 3), position_for((int(row) + 2) * 9 + 5), line_color, width, true)

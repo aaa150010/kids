@@ -8,11 +8,12 @@ func _ready() -> void:
 	resized.connect(queue_redraw)
 
 func _draw() -> void:
+	ArcadeArt.draw_backdrop(self, "poetry", Rect2(Vector2.ZERO, size), 0.14, Vector2(0.50, 0.48))
 	for index in range(30,int(size.y),38):
-		draw_line(Vector2(24,index),Vector2(size.x-24,index),Color(0.65,0.5,0.37,0.055),1,true)
+		draw_line(Vector2(24,index),Vector2(size.x-24,index),Color(0.92,0.84,0.68,0.065),1,true)
 	var content_name := "月亮" if poem_text.contains("月") else "树林" if poem_text.contains("树") or poem_text.contains("林") else "山景"
 	var image := ArtLibrary.semantic_texture(content_name, "content")
 	if image != null:
 		draw_texture_rect(image,Rect2(size.x-185,18,160,160),false,Color(0.7,0.58,0.78,0.18))
 	var hills := PackedVector2Array([Vector2(0,size.y),Vector2(0,size.y-60),Vector2(size.x*0.25,size.y-130),Vector2(size.x*0.45,size.y-50),Vector2(size.x*0.7,size.y-100),Vector2(size.x,size.y-30),Vector2(size.x,size.y)])
-	draw_colored_polygon(hills,Color(0.48,0.37,0.61,0.06))
+	draw_colored_polygon(hills,Color(0.11,0.08,0.16,0.24))

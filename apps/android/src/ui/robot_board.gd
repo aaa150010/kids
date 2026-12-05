@@ -344,8 +344,9 @@ func _layout_program() -> void:
 func _draw() -> void:
 	_layout()
 	var font := PlaygroundUI.font()
+	ArcadeArt.draw_backdrop(self, "robot", Rect2(Vector2.ZERO, size), 0.10, Vector2(0.50, 0.50))
 	draw_style_box(
-		PlaygroundUI.style(PlaygroundUI.mix(accent, Color.WHITE, 0.88), 30, PlaygroundUI.mix(accent, Color.WHITE, 0.42), 2, 8, Color(0.08, 0.10, 0.14, 0.12)),
+		PlaygroundUI.style(Color(0.03, 0.06, 0.07, 0.38), 16, Color(accent, 0.45), 2, 8, Color(0, 0, 0, 0.18)),
 		Rect2(Vector2.ZERO, size)
 	)
 	_draw_board_card(font)
@@ -355,11 +356,11 @@ func _draw() -> void:
 
 func _draw_board_card(font: Font) -> void:
 	draw_style_box(
-		PlaygroundUI.style(Color("#fffaf0"), 24, PlaygroundUI.mix(accent, Color.WHITE, 0.48), 2),
+		PlaygroundUI.style(Color(0.04, 0.08, 0.08, 0.80), 16, Color(accent, 0.55), 2),
 		_board_rect
 	)
 	var level_title := "第 %s 关 · %s" % [int(state.get("levelId", 1)), str(level.get("title", "路线小机器人"))]
-	draw_string(font, _board_rect.position + Vector2(18, 29), level_title, HORIZONTAL_ALIGNMENT_LEFT, _board_rect.size.x - 36, 20, accent)
+	draw_string(font, _board_rect.position + Vector2(18, 29), level_title, HORIZONTAL_ALIGNMENT_LEFT, _board_rect.size.x - 36, 20, ArcadeArt.highlight(accent))
 	draw_string(
 		font,
 		_board_rect.position + Vector2(18, 42),
@@ -367,7 +368,7 @@ func _draw_board_card(font: Font) -> void:
 		HORIZONTAL_ALIGNMENT_LEFT,
 		_board_rect.size.x - 36,
 		13,
-		PlaygroundUI.INK_SOFT
+		ArcadeArt.MUTED
 	)
 	draw_style_box(
 		PlaygroundUI.style(PlaygroundUI.mix(accent, Color.WHITE, 0.97), 18, PlaygroundUI.mix(accent, Color.WHITE, 0.68), 1),
@@ -646,6 +647,7 @@ func _draw_robot(cell: Vector2i) -> void:
 	var center := _cell_center(cell)
 	var s := _cell_size
 	var failed := str(state.get("phase", "")) == "retry"
+	center.y += sin(_clock * 4.2) * s * 0.018
 	draw_circle(center + Vector2(0, s * 0.31), s * 0.28, Color(0.08, 0.10, 0.14, 0.10))
 	if failed:
 		draw_circle(center, s * 0.40, Color("#b65a4322"))
@@ -653,8 +655,11 @@ func _draw_robot(cell: Vector2i) -> void:
 	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(accent, Color.WHITE, 0.18), int(maxf(5, s * 0.10)), PlaygroundUI.mix(accent, Color.BLACK, 0.20), int(maxf(1.0, s * 0.018))), body)
 	var head := Rect2(center + Vector2(-s * 0.18, -s * 0.31), Vector2(s * 0.36, s * 0.25))
 	draw_style_box(PlaygroundUI.style(soft, int(maxf(5, s * 0.09)), PlaygroundUI.mix(accent, Color.BLACK, 0.20), int(maxf(1.0, s * 0.018))), head)
-	draw_circle(center + Vector2(-s * 0.075, -s * 0.19), maxf(1.8, s * 0.026), accent)
-	draw_circle(center + Vector2(s * 0.075, -s * 0.19), maxf(1.8, s * 0.026), accent)
+	var eye_pulse := 0.72 + 0.28 * sin(_clock * 5.0)
+	draw_circle(center + Vector2(-s * 0.075, -s * 0.19), maxf(2.4, s * 0.037), Color(accent, 0.16 * eye_pulse))
+	draw_circle(center + Vector2(s * 0.075, -s * 0.19), maxf(2.4, s * 0.037), Color(accent, 0.16 * eye_pulse))
+	draw_circle(center + Vector2(-s * 0.075, -s * 0.19), maxf(1.8, s * 0.023), ArcadeArt.highlight(accent))
+	draw_circle(center + Vector2(s * 0.075, -s * 0.19), maxf(1.8, s * 0.023), ArcadeArt.highlight(accent))
 	draw_line(center + Vector2(-s * 0.06, -s * 0.02), center + Vector2(s * 0.06, -s * 0.02), Color(accent, 0.65), maxf(1.2, s * 0.020), true)
 	draw_line(center + Vector2(0, -s * 0.31), center + Vector2(0, -s * 0.42), accent, maxf(1.5, s * 0.024), true)
 	draw_circle(center + Vector2(0, -s * 0.44), maxf(2.0, s * 0.038), Color("#d7a833"))

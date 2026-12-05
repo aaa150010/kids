@@ -76,6 +76,11 @@ func suspend_effects() -> void:
 	queue_redraw()
 
 
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST]:
+		cancel_inputs()
+
+
 func tick(delta: float) -> void:
 	if engine == null or _blocked():
 		return
@@ -120,7 +125,9 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		_last_touch_msec = Time.get_ticks_msec()
 		accept_event()
-		if event.pressed:
+		if event.canceled:
+			_pointer_up(event.index, event.position)
+		elif event.pressed:
 			if phase == "ready":
 				_start_game()
 			else:
@@ -546,9 +553,10 @@ func _draw_background() -> void:
 	var sky: Array = stage.get("sky", ["#f5ead5", "#fff7e8"]) if stage.get("sky") is Array else ["#f5ead5", "#fff7e8"]
 	var sky_top := _safe_color(str(sky[0] if sky.size() > 0 else "#f5ead5"))
 	var sky_bottom := _safe_color(str(sky[1] if sky.size() > 1 else "#fff7e8"))
-	draw_rect(Rect2(Vector2.ZERO, size), sky_top, true)
-	draw_rect(Rect2(0, size.y * 0.72, size.x, size.y * 0.28), _safe_color(str(stage.get("ground", "#dceac8"))), true)
-	draw_rect(Rect2(0, 0, size.x, size.y * 0.72), Color(sky_bottom, 0.45), true)
+	ArcadeArt.draw_backdrop(self, "fruit_slice", Rect2(Vector2.ZERO, size), 0.04, Vector2(0.50, 0.48))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(sky_top, 0.12), true)
+	draw_rect(Rect2(0, size.y * 0.72, size.x, size.y * 0.28), Color(_safe_color(str(stage.get("ground", "#36432c"))), 0.64), true)
+	draw_rect(Rect2(0, 0, size.x, size.y * 0.72), Color(sky_bottom, 0.08), true)
 	for index in 7:
 		var x := size.x * float(index) / 6.0
 		var y := size.y * (0.16 + 0.06 * sin(float(index) * 1.7))

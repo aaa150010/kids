@@ -496,7 +496,8 @@ func _update_sparks(delta: float) -> void:
 func _draw() -> void:
 	var rectangle := Rect2(Vector2.ZERO,size)
 	var background := Color("#cbeafa") if game_id == "math" else Color("#d8e7f0") if game_id == "trivia" else Color("#fff7ea") if game_id in ["pinyin","workbook"] else Color("#f8e7b1") if game_id == "patterns" else Color("#dfedc1")
-	draw_style_box(PlaygroundUI.style(background,28,PlaygroundUI.mix(accent,Color.WHITE,0.4),2),rectangle)
+	ArcadeArt.draw_backdrop(self, game_id, rectangle, 0.06, Vector2(0.50, 0.48))
+	draw_style_box(PlaygroundUI.style(Color(0.025,0.035,0.045,0.44),18,Color(accent,0.48),2),rectangle)
 	match game_id:
 		"math": _draw_water()
 		"pinyin": _draw_letters()
@@ -505,9 +506,9 @@ func _draw() -> void:
 		"workbook": _draw_workbook()
 		"trivia": _draw_trivia()
 	var prompt_card := Rect2(prompt.position-Vector2(14,10),prompt.size+Vector2(28,20))
-	draw_style_box(PlaygroundUI.style(Color(1,1,1,0.76),24,PlaygroundUI.mix(accent,Color.WHITE,0.5),2,4,Color(0,0,0,0.08)),prompt_card)
+	draw_style_box(PlaygroundUI.style(Color(0.96,0.96,0.92,0.92),20,PlaygroundUI.mix(accent,Color.WHITE,0.5),2,6,Color(0,0,0,0.18)),prompt_card)
 	var visual_card := Rect2(size.x*0.16,size.y*0.37,size.x*0.68,size.y*0.24)
-	draw_style_box(PlaygroundUI.style(Color(1,1,1,0.36),24,PlaygroundUI.mix(accent,Color.WHITE,0.65),1),visual_card)
+	draw_style_box(PlaygroundUI.style(Color(0.04,0.06,0.08,0.46),20,Color(accent,0.55),1),visual_card)
 	_draw_progress()
 	_draw_sparks()
 

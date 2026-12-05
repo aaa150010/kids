@@ -110,6 +110,21 @@ class PairLinkFx:
 			draw_string(font, rect.position + Vector2(12, 20), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(tint, alpha))
 
 
+class MemoryTableBackdrop:
+	extends Control
+	var tint := Color("#f2a7ca")
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		resized.connect(queue_redraw)
+
+	func _draw() -> void:
+		ArcadeArt.draw_backdrop(self, "memory", Rect2(Vector2.ZERO, size), 0.16, Vector2(0.50, 0.48))
+		for index in 5:
+			var center := Vector2(size.x * (0.18 + index * 0.16), size.y * 0.48)
+			draw_arc(center, minf(size.x, size.y) * (0.16 + index * 0.035), 0, TAU, 38, Color(tint, 0.08), 2.0, true)
+
+
 var engine := MemoryRules.new()
 var card_theme := "animals"
 var view := "table"
@@ -182,9 +197,12 @@ func _build_table() -> void:
 	tools.add_child(PlaygroundUI.button("重新开始",accent,_confirm_restart,"ghost"))
 	game_tools = tools
 	set_game_tools(tools)
-	var table := PlaygroundUI.panel(Color("#f7e6ee"),28,Color("#c992ad"),3)
+	var table := PlaygroundUI.panel(Color(0.035, 0.04, 0.065, 0.34),18,Color(accent, 0.58),2)
 	table.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	table.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var backdrop := MemoryTableBackdrop.new()
+	backdrop.tint = accent
+	table.add_child(backdrop)
 	# 卡槽在本局固定，整盘适应可用宽高，不通过滚动改变记忆位置。
 	var grid_scroll := Control.new()
 	grid_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL

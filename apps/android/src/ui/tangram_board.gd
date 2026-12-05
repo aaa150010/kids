@@ -262,8 +262,9 @@ func _board_point(x_value: float, y_value: float) -> Vector2:
 
 
 func _draw() -> void:
-	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(accent, Color.WHITE, 0.90), 26, PlaygroundUI.mix(accent, Color.WHITE, 0.45), 2, 6, Color(0, 0, 0, 0.10)), Rect2(Vector2.ZERO, size))
-	draw_style_box(PlaygroundUI.style(Color("#fffaf0"), 22, PlaygroundUI.mix(accent, Color.WHITE, 0.50), 2), _board_rect)
+	ArcadeArt.draw_backdrop(self, "tangram", Rect2(Vector2.ZERO, size), 0.08, Vector2(0.50, 0.48))
+	draw_style_box(PlaygroundUI.style(Color(0.025, 0.03, 0.035, 0.44), 18, Color(accent, 0.56), 2, 7, Color(0, 0, 0, 0.20)), Rect2(Vector2.ZERO, size))
+	draw_style_box(PlaygroundUI.style(Color(0.07, 0.065, 0.055, 0.72), 16, Color(accent, 0.52), 2), _board_rect)
 	_draw_target()
 	_draw_placed()
 	_draw_tray()
@@ -292,8 +293,8 @@ func _draw_target() -> void:
 			draw_arc(center, unit * 0.19 * pulse, 0, TAU, 40, Color(accent, 0.72), 4.0, true)
 	var title := str(level.get("title", "七巧板"))
 	var font := PlaygroundUI.font()
-	draw_string(font, _board_rect.position + Vector2(18, 27), "轮廓：" + title, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, PlaygroundUI.mix(accent, PlaygroundUI.INK_SOFT, 0.25))
-	draw_string(font, _board_rect.position + Vector2(18, 49), "七块积木可以自由移动、旋转和翻面", HORIZONTAL_ALIGNMENT_LEFT, _board_rect.size.x - 36, 13, PlaygroundUI.INK_SOFT)
+	draw_string(font, _board_rect.position + Vector2(18, 27), "轮廓：" + title, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, ArcadeArt.FOREGROUND)
+	draw_string(font, _board_rect.position + Vector2(18, 49), "七块积木可以自由移动、旋转和翻面", HORIZONTAL_ALIGNMENT_LEFT, _board_rect.size.x - 36, 13, ArcadeArt.MUTED)
 	if targets.is_empty():
 		draw_string(font, _board_rect.position + Vector2(18, 62), "这一关还没有内容", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, PlaygroundUI.INK_SOFT)
 
@@ -332,8 +333,8 @@ func _draw_placed() -> void:
 
 
 func _draw_tray() -> void:
-	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(accent, Color.WHITE, 0.94), 20, PlaygroundUI.mix(accent, Color.WHITE, 0.55), 1), _tray_rect)
-	draw_string(PlaygroundUI.font(), _tray_rect.position + Vector2(12, 27), "七块小积木", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, PlaygroundUI.mix(accent, PlaygroundUI.INK_SOFT, 0.2))
+	draw_style_box(PlaygroundUI.style(Color(0.04, 0.045, 0.05, 0.68), 14, Color(accent, 0.48), 1), _tray_rect)
+	draw_string(PlaygroundUI.font(), _tray_rect.position + Vector2(12, 27), "七块小积木", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, ArcadeArt.FOREGROUND)
 	_tray_rects.clear()
 	_tray_indices.clear()
 	var unplaced: Array = []
@@ -358,7 +359,7 @@ func _draw_tray() -> void:
 		var unit := minf(rect.size.x, rect.size.y) * 0.95
 		var center := rect.position + Vector2(rect.size.x * 0.5, rect.size.y * 0.43)
 		draw_colored_polygon(_piece_polygon(str(piece.get("kind", "square")), center, unit, int(piece.get("rotation", 0)), bool(piece.get("mirror", false))), PIECE_COLORS[piece_index % PIECE_COLORS.size()])
-		draw_string(PlaygroundUI.font(), rect.position + Vector2(8, rect.size.y - 8), str(PIECE_NAMES.get(str(piece.get("kind", "")), "积木")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 16, 13, PlaygroundUI.INK_SOFT)
+		draw_string(PlaygroundUI.font(), rect.position + Vector2(8, rect.size.y - 8), str(PIECE_NAMES.get(str(piece.get("kind", "")), "积木")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 16, 13, ArcadeArt.MUTED)
 
 
 func _draw_ghost() -> void:

@@ -220,17 +220,18 @@ func _draw() -> void:
 	var gap := float(layout.gap)
 	var origin: Vector2 = layout.origin
 	var extent: Vector2 = layout.extent
+	ArcadeArt.draw_backdrop(self, "pipes", Rect2(Vector2.ZERO, size), 0.08, Vector2(0.50, 0.50))
 	draw_style_box(_cached_style(
 		"board",
-		PlaygroundUI.mix(soft, Color.WHITE, 0.34),
-		32,
-		PlaygroundUI.mix(accent, Color.WHITE, 0.42),
+		Color(0.02, 0.06, 0.04, 0.34),
+		16,
+		Color(accent, 0.46),
 		2,
 		10,
 		Color(0.08, 0.16, 0.13, 0.12)
 	), Rect2(Vector2.ZERO, size))
 	draw_style_box(
-		_cached_style("mat", Color("#f6f1df"), 24, PlaygroundUI.mix(accent, Color.WHITE, 0.58), 2),
+		_cached_style("mat", Color(0.04, 0.08, 0.05, 0.78), 16, Color(accent, 0.56), 2),
 		Rect2(origin - Vector2.ONE * 14.0, extent + Vector2.ONE * 28.0)
 	)
 	_draw_garden_tiles(layout)

@@ -150,9 +150,10 @@ func _draw() -> void:
 		return
 	var dimension := rules.size()
 	var extent := cell * float(dimension)
-	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(accent, Color.WHITE, 0.92), 28, PlaygroundUI.mix(accent, Color.WHITE, 0.55), 3, 8, Color(0, 0, 0, 0.12)), Rect2(Vector2.ZERO, size))
+	ArcadeArt.draw_backdrop(self, "sudoku", Rect2(Vector2.ZERO, size), 0.14, Vector2(0.50, 0.50))
+	draw_style_box(PlaygroundUI.style(Color(0.025, 0.035, 0.055, 0.18), 14, Color(accent, 0.62), 3), Rect2(Vector2.ZERO, size))
 	var origin: Vector2 = layout.origin
-	draw_style_box(PlaygroundUI.style(Color("#fffef8"), 12, accent, 3), Rect2(origin, Vector2(extent, extent)))
+	draw_style_box(PlaygroundUI.style(Color(0.045, 0.065, 0.095, 0.86), 10, Color(accent, 0.72), 3, 8, Color(0, 0, 0, 0.24)), Rect2(origin, Vector2(extent, extent)))
 	var selected_index := int(rules.state.get("selected", -1))
 	var same_digit := int(str(rules.state.get("values", ""))[selected_index]) if selected_index >= 0 and selected_index < str(rules.state.get("values", "")).length() else 0
 	var pulse := _pulse()
@@ -183,7 +184,7 @@ func _draw() -> void:
 		var digit := int(str(rules.state.get("values", ""))[index])
 		if digit > 0:
 			var bad := rules.conflicts(index, digit)
-			var tint := accent if given else Color("#e08a2e") if bad else PlaygroundUI.INK
+			var tint := Color(accent.lightened(0.35), 1.0) if given else Color("#efb34e") if bad else ArcadeArt.FOREGROUND
 			var digit_scale := 1.0
 			if index == _digit_change_index and _digit_motion < 1.0:
 				digit_scale = 0.72 + 0.28 * _back_out(_digit_motion)
@@ -208,7 +209,7 @@ func _draw() -> void:
 						cell * (float(note_col) + 0.5) / float(note_columns),
 						cell * (float(note_row) + 0.5) / float(note_rows)
 					)
-					_text(str(note_digit), note_center, note_size, PlaygroundUI.mix(accent, PlaygroundUI.INK, 0.45))
+					_text(str(note_digit), note_center, note_size, PlaygroundUI.mix(accent, ArcadeArt.FOREGROUND, 0.55))
 		if index in conflict_cells and int(str(rules.state.get("values", ""))[index]) == same_digit:
 			draw_rect(rect.grow(-2.0), Color(0.84, 0.25, 0.18, 0.58 + pulse * 0.38), false, maxf(2.0, cell * 0.045), true)
 	var box_rows := rules.box_rows()

@@ -29,13 +29,15 @@ func configure(entries: Array, options: Dictionary = {}) -> void:
 func _build() -> void:
 	PlaygroundUI.clear(self)
 	_cards.clear()
+	var game_id := str(_options.get("game_id", ""))
+	var illustrated := game_id.is_empty() or ArcadeArt.has_stage(game_id)
 	var title := str(_options.get("title", "")).strip_edges()
 	var subtitle := str(_options.get("subtitle", "")).strip_edges()
 	if not title.is_empty() or not subtitle.is_empty() or not _entries.is_empty():
 		var heading_panel := PanelContainer.new()
 		heading_panel.custom_minimum_size.y = 76
 		heading_panel.add_theme_stylebox_override("panel", PlaygroundUI.style(
-			PlaygroundUI.mix(accent, Color.WHITE, 0.90),
+			Color(0.025, 0.04, 0.05, 0.56) if illustrated else PlaygroundUI.mix(accent, Color.WHITE, 0.90),
 			18,
 			Color(accent, 0.30),
 			1,
@@ -51,12 +53,12 @@ func _build() -> void:
 		color_rail.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		heading.add_child(color_rail)
 		if not title.is_empty():
-			var title_label := PlaygroundUI.label(title, 25, PlaygroundUI.INK_DARK, 700, false)
+			var title_label := PlaygroundUI.label(title, 25, ArcadeArt.FOREGROUND if illustrated else PlaygroundUI.INK_DARK, 700, false)
 			title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			heading.add_child(title_label)
 		if not subtitle.is_empty():
-			var subtitle_label := PlaygroundUI.label(subtitle, 14, PlaygroundUI.INK_SOFT, 500, false)
+			var subtitle_label := PlaygroundUI.label(subtitle, 14, ArcadeArt.MUTED if illustrated else PlaygroundUI.INK_SOFT, 500, false)
 			subtitle_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			heading.add_child(subtitle_label)
 		heading.add_child(PlaygroundUI.chip("%s 关 · 全部开放" % _entries.size(), accent))
@@ -89,7 +91,7 @@ func _build() -> void:
 	_empty = VBoxContainer.new()
 	_empty.alignment = BoxContainer.ALIGNMENT_CENTER
 	_empty.visible = false
-	_empty_label = PlaygroundUI.label("没有找到这一页", 21, PlaygroundUI.INK_SOFT, 600, true)
+	_empty_label = PlaygroundUI.label("没有找到这一页", 21, ArcadeArt.MUTED if illustrated else PlaygroundUI.INK_SOFT, 600, true)
 	_empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_empty.add_child(_empty_label)
 	add_child(_empty)
@@ -126,7 +128,7 @@ func _add_entry(entry: Dictionary) -> void:
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.set_meta("entry", entry)
 	button.set_meta("search_text", "%s %s %s %s" % [number, title, band_label, status])
-	var normal_fill := PlaygroundUI.mix(accent, Color.WHITE, 0.86 if in_progress else 0.93)
+	var normal_fill := Color(0.045, 0.055, 0.065, 0.68) if illustrated else PlaygroundUI.mix(accent, Color.WHITE, 0.86 if in_progress else 0.93)
 	var normal := PlaygroundUI.style(normal_fill, 16, Color(accent, 0.46 if in_progress else 0.24), 2, 3, Color(0.08, 0.05, 0.03, 0.08))
 	var hover := normal.duplicate() as StyleBoxFlat
 	hover.bg_color = PlaygroundUI.mix(normal_fill, accent, 0.08)
@@ -149,11 +151,12 @@ func _add_entry(entry: Dictionary) -> void:
 	copy.offset_bottom = -16
 	copy.add_theme_constant_override("separation", 2)
 	copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var title_label := PlaygroundUI.label(title, 18, PlaygroundUI.INK, 700, false)
+	var title_label := PlaygroundUI.label(title, 18, ArcadeArt.FOREGROUND if illustrated else PlaygroundUI.INK, 700, false)
 	title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	copy.add_child(title_label)
-	var detail_label := PlaygroundUI.label(detail, 13, accent if in_progress else PlaygroundUI.INK_SOFT, 600, false)
+	var detail_color := ArcadeArt.highlight(accent) if illustrated else (accent if in_progress else PlaygroundUI.INK_SOFT)
+	var detail_label := PlaygroundUI.label(detail, 13, detail_color, 600, false)
 	detail_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	detail_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	copy.add_child(detail_label)

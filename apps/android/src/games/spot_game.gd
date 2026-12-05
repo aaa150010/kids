@@ -84,6 +84,7 @@ func _show_map() -> void:
 		})
 	var browser := GameBrowser.new()
 	browser.configure(entries, {
+		"game_id": game_id,
 		"accent": accent,
 		"title": "今天找哪一页？",
 		"subtitle": "左右两张图找出 5 处不同，找到的位置会同时圈在两张图上。",

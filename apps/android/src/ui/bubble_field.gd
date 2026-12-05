@@ -395,9 +395,9 @@ func _draw() -> void:
 
 func _draw_backdrop(shake: Vector2) -> void:
 	var full := Rect2(Vector2.ZERO, size)
-	draw_style_box(_style(Color("#f9f4e8"), 30, Color(accent, 0.20), 2), full.grow(-2.0))
+	ArcadeArt.draw_backdrop(self, "bubble", full, 0.08, Vector2(0.50, 0.46))
 	var wash := Rect2(12.0, 12.0, size.x - 24.0, size.y - 24.0)
-	draw_style_box(_style(Color(soft, 0.58), 24, Color.TRANSPARENT, 0), wash)
+	draw_style_box(_style(Color(0.02, 0.05, 0.08, 0.18), 18, Color(accent, 0.32), 1), wash)
 	for index in 13:
 		var x := fmod(57.0 + float(index) * 137.0, maxf(1.0, size.x))
 		var y := 34.0 + fmod(float(index) * 89.0, maxf(1.0, size.y * 0.58))
@@ -410,11 +410,11 @@ func _draw_backdrop(shake: Vector2) -> void:
 func _draw_empty() -> void:
 	var font := PlaygroundUI.font()
 	var center := size * 0.5
-	draw_string(font, center - Vector2(170, 0), "这一张泡泡关还没有准备好", HORIZONTAL_ALIGNMENT_CENTER, 340, 24, PlaygroundUI.INK_SOFT)
+	draw_string(font, center - Vector2(170, 0), "这一张泡泡关还没有准备好", HORIZONTAL_ALIGNMENT_CENTER, 340, 24, ArcadeArt.FOREGROUND)
 
 
 func _draw_board(shake: Vector2) -> void:
-	draw_style_box(_style(Color("#fff9ed"), 34, Color(accent, 0.46), 3), _board_card)
+	draw_style_box(_style(Color(0.03, 0.06, 0.09, 0.88), 20, Color(accent, 0.62), 3, 8, Color(0, 0, 0, 0.24)), _board_card)
 	var inner := _board_card.grow(-9.0)
 	draw_style_box(_style(Color("#183e50"), 28, Color("#d5ecee"), 2), inner)
 	var sky_top := Color("#1a4459")
@@ -582,19 +582,19 @@ func _draw_launcher_bubble(center: Vector2, radius: float, color: Color, directi
 func _draw_header() -> void:
 	var font := PlaygroundUI.font()
 	var title := engine.level_title()
-	draw_string(font, Vector2(28, 37), "泡泡星星", HORIZONTAL_ALIGNMENT_LEFT, -1, 27, accent)
-	draw_string(font, Vector2(162, 35), "第 %s 关 · %s" % [int(engine.state.get("levelNumber", 1)), title], HORIZONTAL_ALIGNMENT_LEFT, maxf(100.0, size.x - 500.0), 17, PlaygroundUI.INK)
+	draw_string(font, Vector2(28, 37), "泡泡星星", HORIZONTAL_ALIGNMENT_LEFT, -1, 27, ArcadeArt.highlight(accent))
+	draw_string(font, Vector2(162, 35), "第 %s 关 · %s" % [int(engine.state.get("levelNumber", 1)), title], HORIZONTAL_ALIGNMENT_LEFT, maxf(100.0, size.x - 500.0), 17, ArcadeArt.FOREGROUND)
 	var band_label: String = str({"easy":"轻松", "normal":"标准", "challenge":"挑战"}.get(engine.level_band(), "轻松"))
 	var score_text := "得分 %s" % int(engine.state.get("score", 0))
 	var moves_text := "余 %s 步" % engine.remaining_moves()
 	var right := size.x - 28.0
-	draw_string(font, Vector2(right - 240, 25), band_label, HORIZONTAL_ALIGNMENT_RIGHT, 240, 14, Color(accent, 0.82))
-	draw_string(font, Vector2(right - 330, 47), score_text, HORIZONTAL_ALIGNMENT_RIGHT, 180, 17, PlaygroundUI.INK_SOFT)
-	draw_string(font, Vector2(right - 144, 47), moves_text, HORIZONTAL_ALIGNMENT_RIGHT, 144, 18, accent)
+	draw_string(font, Vector2(right - 240, 25), band_label, HORIZONTAL_ALIGNMENT_RIGHT, 240, 14, ArcadeArt.highlight(accent))
+	draw_string(font, Vector2(right - 330, 47), score_text, HORIZONTAL_ALIGNMENT_RIGHT, 180, 17, ArcadeArt.MUTED)
+	draw_string(font, Vector2(right - 144, 47), moves_text, HORIZONTAL_ALIGNMENT_RIGHT, 144, 18, ArcadeArt.FOREGROUND)
 	var pressure := engine.pressure_in()
 	if pressure >= 0:
 		var pressure_text := "顶棚 %s 发后下压" % pressure if pressure > 0 else "下一发顶棚下压"
-		draw_string(font, Vector2(right - 250, 68), pressure_text, HORIZONTAL_ALIGNMENT_RIGHT, 250, 14, Color("#9a6521"))
+		draw_string(font, Vector2(right - 250, 68), pressure_text, HORIZONTAL_ALIGNMENT_RIGHT, 250, 14, Color("#f2c56c"))
 
 
 func _draw_hud() -> void:

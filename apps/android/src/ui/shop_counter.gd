@@ -207,8 +207,9 @@ func _layout() -> Dictionary:
 
 func _draw() -> void:
 	var font := PlaygroundUI.font()
-	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(accent, Color.WHITE, 0.92), 24, PlaygroundUI.mix(accent, Color.WHITE, 0.48), 2, 5, Color(0, 0, 0, 0.10)), Rect2(Vector2.ZERO, size))
-	draw_string(font, Vector2(18, 29), "小商店货架", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, accent)
+	ArcadeArt.draw_backdrop(self, "shop", Rect2(Vector2.ZERO, size), 0.08, Vector2(0.50, 0.48))
+	draw_style_box(PlaygroundUI.style(Color(0.035, 0.03, 0.025, 0.42), 18, Color(accent, 0.62), 2, 6, Color(0, 0, 0, 0.22)), Rect2(Vector2.ZERO, size))
+	draw_string(font, Vector2(18, 29), "小商店货架", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, ArcadeArt.FOREGROUND)
 	var stage_name: String = {
 		"checkout": "把商品送到收银台",
 		"scan": "收银台正在扫码",
@@ -217,7 +218,7 @@ func _draw() -> void:
 		"bag_items": "把商品装进纸袋",
 		"done": "顾客已经把商品带走",
 	}.get(stage, "点商品放进购物篮")
-	draw_string(font, Vector2(size.x - 260, 29), str(stage_name), HORIZONTAL_ALIGNMENT_RIGHT, 240, 14, PlaygroundUI.INK_SOFT)
+	draw_string(font, Vector2(size.x - 260, 29), str(stage_name), HORIZONTAL_ALIGNMENT_RIGHT, 240, 14, ArcadeArt.MUTED)
 	if items.is_empty():
 		_draw_checkout_lane(font)
 		return

@@ -213,8 +213,9 @@ func _blocked() -> bool:
 
 func _draw() -> void:
 	var canvas := Rect2(Vector2.ZERO, size)
+	ArcadeArt.draw_backdrop(self, "garbage_sort", canvas, 0.08, Vector2(0.50, 0.50))
 	draw_style_box(
-		PlaygroundUI.style(PlaygroundUI.mix(accent, Color.WHITE, 0.94), 28, PlaygroundUI.mix(accent, Color.WHITE, 0.48), 2, 8, Color(0, 0, 0, 0.10)),
+		PlaygroundUI.style(Color(0.03, 0.06, 0.04, 0.30), 14, Color(accent, 0.48), 2, 8, Color(0, 0, 0, 0.14)),
 		canvas
 	)
 	_layout()

@@ -194,8 +194,10 @@ func _draw() -> void:
 	var gap := float(layout.spacing)
 	if gap <= 0:
 		return
+	ArcadeArt.draw_backdrop(self, game_id, Rect2(Vector2.ZERO, size), 0.08, Vector2(0.50, 0.50))
 	var background := Color("#ecd09a") if game_id == "gomoku" else Color("#d8eac1") if game_id == "jungle" else Color("#d9dfed")
-	draw_style_box(_cached_style("board_background",background,30,Color("#a87c52") if game_id == "gomoku" else Color("#93ad7c") if game_id == "jungle" else Color("#727fac"),3,8,Color(0,0,0,0.12)),Rect2(Vector2.ZERO,size))
+	var board_fill := Color(background, 0.86)
+	draw_style_box(_cached_style("board_background",board_fill,22 if ArcadeArt.has_stage(game_id) else 30,Color("#d0a46a") if game_id == "gomoku" else Color("#9fc28a") if game_id == "jungle" else Color("#8797bf"),3,10,Color(0,0,0,0.24)),Rect2(Vector2(5,5),size-Vector2(10,10)))
 	if game_id == "gomoku":
 		_draw_gomoku(gap)
 	else:
@@ -220,10 +222,10 @@ func _draw() -> void:
 func _draw_gomoku(gap: float) -> void:
 	var origin: Vector2 = metrics().origin
 	for index in 15:
-		draw_line(origin+Vector2(0,index*gap),origin+Vector2(14*gap,index*gap),Color("#79563c"),1.4,true)
-		draw_line(origin+Vector2(index*gap,0),origin+Vector2(index*gap,14*gap),Color("#79563c"),1.4,true)
+		draw_line(origin+Vector2(0,index*gap),origin+Vector2(14*gap,index*gap),Color("#c8a779"),1.4,true)
+		draw_line(origin+Vector2(index*gap,0),origin+Vector2(index*gap,14*gap),Color("#c8a779"),1.4,true)
 	for index in [48,56,112,168,176]:
-		draw_circle(position_for(index),maxf(3,gap*0.08),Color("#79563c"))
+		draw_circle(position_for(index),maxf(3,gap*0.08),Color("#d8b77f"))
 	var board: Array = state.get("board",[])
 	var last_to := int(state.get("lastMove",{}).get("to",-1))
 	var line: Array = state.get("winningLine",[])

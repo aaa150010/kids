@@ -325,9 +325,10 @@ func _draw() -> void:
 
 
 func _draw_backdrop(shake: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("#faf7ee"))
+	ArcadeArt.draw_backdrop(self, "air_hockey", Rect2(Vector2.ZERO, size), 0.08, Vector2(0.50, 0.50))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.05, 0.08, 0.14))
 	var wash := Rect2(10.0, 10.0, size.x - 20.0, size.y - 20.0)
-	draw_style_box(_style(Color(soft, 0.55), 28, Color(accent, 0.22), 2), wash)
+	draw_style_box(_style(Color(accent, 0.16), 16, Color(accent, 0.38), 2), wash)
 	for index in 18:
 		var x := fmod(35.0 + float(index) * 113.0, maxf(1.0, size.x - 40.0))
 		var y := 27.0 + fmod(float(index) * 73.0, maxf(1.0, size.y - 60.0))
@@ -341,7 +342,7 @@ func _draw_empty() -> void:
 
 func _draw_table(shake: Vector2) -> void:
 	var card := Rect2(_rink_rect.position - Vector2(10.0, 10.0) + shake, _rink_rect.size + Vector2(20.0, 20.0))
-	draw_style_box(_style(Color("#fffaf0"), 30, Color(accent, 0.58), 3, 8, Color(0.05, 0.08, 0.12, 0.13)), card)
+	draw_style_box(_style(Color(0.03, 0.06, 0.09, 0.66), 16, Color(accent, 0.60), 3, 8, Color(0, 0, 0, 0.20)), card)
 	var surface := Rect2(_rink_rect.position + shake, _rink_rect.size)
 	draw_style_box(_style(Color("#d9edf7"), 24, Color("#f7ffff"), 4), surface)
 	var bands := 16

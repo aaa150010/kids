@@ -440,12 +440,25 @@ func _render_reader() -> void:
 	page_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	page_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_reader_scroll.add_child(page_frame)
-	var paper := PlaygroundUI.panel(PlaygroundUI.PAPER, 28, PlaygroundUI.mix(accent, Color.WHITE, 0.6), 2)
+	var paper := PlaygroundUI.panel(Color(0.94, 0.91, 0.82, 0.94), 20, Color(accent, 0.58), 2)
 	var available_width := content_root.size.x
 	if available_width <= 320.0:
 		available_width = get_viewport_rect().size.x * 0.78
 	paper.custom_minimum_size.x = minf(1280.0, maxf(320.0, available_width - 8.0))
 	page_frame.add_child(paper)
+	var story_stage := ArcadeArt.stage_texture("stories")
+	if story_stage != null:
+		var atmosphere := TextureRect.new()
+		atmosphere.texture = story_stage
+		atmosphere.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		atmosphere.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		atmosphere.modulate = Color(1, 1, 1, 0.23)
+		atmosphere.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		paper.add_child(atmosphere)
+		var veil := ColorRect.new()
+		veil.color = Color(0.96, 0.93, 0.85, 0.72)
+		veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		paper.add_child(veil)
 	var page_margin := MarginContainer.new()
 	page_margin.add_theme_constant_override("margin_left", 38)
 	page_margin.add_theme_constant_override("margin_right", 38)

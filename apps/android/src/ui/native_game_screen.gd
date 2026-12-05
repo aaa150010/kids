@@ -195,11 +195,21 @@ func build_shell() -> void:
 	_arcade_theme = ArcadeArt.has_stage(game_id)
 	var illustrated := _arcade_theme
 	if illustrated:
-		var matte := ColorRect.new()
-		matte.color = ArcadeArt.surface(accent, 0.10)
-		matte.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		matte.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		add_child(matte)
+		var stage_texture := ArcadeArt.stage_texture(game_id)
+		if stage_texture != null:
+			var stage := TextureRect.new()
+			stage.texture = stage_texture
+			stage.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			stage.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			stage.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			add_child(stage)
+		var shade := ColorRect.new()
+		shade.color = Color(0.025, 0.035, 0.045, 0.30)
+		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(shade)
 	else:
 		add_child(PlaygroundUI.background(accent))
 	var margin := MarginContainer.new()
@@ -233,7 +243,7 @@ func build_shell() -> void:
 	stage_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stage_frame.mouse_filter = Control.MOUSE_FILTER_PASS
 	stage_frame.add_theme_stylebox_override("panel", PlaygroundUI.style(
-		ArcadeArt.surface(accent) if illustrated else PlaygroundUI.mix(PlaygroundUI.PAPER, accent, 0.035),
+		Color(ArcadeArt.surface(accent), 0.18) if illustrated else PlaygroundUI.mix(PlaygroundUI.PAPER, accent, 0.035),
 		12 if illustrated else 28,
 		Color(accent, 0.36 if illustrated else 0.20),
 		1,
@@ -1277,6 +1287,7 @@ func level_map(on_chosen: Callable) -> Control:
 		})
 	var browser := GameBrowser.new()
 	browser.configure(entries, {
+		"game_id": game_id,
 		"accent": accent,
 		"title": "选择关卡",
 		"subtitle": "所有关卡直接开放",

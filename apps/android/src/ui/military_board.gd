@@ -212,6 +212,7 @@ func _draw() -> void:
 	var unit := minf(gap_x, gap_y)
 	if gap_x <= 0 or gap_y <= 0:
 		return
+	ArcadeArt.draw_backdrop(self, "military", Rect2(Vector2.ZERO, size), 0.13, Vector2(0.50, 0.50))
 	_draw_board_frame()
 	_draw_roads(unit)
 	_ensure_cell_styles()
@@ -249,11 +250,11 @@ func _draw() -> void:
 
 
 func _draw_board_frame() -> void:
-	draw_style_box(_cached_style("board_outer", BOARD_BG, 30, Color("#414a93"), 2, 8, Color(0, 0, 0, 0.20)), Rect2(Vector2.ZERO, size))
+	draw_style_box(_cached_style("board_outer", Color(0.025, 0.035, 0.07, 0.20), 14, Color("#5666b7"), 2, 8, Color(0, 0, 0, 0.26)), Rect2(Vector2.ZERO, size))
 	var inner := Rect2(Vector2(8, 8), size - Vector2(16, 16))
-	draw_style_box(_cached_style("board_surface", BOARD_SURFACE, 24, BOARD_BRASS_SOFT, 1), inner)
+	draw_style_box(_cached_style("board_surface", Color(0.055, 0.065, 0.13, 0.86), 12, BOARD_BRASS_SOFT, 1), inner)
 	var field := Rect2(Vector2(14, 14), size - Vector2(28, 28))
-	draw_style_box(_cached_style("board_field", Color("#f6ead2"), 20, Color(0.52, 0.43, 0.28, 0.22), 1), field)
+	draw_style_box(_cached_style("board_field", Color(0.12, 0.115, 0.10, 0.88), 10, Color(0.52, 0.43, 0.28, 0.32), 1), field)
 	var midline_x := position_for(MilitaryRules.MIDLINE * MilitaryRules.COLS).x
 	draw_rect(Rect2(midline_x - 4.0, 16.0, 8.0, size.y - 32.0), Color(0.35, 0.38, 0.69, 0.16))
 	draw_line(Vector2(midline_x, 18.0), Vector2(midline_x, size.y - 18.0), BOARD_BRASS_SOFT, 1.0)

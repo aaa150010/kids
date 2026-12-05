@@ -93,6 +93,7 @@ func _show_map() -> void:
 		})
 	var browser := GameBrowser.new()
 	browser.configure(entries, {
+		"game_id": game_id,
 		"title": "七块积木，拼出想象",
 		"subtitle": "所有轮廓都可直接进入；自由拖动、旋转和翻面，靠近正确轮廓才会吸附。",
 		"accent": accent,
