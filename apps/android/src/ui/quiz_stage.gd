@@ -58,6 +58,8 @@ var _feedback_clock := 0.0
 var _feedback_correct := false
 var _animal_drag_active := false
 var _animal_drag_position := Vector2.ZERO
+var _pattern_drag_active := false
+var _pattern_drag_position := Vector2.ZERO
 var _numeric_input: LineEdit
 var _numeric_panel: VBoxContainer
 
@@ -399,7 +401,37 @@ func _finish_in_transition() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if game_id != "animals" or feedback:
+	if feedback:
+		return
+	if game_id == "patterns":
+		if event is InputEventScreenTouch:
+			if event.device == InputEvent.DEVICE_ID_EMULATION:
+				return
+			if event.pressed and event.position.distance_to(Vector2(size.x * 0.52, size.y * 0.45)) < 70.0:
+				_pattern_drag_active = true
+				_pattern_drag_position = event.position
+				accept_event()
+			elif _pattern_drag_active and not event.pressed:
+				_finish_pattern_drag(event.position)
+				accept_event()
+		elif event is InputEventScreenDrag and _pattern_drag_active:
+			_pattern_drag_position = event.position
+			queue_redraw()
+			accept_event()
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed and event.position.distance_to(Vector2(size.x * 0.52, size.y * 0.45)) < 70.0:
+				_pattern_drag_active = true
+				_pattern_drag_position = event.position
+				accept_event()
+			elif _pattern_drag_active and not event.pressed:
+				_finish_pattern_drag(event.position)
+				accept_event()
+		elif event is InputEventMouseMotion and _pattern_drag_active:
+			_pattern_drag_position = event.position
+			queue_redraw()
+			accept_event()
+		return
+	if game_id != "animals":
 		return
 	if event is InputEventScreenTouch:
 		if event.device == InputEvent.DEVICE_ID_EMULATION:
@@ -431,6 +463,16 @@ func _gui_input(event: InputEvent) -> void:
 
 func _finish_animal_drag(position: Vector2) -> void:
 	_animal_drag_active = false
+	for index in buttons.size():
+		if Rect2(buttons[index].position, buttons[index].size).grow(20.0).has_point(position):
+			answered.emit(index)
+			queue_redraw()
+			return
+	queue_redraw()
+
+
+func _finish_pattern_drag(position: Vector2) -> void:
+	_pattern_drag_active = false
 	for index in buttons.size():
 		if Rect2(buttons[index].position, buttons[index].size).grow(20.0).has_point(position):
 			answered.emit(index)
@@ -684,6 +726,8 @@ func _draw_patterns() -> void:
 		draw_line(Vector2(0,y),Vector2(size.x,y),Color(0.7,0.48,0.2,0.07),2,true)
 	_icon("🔍",Vector2(66,size.y*0.45),Vector2(72,72))
 	_draw_visual(Vector2(size.x*0.52,size.y*0.45),clampf(size.y*0.12,44.0,72.0))
+	if _pattern_drag_active:
+		_icon("❓", _pattern_drag_position, Vector2(80, 80))
 	if feedback and _tokens.size() >= 2:
 		var period := _pattern_period()
 		if period > 0:
