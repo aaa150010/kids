@@ -101,11 +101,11 @@ func _level_for(number: int) -> Dictionary:
 
 
 func _level_unlocked(number: int) -> bool:
-	return number >= 1 and number <= _mode_levels().size()
+	return number >= 1 and number <= _mode_levels().size() and SaveStore.level_available(game_id, number, mode_id)
 
 
 func _stars_for(number: int) -> int:
-	return 0
+	return SaveStore.level_rating(game_id, number, mode_id)
 
 
 func _can_resume_level(number: int) -> bool:
@@ -466,8 +466,10 @@ func _save(_note: String = "实时自动保存分类进度", _resume: bool = tru
 func _record_completion_if_needed() -> bool:
 	if engine.state.is_empty() or str(engine.state.get("phase", "")) != "finished":
 		return false
-	engine.state.reported = true
-	return true
+	var summary := engine.result()
+	var saved := SaveStore.complete_level("seat_1", game_id, level_id, int(summary.get("stars", 0)), mode_id, int(summary.get("correct", 0)))
+	engine.state.reported = saved
+	return saved
 
 
 func _show_result() -> void:

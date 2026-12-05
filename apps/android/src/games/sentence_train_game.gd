@@ -144,11 +144,11 @@ func _band_label(band: String) -> String:
 
 
 func _unlocked(number: int) -> bool:
-	return number >= 1 and number <= _stations().size()
+	return number >= 1 and number <= _stations().size() and SaveStore.level_available(game_id, number, mode_id)
 
 
 func _stars_for(number: int) -> int:
-	return 0
+	return SaveStore.level_rating(game_id, number, mode_id)
 
 
 func _can_resume_station(number: int) -> bool:
@@ -494,6 +494,7 @@ func _show_result() -> void:
 	board.stop_interaction()
 	action_bar.hide()
 	var stars := int(engine.state.get("stars", engine.stars()))
+	var saved := SaveStore.complete_level("seat_1", game_id, level_id, stars, mode_id, int(engine.state.get("correctCount", 0)))
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)
 	var trophy := ArtLibrary.semantic_picture("trophy", "ui", Vector2(84, 84))
@@ -524,7 +525,7 @@ func _show_result() -> void:
 		actions.append({"text": "回游戏大厅", "icon": "home", "kind": "primary", "callback": func(): _close_top_modal(); back_requested.emit()})
 	else:
 		actions.append({"text": "再坐一次", "icon": "repeat", "kind": "primary", "callback": func(): _close_top_modal(); _result_visible = false; _start_station(level_id)})
-	open_modal("句子火车到站", body, actions, "成绩只保留在本局", false)
+	open_modal("句子火车到站", body, actions, "完成记录已保存" if saved else "记录暂未保存，可再试一次", false)
 	if stars > 0:
 		SfxMap.play(&"win")
 		FeedbackKit.haptic(14)
