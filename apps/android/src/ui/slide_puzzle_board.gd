@@ -2,6 +2,7 @@ class_name SlidePuzzleBoard
 extends Control
 
 signal tile_pressed(index: int)
+signal row_move_requested(row: int, direction: String)
 
 var level: Dictionary = {}
 var state: Dictionary = {}
@@ -22,6 +23,8 @@ var _slide_trails: Array = []
 var _blocked_index := -1
 var _blocked_started := -100.0
 var _celebrate_started := -100.0
+var _drag_start := Vector2.ZERO
+var _row_drag_active := false
 
 
 func _ready() -> void:
@@ -116,6 +119,7 @@ func set_interaction_enabled(value: bool) -> void:
 func cancel_gesture() -> void:
 	_press_index = -1
 	_pressed = false
+	_row_drag_active = false
 	queue_redraw()
 
 
@@ -306,11 +310,19 @@ func _gui_input(event: InputEvent) -> void:
 		if event.pressed:
 			_press_index = index_at(event.position)
 			_pressed = _press_index >= 0
+			_drag_start = event.position
+			_row_drag_active = _press_index >= 0
 		else:
 			_release(event.position, event.index)
 		accept_event()
 	elif event is InputEventScreenDrag:
 		_last_touch_msec = Time.get_ticks_msec()
+		if _row_drag_active and absf(event.position.x - _drag_start.x) >= 42.0:
+			var row := int(_press_index / maxi(3, int(level.get("size", 3))))
+			row_move_requested.emit(row, "right" if event.position.x > _drag_start.x else "left")
+			_row_drag_active = false
+			_pressed = false
+			_press_index = -1
 		if _press_index >= 0 and not cell_rect(_press_index).grow(12.0).has_point(event.position):
 			_press_index = -1
 			_pressed = false
@@ -325,6 +337,13 @@ func _gui_input(event: InputEvent) -> void:
 			_release(event.position, 0)
 		accept_event()
 	elif event is InputEventMouseMotion and _pressed:
+		if _row_drag_active and absf(event.position.x - _drag_start.x) >= 42.0:
+			var row := int(_press_index / maxi(3, int(level.get("size", 3))))
+			row_move_requested.emit(row, "right" if event.position.x > _drag_start.x else "left")
+			_row_drag_active = false
+			_pressed = false
+			_press_index = -1
+			return
 		if _press_index < 0 or not cell_rect(_press_index).grow(12.0).has_point(event.position):
 			_press_index = -1
 			_pressed = false
