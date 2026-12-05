@@ -429,6 +429,55 @@ func winning_line(position: int) -> Array:
 			break
 	return result
 
+
+func computer_move() -> Dictionary:
+	if str(state.get("gameId", "")) != "gomoku" or str(state.get("phase", "")) != "playing":
+		return {}
+	var side := int(state.get("turn", 0))
+	var best := -1
+	var best_score := -INF
+	for position in state.board.size():
+		if int(state.board[position]) != -1:
+			continue
+		var score := _gomoku_position_score(position, side) + _gomoku_position_score(position, 1 - side) * 0.82
+		score += (14.0 - absf(float(position % 15) - 7.0)) * 0.015
+		score += (14.0 - absf(float(int(position / 15)) - 7.0)) * 0.015
+		if score > best_score:
+			best_score = score
+			best = position
+	if best < 0:
+		return {}
+	return {"type": "move", "to": best}
+
+
+func _gomoku_position_score(position: int, side: int) -> float:
+	var board: Array = state.board
+	var original := int(board[position])
+	board[position] = side
+	var score := 0.0
+	for direction: Vector2i in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, -1)]:
+		var length := 1
+		var open_ends := 0
+		for sign_value: int in [-1, 1]:
+			var row := int(position / 15) + direction.y * sign_value
+			var column := position % 15 + direction.x * sign_value
+			while row >= 0 and row < 15 and column >= 0 and column < 15 and int(board[row * 15 + column]) == side:
+				length += 1
+				row += direction.y * sign_value
+				column += direction.x * sign_value
+			if row >= 0 and row < 15 and column >= 0 and column < 15 and int(board[row * 15 + column]) == -1:
+				open_ends += 1
+		if length >= 5:
+			score += 100000.0
+		elif length == 4:
+			score += 5000.0 if open_ends >= 2 else 900.0
+		elif length == 3:
+			score += 450.0 if open_ends >= 2 else 120.0
+		elif length == 2:
+			score += 70.0 if open_ends >= 2 else 25.0
+	board[position] = original
+	return score
+
 func legal_moves(piece: Dictionary) -> Array:
 	if not bool(piece.get("revealed",true)):
 		return []

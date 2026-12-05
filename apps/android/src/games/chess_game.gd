@@ -215,6 +215,8 @@ func _cell(position: int) -> void:
 	_refresh(action.type == "move")
 	if engine.state.phase == "finished":
 		_schedule_result()
+	elif mode_id == "classic" and players.size() == 1 and int(engine.state.get("turn", 0)) == 1:
+		_take_computer_turn()
 
 
 func state_is_puzzle_miss(result: Dictionary) -> bool:
@@ -247,6 +249,26 @@ func _perform_undo() -> void:
 		return
 	_save("撤回了一步")
 	_refresh()
+
+
+func _take_computer_turn() -> void:
+	var action: Dictionary = engine.computer_move()
+	if action.is_empty():
+		return
+	var from := int(action.get("position", -1))
+	var select_result := engine.handle_input(action)
+	if not bool(select_result.get("ok", false)):
+		return
+	var move_result := engine.handle_input(action.get("then", {}))
+	if bool(move_result.get("ok", false)):
+		SfxMap.play(&"move")
+		FeedbackKit.haptic(7)
+		_save("电脑象棋应手")
+		_refresh(true)
+		if engine.state.phase == "finished":
+			_schedule_result()
+	else:
+		engine.state.selected = -1
 
 
 func _hint() -> void:

@@ -216,6 +216,8 @@ func _cell(position: int) -> void:
 	_refresh(event != "select")
 	if engine.state.phase == "finished":
 		_schedule_result()
+	elif game_id == "gomoku" and mode_id != "puzzle" and players.size() == 1 and int(engine.state.get("turn", 0)) == 1:
+		_take_computer_turn()
 
 # 非法选择/非法走法：让该棋子左右抖一下，给出即时视觉反馈
 func _shake_for_failed(position: int) -> void:
@@ -243,6 +245,18 @@ func _fixed_reply() -> void:
 		engine.state.puzzleReplyFailed = false
 		engine.state.puzzleReplyError = ""
 		_save("练习局面已保存")
+		_refresh(true)
+
+
+func _take_computer_turn() -> void:
+	var action: Dictionary = engine.computer_move()
+	if action.is_empty():
+		return
+	var result := engine.handle_input(action)
+	if bool(result.get("ok", false)):
+		SfxMap.play(&"move")
+		FeedbackKit.haptic(7)
+		_save("电脑五子棋应手")
 		_refresh(true)
 		if engine.state.phase == "finished":
 			_schedule_result()

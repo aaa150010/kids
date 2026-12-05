@@ -704,3 +704,48 @@ func undo_last_move() -> bool:
 		state.puzzleBlocked = false
 		state.lastPuzzleReply = ""
 	return true
+
+
+func computer_move() -> Dictionary:
+	if str(state.get("modeId", "")) != "classic" or str(state.get("phase", "")) != "playing":
+		return {}
+	var side := int(state.get("turn", 0))
+	var best := {}
+	var best_score := -INF
+	for piece in state.pieces:
+		if not piece is Dictionary or int(piece.get("side", -1)) != side:
+			continue
+		var from := int(piece.get("position", -1))
+		for to in _legal_targets_in(from, state.pieces):
+			var moved := _moved_board(from, int(to), state.pieces)
+			var score := _evaluate_board(moved, side)
+			if _in_check(1 - side, moved) and not _has_legal_move_in(1 - side, moved):
+				score += 100000.0
+			elif _in_check(1 - side, moved):
+				score += 80.0
+			if score > best_score:
+				best_score = score
+				best = {"type": "select", "position": from, "then": {"type": "move", "to": int(to)}}
+	return best
+
+
+func _evaluate_board(board: Array, side: int) -> float:
+	var values := {
+		"general": 10000.0, "chariot": 900.0, "cannon": 450.0, "horse": 400.0,
+		"elephant": 200.0, "advisor": 200.0, "soldier": 100.0,
+	}
+	var score := 0.0
+	for raw in board:
+		if not raw is Dictionary:
+			continue
+		var piece: Dictionary = raw
+		var value := float(values.get(str(piece.get("kind", "")), 0.0))
+		var position := int(piece.get("position", -1))
+		var row := _row(position)
+		if int(piece.get("side", 0)) == side:
+			score += value
+			if str(piece.get("kind", "")) == "soldier":
+				score += 80.0 if (row <= 4 if side == 0 else row >= 5) else 0.0
+		else:
+			score -= value
+	return score
