@@ -1,7 +1,7 @@
 class_name MazeRules
 extends GameSession
 
-const VERSION := 1
+const VERSION := 2
 const MODES := ["adventure", "classic"]
 const BANDS := ["easy", "normal", "challenge"]
 const DIRECTIONS := ["up", "down", "left", "right"]
@@ -22,8 +22,13 @@ const MAX_PATROL_STEPS := 24
 const PARTNER_ASSIST_MAX := 2
 const PARTNER_ASSIST_GOAL := 1
 const INVALID_INT := -2147483648
+const MOVE_SECONDS := 0.18
+const INPUT_BUFFER := 0.22
+const PATROL_RADIUS := 0.40
 
 var level_definition: Dictionary = {}
+var _accumulator := 0.0
+var _buffered: Array = []
 
 
 func create_session(context: Dictionary) -> Dictionary:
@@ -49,16 +54,27 @@ func create_session(context: Dictionary) -> Dictionary:
 		return _empty_state(requested_level, mode, "双人探路需要两位小朋友")
 	level_definition = level
 	var start := _cell(level.get("start", {}))
+	_buffered = [Vector2i.ZERO, Vector2i.ZERO]
 	var patrols: Array = []
 	for raw in level.get("patrols", []):
 		var patrol: Dictionary = raw
 		var period := maxf(0.6, float(patrol.get("period", 1.6)))
+		var path: Array = patrol.get("path", [])
+		var first := _cell(path[0]) if not path.is_empty() else start
+		var progress := clampf(float(patrol.get("phase", 0.0)) / period, 0.0, 0.99)
+		var next := _cell(path[1 % path.size()]) if not path.is_empty() else start
+		var initial_position := _position_point(_position_for_cell(first)).lerp(_position_point(_position_for_cell(next)), progress)
 		patrols.append({
 			"id": str(patrol.get("id", "")),
 			"index": 0,
 			"timer": clampf(float(patrol.get("phase", 0.0)), 0.0, period),
 			"period": period,
+			"from": 0,
+			"progress": progress,
+			"position": {"x": initial_position.x, "y": initial_position.y},
 		})
+	var start_position := _position_for_cell(start)
+	var partner_start := _partner_start(start)
 	state.merge({
 		"mazeVersion": VERSION,
 		"gameId": "maze",
@@ -70,6 +86,22 @@ func create_session(context: Dictionary) -> Dictionary:
 		"levelBand": str(level.get("band", "easy")),
 		"level": level,
 		"player": _cell_dictionary(start),
+		"playerPosition": start_position,
+		"playerFrom": start_position,
+		"playerTo": start_position,
+		"moveProgress": 1.0,
+		"playerSeat": 0,
+		"partnerPosition": partner_start,
+		"partnerFrom": partner_start,
+		"partnerTo": partner_start,
+		"partnerMoveProgress": 1.0,
+		"partnerCheckpoint": _cell_dictionary(_cell(level_definition.get("partnerStart", start))),
+		"partnerKeysCollected": [],
+		"partnerStarsCollected": [],
+		"partnerGoalArrived": false,
+		"elapsed": 0.0,
+		"events": [],
+		"patrolGrace": [0.6, 0.6],
 		"initialPlayer": _cell_dictionary(start),
 		"checkpoint": _cell_dictionary(start),
 		"checkpointId": "",
@@ -94,6 +126,7 @@ func create_session(context: Dictionary) -> Dictionary:
 		"stars": 0,
 		"reported": false,
 	}, true)
+	_sync_patrol_positions()
 	return state
 
 
@@ -130,7 +163,13 @@ func _empty_state(level_id: int, mode: String, message: String) -> Dictionary:
 func handle_input(action: Dictionary) -> Dictionary:
 	match str(action.get("type", "")):
 		"move":
+			if bool(action.get("held", false)):
+				return set_direction(str(action.get("direction", "")), int(action.get("seat", state.get("turn", 0))))
 			return move(str(action.get("direction", "")))
+		"direction":
+			return set_direction(str(action.get("direction", "")), int(action.get("seat", state.get("turn", 0))))
+		"release":
+			return release_direction(int(action.get("seat", state.get("turn", 0))))
 		"hint":
 			return hint()
 		"assist":
@@ -149,6 +188,9 @@ func move(direction: String) -> Dictionary:
 		return {"ok": false, "message": "请选择一个方向"}
 	var player := _cell(state.get("player", {}))
 	var target := player + _direction(direction)
+	var current_seat := int(state.get("turn", 0))
+	if is_cooperative():
+		return _request_direction(direction, current_seat, false)
 	if not _inside(target) or _is_wall(target):
 		return {"ok": false, "blocked": "wall", "message": "前面是花园篱笆，换个方向试试"}
 	var door := _door_at(target)
@@ -163,7 +205,12 @@ func move(direction: String) -> Dictionary:
 	state.moves = int(state.get("moves", 0)) + 1
 	state.lastMove = direction
 	state.hintDirection = ""
+	state.hintDirection = ""
 	state.lastEvent = "move"
+	state.playerPosition = _position_for_cell(target)
+	state.playerFrom = state.playerPosition.duplicate()
+	state.playerTo = state.playerPosition.duplicate()
+	state.moveProgress = 1.0
 	var collected: Array = []
 	var key := _key_at(target)
 	if not key.is_empty() and not str(key.get("id", "")) in state.get("keysCollected", []):
@@ -226,10 +273,216 @@ func move(direction: String) -> Dictionary:
 	}
 
 
+func set_direction(direction: String, seat: int = 0) -> Dictionary:
+	if str(state.get("phase", "")) != "playing" or not direction in DIRECTIONS:
+		return {"ok": false, "message": "请按住一个方向"}
+	if not is_cooperative():
+		seat = 0
+	_buffered[clampi(seat, 0, 1)] = _direction(direction)
+	state.hintDirection = ""
+	var result := _request_direction(direction, seat, true)
+	return {"ok": true, "event": str(result.get("event", "move")), "changed": bool(result.get("changed", false))}
+
+
+func release_direction(seat: int = 0) -> Dictionary:
+	if not is_cooperative():
+		seat = 0
+	_buffered[clampi(seat, 0, 1)] = Vector2i.ZERO
+	return {"ok": true}
+
+
+func _request_direction(direction: String, seat: int, held: bool) -> Dictionary:
+	var prefix := "partner" if is_cooperative() and seat == 1 else "player"
+	var progress_key := "partnerMoveProgress" if prefix == "partner" else "moveProgress"
+	if float(state.get(progress_key, 1.0)) < 0.78 and held:
+		return {"ok": true, "changed": false, "event": "buffered"}
+	var current := _nearest_cell(state.get("playerPosition", state.get("player", {}))) if prefix == "player" else _nearest_cell(state.get("partnerPosition", {}))
+	var position_key := "playerPosition" if prefix == "player" else "partnerPosition"
+	var from_key := "playerFrom" if prefix == "player" else "partnerFrom"
+	var to_key := "playerTo" if prefix == "player" else "partnerTo"
+	if float(state.get(progress_key, 1.0)) > 0.001 and float(state.get(progress_key, 1.0)) < 1.0:
+		var from_cell := _nearest_cell(state.get("playerFrom", {}) if prefix == "player" else state.get("partnerFrom", {}))
+		var to_cell := _nearest_cell(state.get("playerTo", {}) if prefix == "player" else state.get("partnerTo", {}))
+		var moving_direction := to_cell - from_cell
+		if moving_direction == _direction(direction):
+			return {"ok": true, "changed": false, "event": "buffered"}
+		if moving_direction + _direction(direction) == Vector2i.ZERO:
+			return {"ok": false, "changed": false, "event": "blocked"}
+		return {"ok": true, "changed": false, "event": "buffered"}
+	var target := current + _direction(direction)
+	if not _can_enter(target):
+		return {"ok": false, "blocked": "wall" if _is_wall(target) else "door", "event": "blocked", "message": "前面是篱笆或还没开锁的小门"}
+	state[from_key] = state.get(position_key, _position_for_cell(current)).duplicate()
+	state[to_key] = _position_for_cell(target)
+	state[progress_key] = 0.0
+	state.moves = int(state.get("moves", 0)) + 1
+	state.lastMove = direction
+	state.lastEvent = "move"
+	if prefix == "player":
+		state.player = _cell_dictionary(current)
+	if not is_cooperative():
+		state.turn = 0
+	if prefix != "player":
+		state.partnerSeat = 1
+	state.turn = seat
+	if not held:
+		_buffered[seat] = Vector2i.ZERO
+	_add_event({"type": "move", "seat": seat, "direction": direction})
+	return {"ok": true, "changed": true, "event": "move", "moves": int(state.moves)}
+
+
+func _holding_same_direction(seat: int, direction: String) -> bool:
+	var prefix := "partner" if is_cooperative() and seat == 1 else "player"
+	var from_key := "partnerFrom" if prefix == "partner" else "playerFrom"
+	var to_key := "partnerTo" if prefix == "partner" else "playerTo"
+	return _nearest_cell(state.get(to_key, {})) - _nearest_cell(state.get(from_key, {})) == _direction(direction)
+
+
+func _can_enter(cell: Vector2i) -> bool:
+	if not _inside(cell) or _is_wall(cell):
+		return false
+	var door := _door_at(cell)
+	if not door.is_empty() and not str(door.get("id", "")) in state.get("doorsOpen", []):
+		if not str(door.get("keyId", "")) in state.get("keysCollected", []):
+			return false
+		var opened: Array = state.doorsOpen
+		opened.append(str(door.get("id", "")))
+		state.doorsOpen = opened
+		_add_event({"type": "door", "id": str(door.id)})
+	return true
+
+
+func _position_for_cell(cell: Vector2i) -> Dictionary:
+	return {"x": float(cell.x) + 0.5, "y": float(cell.y) + 0.5}
+
+
+func _nearest_cell(value: Variant) -> Vector2i:
+	return Vector2i(int(floor(float(value.get("x", 0.0)))) if value is Dictionary else 0, int(floor(float(value.get("y", 0.0)))) if value is Dictionary else 0)
+
+
+func _partner_start(start: Vector2i) -> Dictionary:
+	var cell := _cell(level_definition.get("partnerStart", start))
+	if not _inside(cell) or _is_wall(cell):
+		cell = start
+	if is_cooperative():
+		var preferred := start + Vector2i.RIGHT
+		if _inside(preferred) and not _is_wall(preferred):
+			cell = preferred
+		else:
+			for offset in [Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
+				var candidate := start + offset
+				if _inside(candidate) and not _is_wall(candidate):
+					cell = candidate
+					break
+	return _position_for_cell(cell)
+
+
+func _position_point(value: Dictionary) -> Vector2:
+	return Vector2(float(value.get("x", 0.0)), float(value.get("y", 0.0)))
+
+
 func tick(delta: float) -> bool:
 	if str(state.get("phase", "")) != "playing":
 		return false
+	_accumulator = minf(0.2, _accumulator + maxf(0.0, delta))
 	var changed := false
+	while _accumulator + 0.000001 >= 1.0 / 120.0:
+		_accumulator = maxf(0.0, _accumulator - 1.0 / 120.0)
+		_continuous_step(1.0 / 120.0)
+		changed = true
+	return changed
+
+
+func _continuous_step(delta: float) -> void:
+	state.elapsed = float(state.get("elapsed", 0.0)) + delta
+	var grace: Array = state.get("patrolGrace", [0.0, 0.0])
+	for seat in mini(2, grace.size()):
+		grace[seat] = maxf(0.0, float(grace[seat]) - delta)
+	state.patrolGrace = grace
+	_tick_patrol_positions(delta)
+	_advance_position(0, delta)
+	if is_cooperative():
+		_advance_position(1, delta)
+	_check_patrol_collision()
+
+
+func _advance_position(seat: int, delta: float) -> void:
+	var partner := is_cooperative() and seat == 1
+	var progress_key := "partnerMoveProgress" if partner else "moveProgress"
+	var position_key := "partnerPosition" if partner else "playerPosition"
+	var from_key := "partnerFrom" if partner else "playerFrom"
+	var to_key := "partnerTo" if partner else "playerTo"
+	var progress := float(state.get(progress_key, 1.0))
+	if progress < 1.0:
+		progress = minf(1.0, progress + delta / MOVE_SECONDS)
+		state[progress_key] = progress
+		var from := _position_point(state.get(from_key, {}))
+		var to := _position_point(state.get(to_key, {}))
+		var position := from.lerp(to, progress)
+		state[position_key] = {"x": position.x, "y": position.y}
+		if progress >= 1.0:
+			_arrive_cell(seat, _nearest_cell(state[to_key]))
+	if _buffered[seat] != Vector2i.ZERO and float(state.get(progress_key, 1.0)) >= 0.78 and str(state.get("phase", "")) == "playing":
+		var desired: Vector2i = _buffered[seat]
+		var direction := _direction_name(desired)
+		if _holding_same_direction(seat, direction) and float(state.get(progress_key, 1.0)) < 1.0:
+			return
+		var moving_from := _nearest_cell(state.get(from_key, {}))
+		var moving_to := _nearest_cell(state.get(to_key, {}))
+		if moving_to - moving_from == desired and float(state.get(progress_key, 1.0)) < 1.0:
+			return
+		var target_cell := _nearest_cell(state[to_key])
+		if float(state.get(progress_key, 1.0)) < 1.0:
+			return
+		if float(state.get(progress_key, 1.0)) >= 1.0 and not _can_enter(target_cell + desired):
+			_buffered[seat] = Vector2i.ZERO
+			_add_event({"type": "blocked", "seat": seat})
+			return
+		var result := _request_direction(direction, seat, true)
+		if not bool(result.get("ok", false)):
+			_buffered[seat] = Vector2i.ZERO
+			_add_event({"type": "blocked", "seat": seat})
+
+
+func _direction_name(direction: Vector2i) -> String:
+	for name in DIRECTION_VECTORS:
+		if DIRECTION_VECTORS[name] == direction:
+			return str(name)
+	return ""
+
+
+func _arrive_cell(seat: int, cell: Vector2i) -> void:
+	if seat == 0:
+		state.player = _cell_dictionary(cell)
+	var key := _key_at(cell)
+	if not key.is_empty() and not str(key.id) in state.keysCollected:
+		state.keysCollected.append(str(key.id))
+		state.lastEvent = "key"
+		_add_event({"type": "key", "seat": seat, "id": str(key.id)})
+	var star := _star_at(cell)
+	if not star.is_empty() and not str(star.id) in state.starsCollected:
+		state.starsCollected.append(str(star.id))
+		state.lastEvent = "star"
+		_add_event({"type": "star", "seat": seat, "id": str(star.id)})
+	var checkpoint := _checkpoint_at(cell)
+	if not checkpoint.is_empty():
+		if seat == 1:
+			state.partnerCheckpoint = _cell_dictionary(cell)
+		else:
+			state.checkpoint = _cell_dictionary(cell)
+			state.checkpointId = str(checkpoint.id)
+		state.lastEvent = "checkpoint"
+		_add_event({"type": "checkpoint", "seat": seat, "id": str(checkpoint.id)})
+	var goal := _cell(level_definition.get("goal", {}))
+	if cell == goal and _goal_ready():
+		if seat == 1:
+			state.partnerGoalArrived = true
+		if not is_cooperative() or seat == 0 or bool(state.get("partnerGoalArrived", false)):
+			_finish()
+	_add_event({"type": "arrive", "seat": seat, "x": cell.x, "y": cell.y})
+
+
+func _tick_patrol_positions(delta: float) -> void:
 	var patrols: Array = state.get("patrols", [])
 	var level_patrols: Array = level_definition.get("patrols", [])
 	for patrol_index in patrols.size():
@@ -237,41 +490,85 @@ func tick(delta: float) -> bool:
 			break
 		var runtime: Dictionary = patrols[patrol_index]
 		var period := maxf(0.25, float(runtime.get("period", 1.6)))
-		var timer := float(runtime.get("timer", 0.0))
-		timer = maxf(0.0, timer + maxf(0.0, delta))
+		if not runtime.has("from"):
+			runtime.from = int(runtime.get("index", 0))
+		runtime.progress = float(runtime.get("progress", 0.0)) + delta / period
 		var path: Array = level_patrols[patrol_index].get("path", [])
-		if path.size() < 2:
-			runtime.timer = timer
-			continue
-		var index := int(runtime.get("index", 0))
-		var steps := 0
-		while timer >= period and steps < MAX_PATROL_STEPS:
-			timer -= period
-			index = (index + 1) % path.size()
-			steps += 1
-			changed = true
-			var guard := _cell(path[index])
-			if guard == _cell(state.get("player", {})):
-				runtime.index = index
-				runtime.timer = timer
-				patrols[patrol_index] = runtime
-				state.patrols = patrols
-				_respawn_from_patrol(patrol_index)
-				return true
-		if steps >= MAX_PATROL_STEPS:
-			timer = fmod(timer, period)
-		runtime.index = index
-		runtime.timer = timer
+		while float(runtime.progress) >= 1.0:
+			runtime.progress = float(runtime.progress) - 1.0
+			runtime.from = int(runtime.get("index", 0))
+			runtime.index = (int(runtime.get("index", 0)) + 1) % maxi(1, path.size())
+		var from := _cell(path[int(runtime.get("from", runtime.get("index", 0))) % maxi(1, path.size())])
+		var to := _cell(path[int(runtime.get("index", 0)) % maxi(1, path.size())])
+		var point := _position_point(_position_for_cell(from)).lerp(_position_point(_position_for_cell(to)), clampf(float(runtime.get("progress", 0.0)), 0.0, 1.0))
+		runtime.position = {"x": point.x, "y": point.y}
+		runtime.timer = fmod(float(runtime.get("timer", 0.0)) + delta, period)
 		patrols[patrol_index] = runtime
 	state.patrols = patrols
-	return changed
+	_sync_patrol_positions()
+
+
+func _sync_patrol_positions() -> void:
+	for index in state.get("patrols", []).size():
+		var point := _patrol_position(index)
+		state.patrols[index].position = {"x": point.x, "y": point.y}
+
+
+func _patrol_position(index: int) -> Vector2:
+	var patrols: Array = state.get("patrols", [])
+	var paths: Array = level_definition.get("patrols", [])
+	if index < 0 or index >= patrols.size() or index >= paths.size():
+		return Vector2.ZERO
+	var path: Array = paths[index].get("path", [])
+	if path.is_empty():
+		return Vector2.ZERO
+	var runtime: Dictionary = patrols[index]
+	var from := _cell(path[int(runtime.get("from", runtime.get("index", 0))) % path.size()])
+	var to := _cell(path[int(runtime.get("index", 0)) % path.size()])
+	return _position_point(_position_for_cell(from)).lerp(_position_point(_position_for_cell(to)), clampf(float(runtime.get("progress", 0.0)), 0.0, 1.0))
+
+
+func _check_patrol_collision() -> void:
+	var positions := [_position_point(state.get("playerPosition", {})), _position_point(state.get("partnerPosition", {}))] if is_cooperative() else [_position_point(state.get("playerPosition", {}))]
+	for seat in positions.size():
+		if str(state.get("phase", "")) != "playing":
+			return
+		var grace: Array = state.get("patrolGrace", [0.0, 0.0])
+		if seat < grace.size() and float(grace[seat]) > 0.0:
+			continue
+		for index in state.get("patrols", []).size():
+			if positions[seat].distance_to(_patrol_position(index)) <= PATROL_RADIUS:
+				_respawn_continuous(seat, index)
+				return
+
+
+func _respawn_continuous(seat: int, patrol_index: int) -> void:
+	var checkpoint := _cell(state.get("partnerCheckpoint", level_definition.get("start", {}))) if seat == 1 else _cell(state.get("checkpoint", level_definition.get("start", {})))
+	var position := _position_for_cell(checkpoint)
+	var prefix := "partner" if seat == 1 else "player"
+	state[prefix + "Position"] = position.duplicate()
+	state[prefix + "From"] = position.duplicate()
+	state[prefix + "To"] = position.duplicate()
+	state["partnerMoveProgress" if seat == 1 else "moveProgress"] = 1.0
+	if seat == 0:
+		state.player = _cell_dictionary(checkpoint)
+	_buffered[seat] = Vector2i.ZERO
+	var grace: Array = state.get("patrolGrace", [0.0, 0.0])
+	grace[seat] = 1.0
+	state.patrolGrace = grace
+	state.patrolResets = int(state.get("patrolResets", 0)) + 1
+	state.lastEvent = "patrol"
+	state.hintDirection = ""
+	var patrols: Array = level_definition.get("patrols", [])
+	state.reason = "%s发现了你，回到最近的检查点。" % str(patrols[patrol_index].get("name", "巡逻小灯")) if patrol_index < patrols.size() else "巡逻小灯发现了你，回到检查点。"
+	_add_event({"type": "patrol", "seat": seat, "patrol": patrol_index})
 
 
 func hint() -> Dictionary:
 	if str(state.get("phase", "")) != "playing":
 		return {"ok": false, "message": "现在不用提示啦"}
 	state.hints = int(state.get("hints", 0)) + 1
-	var current := _cell(state.get("player", {}))
+	var current := _nearest_cell(state.get("playerPosition", state.get("player", {})))
 	var positions := _solution_positions()
 	var found := -1
 	var preferred_index := mini(int(state.get("moves", 0)), maxi(0, positions.size() - 1))
@@ -340,7 +637,7 @@ func partner_assist() -> Dictionary:
 		}
 	if int(state.get("partnerAssistsUsed", 0)) >= int(state.get("partnerAssistMax", PARTNER_ASSIST_MAX)):
 		return {"ok": false, "message": "这一局的伙伴指引次数已经用完"}
-	var current := _cell(state.get("player", {}))
+	var current := _nearest_cell(state.get("playerPosition", state.get("player", {})))
 	var positions := _solution_positions()
 	var found := -1
 	var preferred_index := mini(int(state.get("moves", 0)), maxi(0, positions.size() - 1))
@@ -383,7 +680,22 @@ func restart() -> Dictionary:
 	if str(state.get("phase", "")) == "empty":
 		return {"ok": false, "message": str(state.get("loadError", "这一张迷宫还没有准备好"))}
 	var start := _cell(level_definition.get("start", {}))
+	var position := _position_for_cell(start)
+	var partner_position := _partner_start(start)
 	state.player = _cell_dictionary(start)
+	state.playerPosition = position.duplicate()
+	state.playerFrom = position.duplicate()
+	state.playerTo = position.duplicate()
+	state.moveProgress = 1.0
+	state.partnerPosition = partner_position.duplicate()
+	state.partnerFrom = partner_position.duplicate()
+	state.partnerTo = partner_position.duplicate()
+	state.partnerMoveProgress = 1.0
+	state.partnerCheckpoint = _cell_dictionary(_cell(level_definition.get("partnerStart", start)))
+	state.partnerGoalArrived = false
+	_buffered = [Vector2i.ZERO, Vector2i.ZERO]
+	_accumulator = 0.0
+	state.events = []
 	state.initialPlayer = _cell_dictionary(start)
 	state.checkpoint = _cell_dictionary(start)
 	state.checkpointId = ""
@@ -414,8 +726,11 @@ func restart() -> Dictionary:
 			"index": 0,
 			"timer": clampf(float(raw.get("phase", 0.0)), 0.0, period),
 			"period": period,
+			"from": 0,
+			"progress": 0.0,
 		})
 	state.patrols = patrols
+	_sync_patrol_positions()
 	return {"ok": true, "event": "restarted"}
 
 
@@ -464,7 +779,7 @@ func snapshot() -> Dictionary:
 
 
 func restore(value: Dictionary) -> bool:
-	if _strict_int(value.get("mazeVersion", null)) != VERSION:
+	if _strict_int(value.get("mazeVersion", null)) not in [1, VERSION]:
 		return false
 	if not super.restore(value):
 		return false
@@ -478,6 +793,21 @@ func restore(value: Dictionary) -> bool:
 	if not bool(validation.get("ok", false)):
 		return _reject_restore()
 	level_definition = level
+	var restored_position := _position_for_cell(_cell(state.get("player", {})))
+	var partner_position := _partner_start(_cell(state.get("player", {})))
+	state.playerPosition = value.get("playerPosition", restored_position) if value.get("playerPosition") is Dictionary else restored_position
+	state.playerFrom = value.get("playerFrom", restored_position) if value.get("playerFrom") is Dictionary else restored_position.duplicate()
+	state.playerTo = value.get("playerTo", restored_position) if value.get("playerTo") is Dictionary else restored_position.duplicate()
+	state.moveProgress = clampf(float(value.get("moveProgress", 1.0)), 0.0, 1.0)
+	state.partnerPosition = value.get("partnerPosition", partner_position) if value.get("partnerPosition") is Dictionary else partner_position
+	state.partnerFrom = value.get("partnerFrom", partner_position) if value.get("partnerFrom") is Dictionary else partner_position.duplicate()
+	state.partnerTo = value.get("partnerTo", partner_position) if value.get("partnerTo") is Dictionary else partner_position.duplicate()
+	state.partnerMoveProgress = clampf(float(value.get("partnerMoveProgress", 1.0)), 0.0, 1.0)
+	state.partnerCheckpoint = value.get("partnerCheckpoint", level.get("start", {})) if value.get("partnerCheckpoint") is Dictionary else level.get("start", {})
+	state.partnerGoalArrived = bool(value.get("partnerGoalArrived", false))
+	state.events = []
+	_buffered = [Vector2i.ZERO, Vector2i.ZERO]
+	_accumulator = 0.0
 	var level_id := _strict_int(state.get("levelId", null))
 	var level_number := _strict_int(state.get("levelNumber", null))
 	if level_id < 1 or level_number != level_id or int(level.get("levelNumber", -1)) != level_id:
@@ -551,6 +881,8 @@ func restore(value: Dictionary) -> bool:
 		runtime.index = runtime_index
 		runtime.period = period
 		runtime.timer = timer
+		runtime.from = clampi(int(runtime.get("from", runtime_index)), 0, source.get("path", []).size() - 1)
+		runtime.progress = clampf(float(runtime.get("progress", 0.0)), 0.0, 0.999)
 	for field in ["moves", "hints", "patrolResets", "turn"]:
 		var field_value := _strict_int(state.get(field, null))
 		if field_value < 0:
@@ -585,6 +917,7 @@ func restore(value: Dictionary) -> bool:
 	state.checkpoint = _cell_dictionary(checkpoint)
 	state.checkpointId = _checkpoint_at(checkpoint).get("id", "")
 	state.patrols = patrol_runtime
+	_sync_patrol_positions()
 	var goal := _cell(level.get("goal", {}))
 	var complete := player == goal and _goal_ready()
 	if phase == "finished":
@@ -668,6 +1001,13 @@ func _finish() -> void:
 func _respawn_from_patrol(patrol_index: int) -> void:
 	var checkpoint := _cell(state.get("checkpoint", level_definition.get("start", {})))
 	state.player = _cell_dictionary(checkpoint)
+	var position := _position_for_cell(checkpoint)
+	state.playerPosition = position.duplicate()
+	state.playerFrom = position.duplicate()
+	state.playerTo = position.duplicate()
+	state.moveProgress = 1.0
+	_buffered[0] = Vector2i.ZERO
+	state.patrolGrace = [1.0, 1.0]
 	state.patrolResets = int(state.get("patrolResets", 0)) + 1
 	state.lastEvent = "patrol"
 	state.hintDirection = ""
@@ -806,6 +1146,7 @@ static func _normalize_level(raw: Dictionary) -> Dictionary:
 	level.layout = layout
 	level.start = _cell_dictionary(_cell(level.get("start", {})))
 	level.goal = _cell_dictionary(_cell(level.get("goal", {})))
+	level.partnerStart = _cell_dictionary(_cell(level.get("partnerStart", level.get("start", {}))))
 	for group in ["keys", "doors", "stars", "checkpoints"]:
 		var normalized: Array = []
 		var source: Variant = level.get(group, [])
@@ -864,8 +1205,8 @@ static func validate_catalog(value: Variant) -> Dictionary:
 	if not value is Dictionary:
 		return {"ok": false, "issues": ["maze.json 顶层必须是对象"], "validLevels": []}
 	var data: Dictionary = value
-	if _strict_int(data.get("schemaVersion", data.get("version", null))) != VERSION:
-		issues.append("maze.json 的 schemaVersion 必须是 %s" % VERSION)
+	if _strict_int(data.get("schemaVersion", data.get("version", null))) not in [1, VERSION]:
+		issues.append("maze.json 的 schemaVersion 必须是 1 或 %s" % VERSION)
 	var levels_value: Variant = data.get("levels", null)
 	if not levels_value is Array:
 		return {"ok": false, "issues": ["maze.json 缺少 levels 数组"], "validLevels": []}

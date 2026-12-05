@@ -328,6 +328,14 @@ func _handle_events(events: Array) -> void:
 				FeedbackKit.haptic(16)
 			"wave_start":
 				AudioFX.play("garden_wave")
+			"wave_warning", "boss_warning":
+				show_toast(str(event.get("title", "妖王要变招了，留意亮起的入口")), 1.8)
+			"armor_break":
+				show_toast("石盔裂开了，普通灵植也能造成完整伤害", 1.3)
+			"boss_summon":
+				show_toast("快妖援军从两侧入场", 1.3)
+			"boss_gust":
+				show_toast("妖王掀起狂风，快妖暂时加速", 1.4)
 			"win":
 				AudioFX.play("win")
 			"lose":
@@ -477,9 +485,10 @@ func _show_rules() -> void:
 	var lines := [
 		"仙露：天上会落下仙露，向阳桃也会结出仙露。点一下就能收集。",
 		"种植：先点灵植卡，再点除最左侧守园道以外的草地格子。每张卡有冷却时间。",
-		"攻击：青豆芽、冰豆苗和双生豆会自动寻找同一行的小妖；坚果根只负责挡路。",
+		"克制：冰豆拖住快妖；双生豆能敲碎石盔；坚果根能减轻牛角力士的啃咬伤害。",
 		"救急：火椒侠烧掉一整行，仙桃爆炸开周围九格。种下后短暂冒火花才生效。",
 		"防线：小妖走到最左侧时，石狮子会清空这一行一次；已经出动过的行再被突破就失守。",
+		"妖王：入口亮起后会召来快妖；最后阶段会掀起狂风，让快妖短暂加速。",
 		"仙露、灵植、铲除和波次都在当前一局中继续；暂停或切到后台会冻结这一局。",
 	]
 	for index in lines.size():

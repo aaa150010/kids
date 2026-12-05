@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "schemaVersion": 1,
   "config": {
     "gravity": 1.9,
@@ -7,12 +7,16 @@
     "jumpSpeed": 1.06,
     "maxDrops": 3,
     "bodyWidth": 0.05,
-    "bodyHeight": 0.09
+    "bodyHeight": 0.09,
+    "groundAcceleration": 3.8,
+    "airAcceleration": 2.1,
+    "rollingFriction": 2.8
   },
   "levels": [
     {
       "id": "egg-1",
       "title": "第一间 · 弹簧楼梯",
+      "intent": "先滚动蓄速，再按住跳跃；弹簧负责把圆蛋送上高台",
       "spawn": [0.10,0.82],
       "platforms": [
         {"x":0.04,"y":0.88,"w":0.92,"h":0.04},
@@ -29,6 +33,7 @@
     {
       "id": "egg-2",
       "title": "第二间 · 转动的齿轮",
+      "intent": "站上移动齿轮，等它把圆蛋送到右侧再跳下",
       "spawn": [0.08,0.82],
       "platforms": [
         {"x":0.04,"y":0.88,"w":0.92,"h":0.04},
@@ -44,6 +49,9 @@
     {
       "id": "egg-3",
       "title": "第三间 · 上上下下",
+      "intent": "按拉杆打开升降门，选择高处金币或低处直达",
+      "switches": [{"id":"lift-lever","kind":"lever","x":0.31,"y":0.86,"w":0.035,"h":0.04,"gates":["lift-gate"]}],
+      "gates": [{"id":"lift-gate","x":0.65,"y":0.56,"w":0.035,"h":0.32}],
       "spawn": [0.08,0.82],
       "platforms": [
         {"x":0.04,"y":0.88,"w":0.92,"h":0.04},
@@ -60,6 +68,7 @@
     {
       "id": "egg-4",
       "title": "第四间 · 连环弹簧",
+      "intent": "连续弹跳保持空中方向，松手可缩短弧线",
       "spawn": [0.08,0.82],
       "platforms": [
         {"x":0.04,"y":0.88,"w":0.92,"h":0.04},
@@ -77,6 +86,9 @@
     {
       "id": "egg-5",
       "title": "第五间 · 齿轮桥",
+      "intent": "踩住踏板打开齿轮桥边的门，再搭乘移动台",
+      "switches": [{"id":"bridge-plate","kind":"plate","x":0.14,"y":0.85,"w":0.08,"h":0.035,"gates":["bridge-gate"]}],
+      "gates": [{"id":"bridge-gate","x":0.60,"y":0.65,"w":0.03,"h":0.23,"oneWay":true}],
       "spawn": [0.08,0.82],
       "platforms": [
         {"x":0.04,"y":0.88,"w":0.92,"h":0.04},
@@ -93,6 +105,9 @@
     {
       "id": "egg-6",
       "title": "终间 · 勇敢的圆蛋",
+      "intent": "组合滚动、弹簧、移动平台和拉杆，完成最后的出口",
+      "switches": [{"id":"final-lever","kind":"lever","x":0.48,"y":0.86,"w":0.035,"h":0.04,"gates":["final-gate"]}],
+      "gates": [{"id":"final-gate","x":0.74,"y":0.44,"w":0.03,"h":0.44}],
       "spawn": [0.08,0.82],
       "platforms": [
         {"x":0.04,"y":0.88,"w":0.92,"h":0.04},

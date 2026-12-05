@@ -88,6 +88,12 @@ func consume_events(events: Array) -> void:
 				_push_effect("dust", point, Color("#cfb18a"), 0.52, 42.0)
 			"wave_clear":
 				flash_notice("这一波守住啦，准备下一波")
+			"windup", "enemy_windup":
+				_push_effect("ring", point, Color("#ffe0a0"), 0.20, 32.0)
+			"shield":
+				flash_notice("护盾挡住了这次拍击")
+			"pickup":
+				flash_notice("弹力护盾准备好啦" if str(event.get("kind", "")) == "shield" else "强力胶带：击飞更远")
 			"wave_start":
 				flash_notice("第 %s 波纸箱怪" % int(event.get("wave", 1)))
 			"complete":
@@ -251,6 +257,9 @@ func _draw_enemies() -> void:
 		var max_hp := maxi(1, int(enemy.get("maxHp", hp)))
 		for hp_index in max_hp:
 			draw_circle(center + Vector2(-float(max_hp - 1) * 5.0 + float(hp_index) * 10.0, 34), 3.4, Color("#ffe46f") if hp_index < hp else Color("#8b806f"))
+		if str(enemy.get("attackPhase", "idle")) == "windup":
+			draw_arc(center, 39.0, -PI * 0.5, PI * 0.5, 22, Color("#ffe1a1"), 5.0, true)
+		draw_string(PlaygroundUI.font(), center + Vector2(-30, -37), "%d%%" % int(enemy.get("damage", 0.0)), HORIZONTAL_ALIGNMENT_CENTER, 60, 14, Color("#fff0c7"))
 
 
 func _draw_fighters() -> void:
@@ -267,6 +276,8 @@ func _draw_fighters() -> void:
 		if float(fighter.get("invulnerable", 0.0)) > 0.0 and fmod(_clock * 12.0, 2.0) < 0.8:
 			tint.a = 0.45
 		var attack_flash := float(fighter.get("attackFlash", 0.0))
+		if str(fighter.get("attackPhase", "idle")) == "windup":
+			draw_arc(center, 35.0, -PI * 0.7, PI * 0.3, 24, Color("#fff0a6"), 4.0, true)
 		if attack_flash > 0.0:
 			draw_circle(center + Vector2(32 if seat == 0 else -32, 0), 26.0 + attack_flash * 30.0, Color(Color("#fff0a2"), 0.22))
 			draw_line(center + Vector2(16, 0), center + Vector2(48, 0), Color(Color("#ffdf6f"), 0.8), 6.0, true)
@@ -275,7 +286,8 @@ func _draw_fighters() -> void:
 			var hearts := int(fighter.get("hearts", 0))
 			for heart_index in 3:
 				draw_circle(center + Vector2(float(heart_index - 1) * 12.0, 38), 4.5, Color("#e96c5e") if heart_index < hearts else Color("#bcae9b"))
-			continue
+				_draw_fighter_status(center, fighter)
+				continue
 		draw_style_box(_style(tint, 14, Color("#fff7d7"), 4), Rect2(center - Vector2(22, 27), Vector2(44, 54)))
 		draw_rect(Rect2(center - Vector2(15, 19), Vector2(30, 15)), PlaygroundUI.mix(tint, Color.WHITE, 0.32), true)
 		draw_circle(center + Vector2(-9, -8), 4.0, PlaygroundUI.INK)
@@ -284,9 +296,24 @@ func _draw_fighters() -> void:
 		var hearts := int(fighter.get("hearts", 0))
 		for heart_index in 3:
 			draw_circle(center + Vector2(float(heart_index - 1) * 12.0, 38), 4.5, Color("#e96c5e") if heart_index < hearts else Color("#bcae9b"))
+		_draw_fighter_status(center, fighter)
+
+
+func _draw_fighter_status(center: Vector2, fighter: Dictionary) -> void:
+	draw_string(PlaygroundUI.font(), center + Vector2(-34, -48), "击飞 %d%%" % int(fighter.get("damage", 0.0)), HORIZONTAL_ALIGNMENT_CENTER, 68, 14, Color("#fff0c7"))
+	if float(fighter.get("shieldTime", 0.0)) > 0.0:
+		draw_arc(center, 42.0, 0, TAU, 32, Color("#9dd9ec"), 4.0, true)
+	if float(fighter.get("powerTime", 0.0)) > 0.0:
+		draw_line(center + Vector2(-24, 30), center + Vector2(24, 30), Color("#ffcf5e"), 4.0, true)
 
 
 func _draw_controls() -> void:
+	for raw in engine.state.get("pickups", []):
+		if not raw is Dictionary or bool(raw.get("taken", false)):
+			continue
+		var point := _world_to_pixel(Vector2(float(raw.x), float(raw.y))) - Vector2(0, 24)
+		draw_circle(point, 20.0, Color("#9dd9ec") if str(raw.kind) == "shield" else Color("#f3c15b"))
+		draw_arc(point, 15.0, 0, TAU, 24, Color("#fff9de"), 3.0, true)
 	for raw in _buttons:
 		var entry: Dictionary = raw
 		var rect: Rect2 = entry.rect

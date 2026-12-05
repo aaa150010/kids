@@ -1,5 +1,12 @@
 {
-  "version": 1,
+  "version": 2,
+  "combat": {
+    "windupSeconds": 0.16,
+    "activeSeconds": 0.12,
+    "recoverySeconds": 0.26,
+    "knockbackPerDamage": 0.0045,
+    "pickupIntervalSeconds": 7
+  },
   "platforms": [
     {"x": 0.05, "y": 0.88, "w": 0.90, "h": 0.06},
     {"x": 0.13, "y": 0.64, "w": 0.24, "h": 0.035},

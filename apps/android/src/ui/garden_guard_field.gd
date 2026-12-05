@@ -751,6 +751,13 @@ func _draw_enemies() -> void:
 		if float(engine.state.get("elapsed", 0.0)) < float(raw.get("slowUntil", 0.0)):
 			draw_circle(center, radius * 1.35, Color(0.52, 0.80, 0.96, 0.17))
 			draw_arc(center, radius * 1.32, 0, TAU, 28, Color(0.66, 0.90, 1.0, 0.60), 2.5, true)
+		if float(raw.get("armor", 0.0)) > 0.0:
+			draw_arc(center, radius * 1.12, PI, TAU, 20, Color("#dce4e8"), 4.0, true)
+			draw_string(PlaygroundUI.font(), center + Vector2(-28, -radius * 1.1), "护盔", HORIZONTAL_ALIGNMENT_CENTER, 56, 12, Color("#f3ebd5"))
+		if bool(raw.get("boss", false)):
+			draw_string(PlaygroundUI.font(), center + Vector2(-50, -radius * 1.6), "妖王 · 第 %s 阶段" % int(raw.get("bossPhase", 1)), HORIZONTAL_ALIGNMENT_CENTER, 100, 13, Color("#ffe8a0"))
+		if float(raw.get("summonReadyAt", INF)) - float(engine.state.get("elapsed", 0.0)) > 0.0:
+			draw_arc(center, radius * 1.38 + sin(_clock * 9.0) * 3.0, 0, TAU, 30, Color("#f2d185"), 3.0, true)
 		draw_set_transform(center + Vector2(0, radius * 0.73), 0.0, Vector2(1.0, 0.32))
 		draw_circle(Vector2.ZERO, radius * 0.96, Color(0.07, 0.05, 0.03, 0.20))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -1077,6 +1084,21 @@ func consume_events(events: Array) -> void:
 				var wave := int(event.get("wave", 1))
 				var total := int(event.get("total", 1))
 				_banner("第 %s / %s 波" % [wave, total], accent, 1.8)
+			"wave_warning":
+				_banner(str(event.get("title", "小妖来袭")), Color("#f2cb7c"), 2.0)
+				for row in event.get("rows", []):
+					var point := _world_to_screen(float(engine.state.get("columns", 9)), float(row) + 0.5)
+					_add_burst(point, 8, Color("#f5cf84"), 0.9, 40.0)
+			"boss_warning":
+				_banner("妖王蓄力 · 即将召来援军" if int(event.get("phase", 2)) == 2 else "妖王举起风旗 · 快妖将加速", Color("#e7c5ff"), 2.2)
+			"boss_summon":
+				_banner("两侧入口打开", Color("#edceff"), 1.6)
+			"boss_gust":
+				_shake_time = 0.22
+				_banner("狂风来了，稳住每一路", Color("#d8d1f5"), 1.6)
+			"armor_break":
+				_add_burst(_enemy_event_position(event), 9, Color("#e2e7eb"), 0.45, 60.0)
+				_popup(_enemy_event_position(event), "破甲", Color("#e8f0f5"), 17)
 			"level_start":
 				_banner(str(event.get("title", "蟠桃园")), accent, 2.2)
 			"win":

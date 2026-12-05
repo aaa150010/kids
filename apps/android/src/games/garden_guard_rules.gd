@@ -1,7 +1,7 @@
 class_name GardenGuardRules
 extends GameSession
 
-const VERSION := 1
+const VERSION := 2
 const MODE := "adventure"
 const STEP := 1.0 / 60.0
 const MAX_FRAME_STEP := 0.20
@@ -268,6 +268,8 @@ func create_session(context: Dictionary) -> Dictionary:
 		"nextPlantId": 1,
 		"nextEnemyId": 1,
 		"nextShotId": 1,
+		"nextBossActionAt": 0.0,
+		"windUntil": 0.0,
 		"clearSeconds": 0.0,
 		"won": false,
 		"stars": 0,
@@ -352,7 +354,7 @@ func snapshot() -> Dictionary:
 
 
 func restore(value: Dictionary) -> bool:
-	if not value is Dictionary or int(value.get("gardenGuardVersion", 0)) != VERSION:
+	if not value is Dictionary or int(value.get("gardenGuardVersion", 0)) not in [1, VERSION]:
 		return false
 	if str(value.get("gameId", "")) != "garden_guard" or str(value.get("modeId", "")) != MODE:
 		return false
@@ -379,6 +381,12 @@ func restore(value: Dictionary) -> bool:
 	level = restored_level
 	config = state.config.duplicate(true)
 	state.events = []
+	state.gardenGuardVersion = VERSION
+	for enemy in state.get("enemies", []):
+		if not enemy is Dictionary:
+			continue
+		enemy.armor = float(enemy.get("armor", 0.4 if str(enemy.get("kind", "")) == "stone_guard" else 0.0))
+		enemy.bossPhase = int(enemy.get("bossPhase", 1 if bool(enemy.get("boss", false)) else 0))
 	_sync_rng_state()
 	return true
 
@@ -540,6 +548,11 @@ func _update_waves() -> void:
 	while wave_index < starts.size() and float(state.get("elapsed", 0.0)) >= float(starts[wave_index]):
 		wave_index += 1
 		state.waveIndex = wave_index
+		var upcoming: Array = []
+		for spawn in state.get("spawnQueue", []):
+			if int(spawn.get("wave", 0)) == wave_index and not int(spawn.get("row", 0)) in upcoming:
+				upcoming.append(int(spawn.get("row", 0)))
+		_add_event({"type": "wave_warning", "wave": wave_index, "rows": upcoming, "title": _wave_title(wave_index - 1)})
 		_add_event({"type": "wave_start", "wave": wave_index, "total": int(state.get("waveTotal", starts.size()))})
 	var queue: Array = state.get("spawnQueue", [])
 	while not queue.is_empty():
@@ -626,7 +639,7 @@ func _update_projectiles(step: float) -> void:
 		projectile.x = float(projectile.get("x", 0.0)) + float(projectile.get("speed", 4.6)) * step
 		var target_index := _projectile_target_index(projectile)
 		if target_index >= 0:
-			_damage_enemy(target_index, int(projectile.get("damage", 20)), float(projectile.get("slow", 0.0)), "projectile")
+			_damage_enemy(target_index, int(projectile.get("damage", 20)), float(projectile.get("slow", 0.0)), str(projectile.get("kind", "pea")))
 			projectiles.remove_at(index)
 		elif float(projectile.x) > float(state.columns) + 1.1:
 			projectiles.remove_at(index)
@@ -645,6 +658,10 @@ func _update_enemies(step: float) -> void:
 		var enemy: Dictionary = raw
 		var row := int(enemy.get("row", 0))
 		var x := float(enemy.get("x", float(state.columns) + 0.8))
+		if bool(enemy.get("boss", false)):
+			_tick_boss(enemy)
+			if str(state.get("phase", "")) != "playing":
+				return
 		if x < -0.08:
 			if not _trigger_mower(row):
 				state.enemies = enemies
@@ -660,7 +677,9 @@ func _update_enemies(step: float) -> void:
 				var plants: Array = state.get("plants", [])
 				if contact_index < plants.size() and plants[contact_index] is Dictionary:
 					var plant: Dictionary = plants[contact_index]
-					plant.hp = int(plant.get("hp", 0)) - int(enemy.get("damage", 20))
+					var plant_def := plant_definition(str(plant.get("kind", "")))
+					var bite_scale := 0.50 if str(plant_def.get("kind", "")) == "wall" and str(enemy.get("kind", "")) == "bull_brute" else 1.0
+					plant.hp = int(plant.get("hp", 0)) - maxi(1, int(float(enemy.get("damage", 20)) * bite_scale))
 					_add_event({"type": "bite", "row": row, "column": int(plant.get("column", 0)), "x": x})
 					if int(plant.hp) <= 0:
 						plants.remove_at(contact_index)
@@ -675,6 +694,8 @@ func _update_enemies(step: float) -> void:
 		var speed_scale := 1.0
 		if float(state.get("elapsed", 0.0)) < float(enemy.get("slowUntil", 0.0)):
 			speed_scale = 0.52
+		if float(state.get("elapsed", 0.0)) < float(state.get("windUntil", 0.0)) and str(enemy.get("kind", "")) == "wind_runner":
+			speed_scale *= 1.35
 		enemy.x = x - float(enemy.get("speed", 0.13)) * speed_scale * step
 		enemies[index] = enemy
 	state.enemies = enemies
@@ -730,21 +751,63 @@ func _build_wave_queue() -> void:
 			var group: Dictionary = group_value
 			var kind := str(group.get("kind", ""))
 			var count := int(group.get("count", 0))
+			var row_values: Array = group.get("rows", []) if group.get("rows") is Array else []
+			var group_at := float(group.get("at", 0.0))
+			var group_gap := float(group.get("gap", 1.6))
+			var next_spawn := cursor
 			for _unit in count:
+				var at := (cursor + group_at + float(_unit) * group_gap) * wave_gap_scale
 				schedule.append({
-					"at": spawn_time,
+					"at": at,
 					"kind": kind,
-					"row": int(row_order[row_cursor % rows]),
+					"row": int(row_values[_unit % row_values.size()]) % rows if not row_values.is_empty() else int(row_order[row_cursor % rows]),
 					"wave": wave_index + 1,
 				})
 				row_cursor += 1
-				spawn_time += float(wave.get("gap", 2.0)) * wave_gap_scale
+				next_spawn = maxf(next_spawn, at)
+			spawn_time = maxf(spawn_time, next_spawn)
+			spawn_time += group_gap
 		var after := float(wave.get("after", 3.0)) * wave_gap_scale
 		cursor = maxf(spawn_time + after, cursor + after + 1.0)
+	schedule.sort_custom(func(first, second): return float(first.get("at", 0.0)) < float(second.get("at", 0.0)))
 	state.spawnQueue = schedule
 	state.waveStarts = starts
 	state.waveTotal = starts.size()
 	state.waveIndex = 0
+
+
+func _wave_title(index: int) -> String:
+	var waves: Array = level.get("waves", [])
+	return str(waves[index].get("title", "小妖来袭")) if index >= 0 and index < waves.size() and waves[index] is Dictionary else "小妖来袭"
+
+
+func _update_boss_phase(enemy: Dictionary) -> void:
+	var ratio := float(enemy.get("hp", 1)) / maxf(1.0, float(enemy.get("maxHp", 1)))
+	var next_phase := 1 if ratio > 0.67 else 2 if ratio > 0.34 else 3
+	if next_phase == int(enemy.get("bossPhase", 1)):
+		return
+	enemy.bossPhase = next_phase
+	enemy.speed = float(enemy.get("speed", 0.095)) * (1.0 if next_phase == 2 else 1.18)
+	enemy.attackSeconds = maxf(0.60, float(enemy.get("attackSeconds", 1.0)) * 0.85)
+	enemy.summonReadyAt = float(state.get("elapsed", 0.0)) + 2.4
+	state.nextBossActionAt = float(state.get("elapsed", 0.0)) + 2.4
+	_add_event({"type": "boss_warning", "row": int(enemy.get("row", 0)), "x": float(enemy.get("x", 0.0)), "phase": next_phase, "action": "reinforce" if next_phase == 2 else "gust", "at": float(enemy.summonReadyAt)})
+
+
+func _tick_boss(enemy: Dictionary) -> void:
+	var now := float(state.get("elapsed", 0.0))
+	var phase := int(enemy.get("bossPhase", 1))
+	if phase >= 2 and now >= float(enemy.get("summonReadyAt", INF)):
+		enemy.summonReadyAt = INF
+		var rows := [0, 4] if phase == 2 else [1, 3]
+		for row in rows:
+			_spawn_enemy({"kind": "wind_runner", "row": row})
+		state.nextBossActionAt = now + 6.5
+		_add_event({"type": "boss_summon", "rows": rows, "phase": phase})
+	if phase >= 3 and now >= float(state.get("nextBossActionAt", INF)):
+		state.windUntil = now + 3.2
+		state.nextBossActionAt = now + 7.0
+		_add_event({"type": "boss_gust", "until": float(state.windUntil), "rows": [0, 1, 2, 3, 4]})
 
 
 func _fixed_rows(rows: int, wave_index: int) -> Array:
@@ -775,12 +838,16 @@ func _spawn_enemy(spawn: Dictionary) -> void:
 		"attackTimer": 0.28,
 		"slowUntil": 0.0,
 		"boss": bool(definition.get("boss", false)),
+		"armor": 0.40 if str(spawn.get("kind", "")) == "stone_guard" else 0.0,
+		"bossPhase": 1 if bool(definition.get("boss", false)) else 0,
 	}
 	var enemies: Array = state.get("enemies", [])
 	enemies.append(enemy)
 	state.enemies = enemies
 	state.nextEnemyId = int(state.get("nextEnemyId", 1)) + 1
 	_add_event({"type": "enemy_spawn", "row": int(enemy.row), "kind": str(enemy.kind), "boss": bool(enemy.boss)})
+	if bool(enemy.boss):
+		state.nextBossActionAt = float(state.get("elapsed", 0.0)) + 4.0
 
 
 func _spawn_sky_sun() -> void:
@@ -873,9 +940,21 @@ func _damage_enemy(index: int, damage: int, slow: float, source: String) -> void
 	if index < 0 or index >= enemies.size() or not enemies[index] is Dictionary:
 		return
 	var enemy: Dictionary = enemies[index]
-	enemy.hp = int(enemy.get("hp", 0)) - maxi(1, damage)
+	var applied := float(maxi(1, damage))
+	var armor := float(enemy.get("armor", 0.0))
+	if armor > 0.0 and source != "explosion":
+		if source == "twin":
+			armor = maxf(0.0, armor - 0.22)
+			enemy.armor = armor
+			_add_event({"type": "armor_break", "row": int(enemy.get("row", 0)), "x": float(enemy.get("x", 0.0))})
+		else:
+			applied *= 1.0 - armor
+			_add_event({"type": "armor_block", "row": int(enemy.get("row", 0)), "x": float(enemy.get("x", 0.0))})
+	enemy.hp = int(enemy.get("hp", 0)) - maxi(1, int(round(applied)))
 	if slow > 0.0:
 		enemy.slowUntil = maxf(float(enemy.get("slowUntil", 0.0)), float(state.get("elapsed", 0.0)) + slow)
+	if bool(enemy.get("boss", false)):
+		_update_boss_phase(enemy)
 	if int(enemy.hp) <= 0:
 		enemies.remove_at(index)
 		state.enemies = enemies

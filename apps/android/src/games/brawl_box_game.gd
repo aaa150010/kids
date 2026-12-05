@@ -140,6 +140,9 @@ func _for_event_sounds(events: Array) -> void:
 			"hurt", "fall":
 				AudioFX.play("wrong")
 				FeedbackKit.haptic(14)
+			"shield", "pickup":
+				AudioFX.play("pair")
+				FeedbackKit.haptic(8)
 			"wave_clear":
 				AudioFX.play("correct")
 			"complete":
@@ -225,7 +228,7 @@ func begin_lesson(force: bool = false) -> void:
 		_open_pause_tools()
 	lesson_texts = [
 		"用左右按钮移动，点“跳”跨过平台，点“拍”攻击身边的纸箱怪。",
-		"纸箱怪沿固定路线巡逻，没有随机追踪；看清方向后再靠近。",
+		"纸箱怪会朝靠近的队员移动，起手时先亮出动作；抓住前摇躲开，再拍回去。",
 		"单人守擂或双人合战都要完成全部固定波次，掉下平台会失去一颗心。",
 	]
 	_lesson_icons = ["game", "next", "check"]

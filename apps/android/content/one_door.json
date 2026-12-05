@@ -1,8 +1,12 @@
 {
-  "version": 1,
-  "schemaVersion": 1,
+  "version": 2,
+  "schemaVersion": 2,
   "config": {
-    "moveStep": 1,
+    "moveSpeed": 0.32,
+    "jumpSpeed": -0.86,
+    "gravity": 2.3,
+    "coyoteSeconds": 0.11,
+    "jumpBufferSeconds": 0.14,
     "hazardOnSeconds": 1.25,
     "hazardOffSeconds": 1.05
   },
@@ -20,6 +24,7 @@
       ],
       "hazardPeriod": 2.3,
       "hazardOn": 1.15,
+      "mechanic": "timed_spikes",
       "checkpoints": ["2,3"]
     },
     {
@@ -35,6 +40,7 @@
       ],
       "hazardPeriod": 2.0,
       "hazardOn": 0.9,
+      "mechanic": "jump_and_checkpoint",
       "checkpoints": ["3,2"]
     },
     {
@@ -50,6 +56,7 @@
       ],
       "hazardPeriod": 1.8,
       "hazardOn": 0.8,
+      "mechanic": "offset_spikes",
       "checkpoints": ["1,4","7,4"]
     },
     {
@@ -58,13 +65,14 @@
       "layout": [
         "###########",
         "#A....#...#",
-        "#.##..#.^.#",
-        "#..^....#D#",
+        "#.##..P.^.#",
+        "#..^....GD#",
         "#B....#...#",
         "###########"
       ],
       "hazardPeriod": 2.4,
       "hazardOn": 1.3,
+      "mechanic": "pressure_gate",
       "checkpoints": ["1,2","5,4"]
     },
     {
@@ -80,6 +88,7 @@
       ],
       "hazardPeriod": 1.6,
       "hazardOn": 0.72,
+      "mechanic": "offset_spikes",
       "checkpoints": ["1,4","3,3"]
     },
     {
@@ -87,14 +96,15 @@
       "title": "终门 · 一起抵达",
       "layout": [
         "###########",
-        "#A.^.#..^D#",
+        "#A.^.#..^.#",
         "#.#..#.#..#",
-        "#.^....#..#",
-        "#B..^...C.#",
+        "#.^....G..#",
+        "#B..^..PC.#",
         "###########"
       ],
       "hazardPeriod": 1.5,
       "hazardOn": 0.68,
+      "mechanic": "pressure_gate",
       "checkpoints": ["1,4","5,2"]
     }
   ]

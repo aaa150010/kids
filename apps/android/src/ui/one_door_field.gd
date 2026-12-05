@@ -25,8 +25,8 @@ var _clock := 0.0
 var _effects: Array = []
 var _effect_cursor := 0
 var _cell_size := 1.0
-var _last_actor_cells: Array[Vector2i] = []
-var _actor_offsets: Array[Vector2] = []
+var _last_actor_cells: Array = []
+var _actor_offsets: Array = []
 
 
 func _ready() -> void:
@@ -58,7 +58,7 @@ func sync_state() -> void:
 	var current: Array[Vector2i] = []
 	for actor in engine.state.get("actors", []):
 		if actor is Dictionary:
-			current.append(Vector2i(int(actor.get("x", -1)), int(actor.get("y", -1))))
+			current.append(Vector2i(int(floor(float(actor.get("x", -1)))), int(floor(float(actor.get("y", -1))))))
 	if _actor_offsets.size() != current.size():
 		_actor_offsets.resize(current.size())
 		_actor_offsets.fill(Vector2.ZERO)
@@ -78,6 +78,9 @@ func set_interaction_enabled(value: bool) -> void:
 
 
 func cancel_gesture() -> void:
+	for pointer in _pointers.values():
+		if pointer is Dictionary and pointer.has("player"):
+			action_requested.emit({"type": "release", "player": int(pointer.player)})
 	_pointers.clear()
 	queue_redraw()
 
@@ -149,13 +152,13 @@ func _layout() -> void:
 	for player_index in player_count:
 		var button := clampf(minf(_control_area.size.x * 0.23, cluster_height * 0.22), TOUCH_MIN, 72.0)
 		var gap := 6.0
-		var block := button * 3.0 + gap * 2.0
+		var block := button * 2.0 + gap * 2.0
 		var origin := _control_area.position + Vector2(
 			(_control_area.size.x - block) * 0.5,
 			cluster_height * float(player_index) + maxf(36.0, (cluster_height - block) * 0.56)
 		)
-		for direction in DIRECTION_SLOTS:
-			var slot: Vector2i = DIRECTION_SLOTS[direction]
+		for direction in ["left", "right", "up"]:
+			var slot := Vector2i(1 if direction == "right" else 0, 1 if direction == "up" else 0)
 			_button_rects["%s_%s" % [player_index, direction]] = Rect2(
 				origin + Vector2(slot.x * (button + gap), slot.y * (button + gap)),
 				Vector2(button, button)
@@ -186,6 +189,7 @@ func _draw_board() -> void:
 	var extent := Vector2(_cell_size * float(columns), _cell_size * float(rows.size()))
 	var origin := room.position + (room.size - extent) * 0.5
 	var hazard_active := bool(engine.state.get("hazardActive", true))
+	var spikes: Array = engine.state.get("spikes", [])
 	var actors: Array = engine.state.get("actors", [])
 	for y in rows.size():
 		var row := str(rows[y])
@@ -197,8 +201,12 @@ func _draw_board() -> void:
 			else:
 				draw_rect(rect, Color(0.10, 0.11, 0.10, 0.62) if (x + y) % 2 == 0 else Color(0.07, 0.08, 0.08, 0.58))
 				if tile == "^":
-					var tint := Color("#d46d59") if hazard_active else Color("#b6a99a")
-					var pulse := 1.0 if hazard_active else 0.45
+					var active := hazard_active
+					for spike in spikes:
+						if int(spike.get("x", -1)) == x and int(spike.get("y", -1)) == y:
+							active = bool(spike.get("active", false))
+					var tint := Color("#d46d59") if active else Color("#b6a99a")
+					var pulse := 1.0 if active else 0.45
 					for spike in 3:
 						var offset := rect.size.x * (0.22 + spike * 0.28)
 						draw_colored_polygon(PackedVector2Array([
@@ -206,6 +214,11 @@ func _draw_board() -> void:
 							rect.position + Vector2(offset, rect.size.y * 0.24),
 							rect.position + Vector2(offset + 5, rect.size.y * 0.70),
 						]), Color(tint, pulse))
+				elif tile == "G":
+					draw_style_box(PlaygroundUI.style(Color("#bda678", 0.20 if bool(engine.state.get("gateOpen", false)) else 0.92), 7, Color("#f2d482"), 2), rect.grow(-_cell_size * 0.10))
+				elif tile == "P":
+					draw_circle(rect.get_center(), rect.size.x * 0.30, Color("#f3ce63") if bool(engine.state.get("gateOpen", false)) else Color("#9c8763"))
+					draw_arc(rect.get_center(), rect.size.x * 0.30, 0, TAU, 28, Color("#fff2b4"), 2.0, true)
 				elif tile == "D":
 					var door_rect := rect.grow(-_cell_size * 0.18)
 					if not ArcadeArt.draw_prop(self, "one_door", "actor", door_rect):
@@ -221,20 +234,25 @@ func _draw_board() -> void:
 					]), Color("#67a477"))
 	for index in actors.size():
 		var actor: Dictionary = actors[index]
-		var cell := Vector2i(int(actor.get("x", -1)), int(actor.get("y", -1)))
-		var center := origin + (Vector2(cell) + Vector2(0.5, 0.5)) * _cell_size
+		var cell := Vector2i(int(floor(float(actor.get("x", -1)))), int(floor(float(actor.get("y", -1)))))
+		var center := origin + Vector2(float(actor.get("x", 0.5)), float(actor.get("y", 1.0))) * _cell_size
 		if actors.size() > 1:
-			var first_cell := Vector2i(int(actors[0].get("x", -1)), int(actors[0].get("y", -1)))
-			var second_cell := Vector2i(int(actors[1].get("x", -1)), int(actors[1].get("y", -1)))
+			var first_cell := Vector2i(int(floor(float(actors[0].get("x", -1)))), int(floor(float(actors[0].get("y", -1)))))
+			var second_cell := Vector2i(int(floor(float(actors[1].get("x", -1)))), int(floor(float(actors[1].get("y", -1)))))
 			if first_cell == second_cell:
 				center.x += (-1.0 if index == 0 else 1.0) * _cell_size * 0.13
-		if index < _actor_offsets.size():
-			center += _actor_offsets[index]
+		if float(actor.get("respawn", 0.0)) > 0.0:
+			continue
 		var tint := Color("#ef8e47") if index == 0 else Color("#4aa4d4")
 		draw_circle(center, _cell_size * 0.31, tint.darkened(0.18))
 		draw_circle(center + Vector2(0, -2), _cell_size * 0.25, tint)
 		draw_circle(center + Vector2(-_cell_size * 0.08, -_cell_size * 0.04), maxf(1.2, _cell_size * 0.035), Color.WHITE)
 		draw_circle(center + Vector2(_cell_size * 0.08, -_cell_size * 0.04), maxf(1.2, _cell_size * 0.035), Color.WHITE)
+		if str(actor.get("phase", "")) == "waiting":
+			draw_arc(center, _cell_size * 0.38, 0, TAU, 28, Color("#ffe394"), 3.0, true)
+	for platform in engine.state.get("movingPlatforms", []):
+		var platform_rect := Rect2(origin + Vector2(float(platform.get("x", 0.0)), float(platform.get("y", 0.0))) * _cell_size, Vector2(_cell_size, _cell_size * 0.22))
+		draw_style_box(PlaygroundUI.style(Color("#d8b76a"), 7, Color("#fff0b5"), 2), platform_rect)
 	var period := maxf(0.2, float(engine.state.get("hazardPeriod", 2.0)))
 	var active_time := clampf(float(engine.state.get("hazardOn", 1.0)), 0.0, period)
 	var phase := fmod(float(engine.state.get("elapsed", 0.0)), period)
@@ -242,7 +260,7 @@ func _draw_board() -> void:
 	var timer_rect := Rect2(_board.position.x + 22, _board.end.y - 30, _board.size.x - 44, 10)
 	draw_style_box(PlaygroundUI.style(Color("#ddd0c1"), 5), timer_rect)
 	draw_style_box(PlaygroundUI.style(Color("#d46d59") if hazard_active else Color("#67a477"), 5), Rect2(timer_rect.position, Vector2(timer_rect.size.x * ratio, timer_rect.size.y)))
-	draw_string(PlaygroundUI.font(), Vector2(timer_rect.position.x, timer_rect.position.y - 8), "尖刺会按颜色亮灭，观察后再走", HORIZONTAL_ALIGNMENT_LEFT, timer_rect.size.x, 14, ArcadeArt.MUTED)
+	draw_string(PlaygroundUI.font(), Vector2(timer_rect.position.x, timer_rect.position.y - 8), "看尖刺预警 · 压住踏板开门 · 到达门口等伙伴", HORIZONTAL_ALIGNMENT_LEFT, timer_rect.size.x, 14, ArcadeArt.MUTED)
 
 
 func _draw_controls() -> void:
@@ -252,8 +270,8 @@ func _draw_controls() -> void:
 		var tint := Color("#ef8e47") if player_index == 0 else Color("#4aa4d4")
 		var label := "玩家一" if player_index == 0 else "玩家二"
 		draw_string(PlaygroundUI.font(), Vector2(_control_area.position.x, _control_area.position.y + cluster_height * float(player_index) + 27), label, HORIZONTAL_ALIGNMENT_CENTER, _control_area.size.x, 18, tint)
-		for direction in ["up", "left", "right", "down"]:
-			_draw_button("%s_%s" % [player_index, direction], DIRECTION_NAMES[direction], tint)
+		for direction in ["left", "right", "up"]:
+			_draw_button("%s_%s" % [player_index, direction], "跳" if direction == "up" else DIRECTION_NAMES[direction], tint)
 
 
 func _draw_button(key: String, text: String, tint: Color) -> void:
@@ -304,7 +322,8 @@ func _gui_input(event: InputEvent) -> void:
 		if event.pressed:
 			_press(event.index, event.position)
 		else:
-			_pointers.erase(event.index)
+			_release(event.index)
+			_release(event.index)
 		accept_event()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if Time.get_ticks_msec() - _last_touch_msec < 500:
@@ -312,7 +331,8 @@ func _gui_input(event: InputEvent) -> void:
 		if event.pressed:
 			_press(-1, event.position)
 		else:
-			_pointers.erase(-1)
+			_release(-1)
+			_release(-1)
 		accept_event()
 
 
@@ -324,11 +344,22 @@ func _press(identifier: int, position: Vector2) -> void:
 		var player := int(key_text.get_slice("_", 0))
 		var direction := key_text.get_slice("_", 1)
 		_pointers[identifier] = {"button": key_text, "start": position}
-		action_requested.emit({"type": "move", "player": player, "direction": direction})
+		if direction == "up":
+			action_requested.emit({"type": "jump", "player": player})
+		else:
+			action_requested.emit({"type": "axis", "player": player, "axis": -1.0 if direction == "left" else 1.0})
 		SfxMap.play(&"move")
 		FeedbackKit.haptic(4)
 		queue_redraw()
+
+
+func _release(identifier: int) -> void:
+	if not _pointers.has(identifier):
 		return
+	var pointer: Dictionary = _pointers[identifier]
+	var player := int(str(pointer.get("button", "0_up")).get_slice("_", 0))
+	var direction := str(pointer.get("button", "0_up")).get_slice("_", 1)
+	action_requested.emit({"type": "jump_release" if direction == "up" else "release", "player": player})
 
 
 func _add_effect(kind: String, cell: Vector2i, life: float) -> void:

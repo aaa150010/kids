@@ -49,6 +49,7 @@ func set_interaction_enabled(value: bool) -> void:
 func cancel_gesture() -> void:
 	if engine != null and not engine.state.is_empty():
 		action_requested.emit({"type": "axis", "axis": 0.0})
+		action_requested.emit({"type":"jump_release"})
 	_pointers.clear()
 
 
@@ -75,6 +76,11 @@ func consume_events(events: Array) -> void:
 			"room":
 				_add_effect(kind, at, 0.8, Color("#69a36a"))
 				SfxMap.play(&"win")
+			"land", "bump":
+				_add_effect(kind, at, 0.24, Color("#c6b480"))
+			"switch":
+				_add_effect(kind, at, 0.58, Color("#e0c060"))
+				SfxMap.play(&"confirm")
 	queue_redraw()
 
 
@@ -110,6 +116,7 @@ func _layout() -> void:
 	_button_rects["left"] = Rect2(Vector2(_controls.position.x + 18.0, center_y), Vector2(button, button))
 	_button_rects["right"] = Rect2(Vector2(_controls.position.x + 30.0 + button, center_y), Vector2(button, button))
 	_button_rects["jump"] = Rect2(Vector2(_controls.end.x - button - 18.0, center_y), Vector2(button, button))
+	_button_rects["interact"] = Rect2(Vector2(_controls.end.x - button * 2.0 - 30.0, center_y), Vector2(button, button))
 	queue_redraw()
 
 
@@ -172,16 +179,34 @@ func _draw_world() -> void:
 	var exit_at := _world_position(float(exit_point[0]), float(exit_point[1]))
 	draw_style_box(PlaygroundUI.style(Color("#8dbf71"), 12, Color("#4f7d43"), 3), Rect2(exit_at - Vector2(22, 30), Vector2(44, 52)))
 	draw_circle(exit_at + Vector2(11, 3), 3.0, Color("#fff2c8"))
+	for raw in level.get("gates", []):
+		if not raw is Dictionary or bool(engine.state.get("gatesOpen", {}).get(str(raw.get("id", "")), false)):
+			continue
+		var gate_rect := _normalized_rect(raw)
+		draw_style_box(PlaygroundUI.style(Color("#6e725e"), 5, Color("#e2cf85"), 2), gate_rect)
+		for index in 3:
+			var x := gate_rect.position.x + gate_rect.size.x * float(index + 1) / 4.0
+			draw_line(Vector2(x, gate_rect.position.y + 4), Vector2(x, gate_rect.end.y - 4), Color("#d4bd70"), 3.0, true)
+	for raw in level.get("switches", []):
+		if not raw is Dictionary:
+			continue
+		var at := _world_position(float(raw.get("x", 0.0)), float(raw.get("y", 0.8)))
+		var enabled := bool(engine.state.get("switches", {}).get(str(raw.get("id", "")), false))
+		draw_rect(Rect2(at - Vector2(14, 3), Vector2(28, 6)), Color("#6c644d"))
+		draw_line(at, at + Vector2(-9 if enabled else 9, -22), Color("#f4d880"), 5.0, true)
+		draw_circle(at + Vector2(-9 if enabled else 9, -22), 6.0, Color("#b8d48a") if enabled else accent)
 	var player: Dictionary = engine.state.get("player", {})
 	var player_at := _world_position(float(player.get("x", 0.1)), float(player.get("y", 0.82)))
 	var radius := 15.0
 	draw_circle(player_at + Vector2(0, -radius), radius + 4.0, Color(accent.darkened(0.18), 0.22))
-	if not ArcadeArt.draw_prop(self, "egg_escape", "actor", Rect2(player_at - Vector2(radius * 2.4, radius * 3.2), Vector2(radius * 4.8, radius * 4.8))):
-		draw_circle(player_at + Vector2(0, -radius), radius, Color("#f6e2aa"))
-		draw_arc(player_at + Vector2(0, -radius), radius, 0, TAU, 28, accent, 2.5, true)
-		draw_circle(player_at + Vector2(-5, -radius - 3), 2.1, accent)
-		draw_circle(player_at + Vector2(5, -radius - 3), 2.1, accent)
-		draw_arc(player_at + Vector2(0, -radius + 4), 5.0, 0.15, PI - 0.15, 10, accent, 1.5, true)
+	draw_set_transform(player_at - Vector2(0, radius), float(player.get("roll", 0.0)), Vector2.ONE)
+	if not ArcadeArt.draw_prop(self, "egg_escape", "actor", Rect2(Vector2(-radius * 2.4, -radius * 2.2), Vector2(radius * 4.8, radius * 4.8))):
+		draw_circle(Vector2.ZERO, radius, Color("#f6e2aa"))
+		draw_arc(Vector2.ZERO, radius, 0, TAU, 28, accent, 2.5, true)
+		draw_circle(Vector2(-5, -3), 2.1, accent)
+		draw_circle(Vector2(5, -3), 2.1, accent)
+		draw_arc(Vector2(0, 4), 5.0, 0.15, PI - 0.15, 10, accent, 1.5, true)
+	draw_set_transform(Vector2.ZERO)
 	var title := str(level.get("title", "圆圆蛋机关屋"))
 	draw_string(PlaygroundUI.font(), _world.position + Vector2(24, 34), title, HORIZONTAL_ALIGNMENT_LEFT, _world.size.x - 48, 21, ArcadeArt.FOREGROUND)
 
@@ -190,7 +215,8 @@ func _draw_controls() -> void:
 	_draw_button("left", "左", accent)
 	_draw_button("right", "右", accent)
 	_draw_button("jump", "跳", Color("#6b9d61"), 24)
-	draw_string(PlaygroundUI.font(), Vector2(_controls.position.x + 20, _controls.position.y + 24), "按住方向移动 · 点跳跃越过机关", HORIZONTAL_ALIGNMENT_LEFT, _controls.size.x - 40, 15, ArcadeArt.MUTED)
+	_draw_button("interact", "拉", Color("#d5ad5e"), 24)
+	draw_string(PlaygroundUI.font(), Vector2(_controls.position.x + 20, _controls.position.y + 24), "按住方向滚动 · 按住跳高 · 靠近拉杆点“拉”", HORIZONTAL_ALIGNMENT_LEFT, _controls.size.x - 40, 15, ArcadeArt.MUTED)
 
 
 func _draw_button(key: String, text: String, tint: Color, font_size: int = 21) -> void:
@@ -208,7 +234,7 @@ func _draw_button(key: String, text: String, tint: Color, font_size: int = 21) -
 func _gear_platforms() -> Array:
 	var result: Array = []
 	var level: Dictionary = engine.state.get("level", {})
-	var elapsed := float(engine.state.get("elapsed", 0.0))
+	var elapsed := float(engine.state.get("roomTime", 0.0))
 	for raw in level.get("gears", []):
 		if not raw is Dictionary:
 			continue
@@ -273,8 +299,8 @@ func _press(identifier: int, position: Vector2) -> void:
 			continue
 		var key_text := str(key)
 		_pointers[identifier] = {"button": key_text, "start": position}
-		if key_text == "jump":
-			action_requested.emit({"type": "jump"})
+		if key_text in ["jump", "interact"]:
+			action_requested.emit({"type": key_text})
 		else:
 			action_requested.emit({"type": "axis", "axis": -1.0 if key_text == "left" else 1.0})
 		queue_redraw()
@@ -299,6 +325,8 @@ func _release(identifier: int) -> void:
 	_pointers.erase(identifier)
 	if str(pointer.get("button", "")) in ["left", "right"]:
 		action_requested.emit({"type": "axis", "axis": 0.0})
+	elif str(pointer.get("button", "")) == "jump":
+		action_requested.emit({"type":"jump_release"})
 	queue_redraw()
 
 

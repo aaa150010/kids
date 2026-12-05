@@ -2,6 +2,8 @@ class_name MazeField
 extends Control
 
 signal direction_selected(direction: String)
+signal direction_released(seat: int)
+signal direction_held(seat: int, direction: String)
 
 const DIRECTIONS := ["up", "down", "left", "right"]
 const DIRECTION_NAMES := {
@@ -22,19 +24,17 @@ var _map_rect := Rect2()
 var _origin := Vector2.ZERO
 var _cell_size := 1.0
 var _dpad_rects: Dictionary = {}
-var _press: Dictionary = {}
+var _presses: Dictionary = {}
 var _last_touch_msec := -1000
-var _player_offset := Vector2.ZERO
-var _held_direction := ""
 var _hold_delay := 0.0
 var _hold_timer := 0.0
-var _patrol_offsets: Array[Vector2] = []
 var _clock := 0.0
 var _trail: Array = []
 var _effect_pulses: Array = []
 var _blocked_cell := Vector2i(-1, -1)
 var _blocked_started := -100.0
 var _goal_ready_started := -100.0
+var _held_seats: Dictionary = {}
 
 
 func _ready() -> void:
@@ -51,10 +51,8 @@ func configure(value: Dictionary, tint: Color, soft_tint: Color) -> void:
 	soft = soft_tint
 	state = {}
 	interactive = true
-	_press.clear()
-	_held_direction = ""
-	_player_offset = Vector2.ZERO
-	_patrol_offsets.clear()
+	_held_seats.clear()
+	_presses.clear()
 	_trail.clear()
 	_effect_pulses.clear()
 	_blocked_cell = Vector2i(-1, -1)
@@ -65,14 +63,12 @@ func configure(value: Dictionary, tint: Color, soft_tint: Color) -> void:
 
 func set_state(value: Dictionary) -> void:
 	var previous_player: Vector2i = _point(state.get("player", {})) if not state.is_empty() else Vector2i(-1, -1)
-	var previous_patrols: Array = state.get("patrols", []) if not state.is_empty() else []
 	var previous_keys: Array = state.get("keysCollected", []) if not state.is_empty() else []
 	var previous_doors: Array = state.get("doorsOpen", []) if not state.is_empty() else []
 	var previous_goal_ready := bool(state.get("_goalReady", false)) if not state.is_empty() else false
 	state = value.duplicate(true)
 	var next_player: Vector2i = _point(state.get("player", {}))
 	if previous_player.x >= 0 and next_player != previous_player:
-		_player_offset = Vector2(previous_player - next_player) * _cell_size
 		_trail.append({"cell": previous_player, "started": _clock})
 		while _trail.size() > 12:
 			_trail.pop_front()
@@ -93,22 +89,6 @@ func set_state(value: Dictionary) -> void:
 	var goal_ready := bool(state.get("_goalReady", false))
 	if goal_ready and not previous_goal_ready:
 		_goal_ready_started = _clock
-	var sources: Array = level.get("patrols", [])
-	if _patrol_offsets.size() != sources.size():
-		_patrol_offsets.resize(sources.size())
-		_patrol_offsets.fill(Vector2.ZERO)
-	var runtime: Array = state.get("patrols", [])
-	for index in mini(runtime.size(), sources.size()):
-		if index >= previous_patrols.size():
-			continue
-		var old_index := int(previous_patrols[index].get("index", -1)) if previous_patrols[index] is Dictionary else -1
-		var new_index := int(runtime[index].get("index", -1)) if runtime[index] is Dictionary else -1
-		if old_index < 0 or new_index < 0 or old_index == new_index:
-			continue
-		var path: Array = sources[index].get("path", [])
-		if old_index >= path.size() or new_index >= path.size():
-			continue
-		_patrol_offsets[index] = Vector2(_point(path[old_index]) - _point(path[new_index])) * _cell_size
 	_layout()
 	queue_redraw()
 
@@ -116,19 +96,22 @@ func set_state(value: Dictionary) -> void:
 func set_interaction_enabled(value: bool) -> void:
 	interactive = value
 	if not value:
-		_press.clear()
-		_held_direction = ""
+		cancel_gesture()
 	queue_redraw()
 
 
 func cancel_gesture() -> void:
-	_press.clear()
-	_held_direction = ""
+	for seat in _held_seats.keys():
+		direction_released.emit(int(seat))
+	_held_seats.clear()
+	_presses.clear()
 	queue_redraw()
 
 
 func _process(delta: float) -> void:
 	if TabletopLayout.input_blocked(self):
+		if not _presses.is_empty():
+			cancel_gesture()
 		return
 	_clock += delta
 	for index in range(_trail.size() - 1, -1, -1):
@@ -137,25 +120,12 @@ func _process(delta: float) -> void:
 	for index in range(_effect_pulses.size() - 1, -1, -1):
 		if _clock - float(_effect_pulses[index].get("started", 0.0)) > 1.15:
 			_effect_pulses.remove_at(index)
-	if _player_offset.length_squared() > 0.01:
-		_player_offset = _player_offset.move_toward(Vector2.ZERO, delta * _cell_size * 10.0)
-		queue_redraw()
-	for index in _patrol_offsets.size():
-		if _patrol_offsets[index].length_squared() <= 0.01:
-			continue
-		_patrol_offsets[index] = _patrol_offsets[index].move_toward(Vector2.ZERO, delta * _cell_size * 10.0)
-		queue_redraw()
 	if not _trail.is_empty() or not _effect_pulses.is_empty() or _clock - _blocked_started < 0.42 or _clock - _goal_ready_started < 1.1:
 		queue_redraw()
-	if _held_direction.is_empty() or not interactive or _blocked():
+	if _held_seats.is_empty() or not interactive or _blocked():
 		return
-	if _hold_delay > 0.0:
-		_hold_delay = maxf(0.0, _hold_delay - delta)
-		return
-	_hold_timer -= delta
-	if _hold_timer <= 0.0:
-		_hold_timer = 0.13
-		direction_selected.emit(_held_direction)
+	_hold_delay = maxf(0.0, _hold_delay - delta)
+	queue_redraw()
 
 
 func bump(direction: String) -> void:
@@ -174,8 +144,7 @@ func bump(direction: String) -> void:
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST]:
-		_press.clear()
-		_held_direction = ""
+		cancel_gesture()
 
 
 func _blocked() -> bool:
@@ -364,6 +333,8 @@ func _draw_patrols() -> void:
 		if index >= sources.size():
 			break
 		var path: Array = sources[index].get("path", [])
+		if path.is_empty():
+			continue
 		var path_index := int(runtime[index].get("index", 0))
 		if path_index < 0 or path_index >= path.size():
 			continue
@@ -372,9 +343,8 @@ func _draw_patrols() -> void:
 		var pulse := 0.5 + 0.5 * sin(_clock * 5.0 + float(index))
 		draw_circle(warning_rect.get_center(), warning_rect.size.x * (0.28 + pulse * 0.06), Color("#d47a3e", 0.10 + pulse * 0.06))
 		draw_arc(warning_rect.get_center(), warning_rect.size.x * 0.34, 0, TAU, 26, Color("#b65a43", 0.38 + pulse * 0.22), 2.0, true)
-		var rect := _cell_rect(_point(path[path_index]))
-		var offset: Vector2 = _patrol_offsets[index] if index < _patrol_offsets.size() else Vector2.ZERO
-		var center := rect.get_center() + offset
+		var runtime_position: Dictionary = runtime[index].get("position", {}) if runtime[index] is Dictionary else {}
+		var center := _origin + Vector2(float(runtime_position.get("x", float(_point(path[path_index])) + 0.5)), float(runtime_position.get("y", float(_point(path[path_index])) + 0.5))) * _cell_size if not runtime_position.is_empty() else _cell_rect(_point(path[path_index])).get_center()
 		draw_circle(center, rect.size.x * 0.33, Color("#f4c95d"))
 		draw_circle(center, rect.size.x * 0.25, Color("#e58e43"))
 		draw_circle(center + Vector2(-rect.size.x * 0.07, -rect.size.y * 0.04), maxf(1.5, rect.size.x * 0.035), Color("#5f3f25"))
@@ -430,7 +400,8 @@ func _draw_blocked_feedback() -> void:
 func _draw_player() -> void:
 	var cell := _point(state.get("player", {}))
 	var rect := _cell_rect(cell)
-	var center := rect.get_center() + _player_offset
+	var position: Dictionary = state.get("playerPosition", {})
+	var center := _origin + Vector2(float(position.get("x", float(cell.x) + 0.5)), float(position.get("y", float(cell.y) + 0.5))) * _cell_size if not position.is_empty() else rect.get_center()
 	_draw_soft_ellipse(center + Vector2(0, rect.size.y * 0.28), Vector2(rect.size.x * 0.27, rect.size.y * 0.10), Color(0.2, 0.18, 0.12, 0.20))
 	draw_circle(center + Vector2(0, rect.size.y * 0.10), rect.size.x * 0.22, Color("#79a6c7"))
 	draw_circle(center + Vector2(0, -rect.size.y * 0.08), rect.size.x * 0.21, Color("#f0c89e"))
@@ -438,6 +409,11 @@ func _draw_player() -> void:
 	draw_circle(center + Vector2(-rect.size.x * 0.07, -rect.size.y * 0.08), maxf(1.4, rect.size.x * 0.026), Color("#503c2d"))
 	draw_circle(center + Vector2(rect.size.x * 0.07, -rect.size.y * 0.08), maxf(1.4, rect.size.x * 0.026), Color("#503c2d"))
 	draw_line(center + Vector2(-rect.size.x * 0.05, rect.size.y * 0.02), center + Vector2(rect.size.x * 0.05, rect.size.y * 0.02), Color("#7b4f3a"), maxf(1.2, rect.size.x * 0.022), true)
+	if str(state.get("modeId", "")) == "classic":
+		var partner: Dictionary = state.get("partnerPosition", {})
+		var partner_center := _origin + Vector2(float(partner.get("x", float(cell.x) + 1.5)), float(partner.get("y", float(cell.y) + 0.5))) * _cell_size
+		draw_circle(partner_center, rect.size.x * 0.22, Color("#e4b064"))
+		draw_arc(partner_center, rect.size.x * 0.28, 0, TAU, 24, Color("#fff0bf"), 2.0, true)
 
 
 func _draw_partner_goal() -> void:
@@ -456,7 +432,10 @@ func _draw_dpad() -> void:
 	var labels := {"up": "上", "down": "下", "left": "左", "right": "右"}
 	for direction in _dpad_rects:
 		var rect: Rect2 = _dpad_rects[direction]
-		var pressed: bool = str(_press.get("dpad", "")) == direction
+		var pressed := false
+		for press in _presses.values():
+			if str(press.get("kind", "")) == "dpad" and str(press.get("dpad", "")) == direction:
+				pressed = true
 		var bg := accent.darkened(0.10) if pressed else accent
 		draw_style_box(PlaygroundUI.style(bg, 20, Color.WHITE, 2, 5, Color(0, 0, 0, 0.15)), rect)
 		var center := rect.get_center()
@@ -490,48 +469,58 @@ func _draw_hint() -> void:
 
 func _gui_input(event: InputEvent) -> void:
 	if not interactive or _blocked():
-		_press.clear()
+		cancel_gesture()
 		return
 	if event is InputEventScreenTouch:
 		if event.device == InputEvent.DEVICE_ID_EMULATION:
 			return
 		_last_touch_msec = Time.get_ticks_msec()
 		if event.pressed:
-			_press = _target_at(event.position)
-			_press["screenIndex"] = event.index
-			_press["start"] = event.position
-			if str(_press.get("kind", "")) == "dpad":
-				_start_hold(str(_press.get("dpad", "")))
-				_press["emitted"] = true
+			var press := _target_at(event.position)
+			press["screenIndex"] = event.index
+			press["start"] = event.position
+			press["seat"] = 1 if str(state.get("modeId", "")) == "classic" and event.position.x >= size.x * 0.5 else 0
+			_presses[event.index] = press.duplicate()
+			if str(press.get("kind", "")) == "dpad":
+				_start_hold(event.index, str(press.get("dpad", "")))
 		else:
 			_release(event.position, event.index)
 		accept_event()
 	elif event is InputEventScreenDrag:
 		_last_touch_msec = Time.get_ticks_msec()
-		if int(_press.get("screenIndex", -1)) == event.index:
-			var start: Vector2 = _press.get("start", event.position)
+		if _presses.has(event.index):
+			var press: Dictionary = _presses[event.index]
+			var start: Vector2 = press.get("start", event.position)
 			if start.distance_to(event.position) > 26.0:
-				_press = {"kind": "swipe", "screenIndex": event.index, "start": start}
-				_held_direction = ""
+				if str(press.get("kind", "")) == "dpad":
+					direction_released.emit(int(press.get("seat", 0)))
+					_held_seats.erase(int(press.get("seat", 0)))
+				press = {"kind": "swipe", "screenIndex": event.index, "start": start, "seat": int(press.get("seat", 0))}
+				_presses[event.index] = press.duplicate()
 		accept_event()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if Time.get_ticks_msec() - _last_touch_msec < 500:
 			return
 		if event.pressed:
-			_press = _target_at(event.position)
-			_press["screenIndex"] = 0
-			_press["start"] = event.position
-			if str(_press.get("kind", "")) == "dpad":
-				_start_hold(str(_press.get("dpad", "")))
-				_press["emitted"] = true
+			var press := _target_at(event.position)
+			press["screenIndex"] = 0
+			press["start"] = event.position
+			press["seat"] = 1 if str(state.get("modeId", "")) == "classic" and event.position.x >= size.x * 0.5 else 0
+			_presses[0] = press.duplicate()
+			if str(press.get("kind", "")) == "dpad":
+				_start_hold(0, str(press.get("dpad", "")))
 		else:
 			_release(event.position, 0)
 		accept_event()
-	elif event is InputEventMouseMotion and int(_press.get("screenIndex", -1)) == 0:
-		var start: Vector2 = _press.get("start", event.position)
+	elif event is InputEventMouseMotion and _presses.has(0):
+		var press: Dictionary = _presses[0]
+		var start: Vector2 = press.get("start", event.position)
 		if start.distance_to(event.position) > 26.0:
-			_press = {"kind": "swipe", "screenIndex": 0, "start": start}
-			_held_direction = ""
+				if str(press.get("kind", "")) == "dpad":
+					direction_released.emit(int(press.get("seat", 0)))
+					_held_seats.erase(int(press.get("seat", 0)))
+				press = {"kind": "swipe", "screenIndex": 0, "start": start, "seat": int(press.get("seat", 0))}
+				_presses[0] = press.duplicate()
 		accept_event()
 
 
@@ -552,12 +541,16 @@ func _target_at(point: Vector2) -> Dictionary:
 
 
 func _release(point: Vector2, screen_index: int) -> void:
-	if int(_press.get("screenIndex", -1)) != screen_index:
+	if not _presses.has(screen_index):
 		return
-	var press := _press
-	_press.clear()
-	var was_held := not _held_direction.is_empty()
-	_held_direction = ""
+	var press: Dictionary = _presses[screen_index]
+	_presses.erase(screen_index)
+	if str(press.get("kind", "")) == "dpad":
+		var seat := int(press.get("seat", 0))
+		if _held_seats.has(seat):
+			_held_seats.erase(seat)
+			direction_released.emit(seat)
+	var was_held := not _held_seats.is_empty()
 	if str(press.get("kind", "")) == "swipe":
 		var start: Vector2 = press.get("start", point)
 		var delta := point - start
@@ -593,14 +586,18 @@ func _release(point: Vector2, screen_index: int) -> void:
 	queue_redraw()
 
 
-func _start_hold(direction: String) -> void:
+func _start_hold(pointer: int, direction: String) -> void:
 	if not direction in DIRECTIONS:
 		return
-	_held_direction = direction
 	_hold_delay = 0.28
 	_hold_timer = 0.13
-	_press["emitted"] = true
+	var press: Dictionary = _presses.get(pointer, {})
+	press["emitted"] = true
 	direction_selected.emit(direction)
+	var seat := int(press.get("seat", 0))
+	_held_seats[seat] = direction
+	_presses[pointer] = press.duplicate()
+	direction_held.emit(seat, direction)
 
 
 func _star(center: Vector2, radius: float, fill: Color, outline: Color) -> void:

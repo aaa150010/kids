@@ -506,6 +506,14 @@ func _draw_enemies(shake: Vector2) -> void:
 			tint = Color("#9f5d4f")
 		elif enemy_kind == "armored":
 			tint = Color("#71809a")
+		if bool(enemy.get("aiming", false)):
+			var direction := _direction_vector(str(enemy.get("dir", "down")))
+			draw_line(center + direction * _cell_size * 0.45, center + direction * _cell_size * 1.8, Color("#f5ce76", 0.80), 2.5, true)
+			draw_arc(center, _cell_size * 0.48, 0, TAU, 24, Color("#ffe2a0"), 2.0, true)
+		var route: Array = enemy.get("route", [])
+		if not route.is_empty():
+			var marker := center + Vector2(0, -_cell_size * 0.48)
+			draw_line(marker - Vector2(5, 0), marker + Vector2(5, 0), Color("#f3c387"), 2.0, true)
 		_draw_tank_shape(center, _direction_angle(str(enemy.get("dir", "down"))), tint, 1.0, false)
 		if int(enemy.get("hp", 1)) > 1:
 			draw_circle(center + Vector2(_cell_size * 0.30, -_cell_size * 0.28), _cell_size * 0.11, Color("#f7e5b5"))
@@ -1211,6 +1219,11 @@ func consume_events(events: Array) -> void:
 				_emit_bubbles(point, Color("#f0c4a1"), 12, 0.52)
 			"enemy_fire":
 				_emit_bubbles(point, Color("#f2c49d"), 8, 0.54)
+			"enemy_aim":
+				_add_ripple(point, Color("#f4d692"), _cell_size * 0.38, 0.35)
+			"intercept":
+				_add_ripple(point, Color("#e4f5ff"), _cell_size * 0.36, 0.38)
+				_add_popup("泡泡拦截", point + Vector2(-44, -12), Color("#527c94"), 16)
 			"enemy_hit":
 				_emit_bubbles(point, Color("#f0b083"), 20, 0.76)
 				_add_ripple(point, Color("#d48a5e"), _cell_size * 0.30, 0.40)

@@ -1,7 +1,7 @@
 class_name TankRules
 extends GameSession
 
-const VERSION := 2
+const VERSION := 3
 const LOGIC_HZ := 120
 const LOGIC_STEP := 1.0 / float(LOGIC_HZ)
 const BANDS := ["easy", "normal", "challenge"]
@@ -282,7 +282,7 @@ func snapshot() -> Dictionary:
 
 
 func restore(value: Dictionary) -> bool:
-	if _strict_int(value.get("tankVersion", null)) != VERSION:
+	if _strict_int(value.get("tankVersion", null)) not in [2, VERSION]:
 		return false
 	if not super.restore(value):
 		return false
@@ -827,6 +827,11 @@ func _spawn_enemy(wave_index: int, enemy_index: int, source: Dictionary) -> void
 		"fireTimer": maxf(0.2, _float_value(source.get("firePhase", 1.0), 1.0)),
 		"hp": clampi(_int_value(source.get("hp", 1), 1), 1, 3),
 		"kind": kind,
+		"thinkTimer": 0.0,
+		"route": [],
+		"aiming": false,
+		"aimRemaining": 0.0,
+		"targetSeat": -1,
 	})
 	state.enemies = enemies
 	_add_event({
@@ -867,10 +872,24 @@ func _tick_enemies(delta: float) -> void:
 			move_timer += maxf(0.22, float(enemy.get("moveEvery", 0.48)))
 			_move_enemy(enemy)
 		enemy.moveTimer = move_timer
+		if bool(enemy.get("aiming", false)):
+			enemy.aimRemaining = float(enemy.get("aimRemaining", 0.0)) - delta
+			if float(enemy.aimRemaining) <= 0.0:
+				enemy.aiming = false
+				_enemy_fire(enemy)
+				enemy.fireTimer = maxf(0.55, float(enemy.get("fireEvery", 1.8)))
+			kept.append(enemy)
+			continue
 		var fire_timer := float(enemy.get("fireTimer", 0.0)) - delta
 		if fire_timer <= 0.0:
-			fire_timer += maxf(0.55, float(enemy.get("fireEvery", 1.8)))
-			_enemy_fire(enemy)
+			var direction := _enemy_target_direction(enemy)
+			if not direction.is_empty():
+				enemy.dir = direction
+				enemy.aiming = true
+				enemy.aimRemaining = 0.45 if str(enemy.get("kind", "")) != "runner" else 0.30
+				_add_event({"type": "enemy_aim", "x": int(enemy.get("x", 0)), "y": int(enemy.get("y", 0)), "dir": direction, "id": str(enemy.get("id", ""))})
+			else:
+				fire_timer = 0.35
 		enemy.fireTimer = fire_timer
 		var contacted := _contact_enemy(enemy)
 		if not bool(state.get("baseAlive", true)):
@@ -884,20 +903,30 @@ func _tick_enemies(delta: float) -> void:
 
 
 func _move_enemy(enemy: Dictionary) -> void:
-	var path: Array = enemy.get("path", [])
-	if path.is_empty():
+	var start := Vector2i(_int_value(enemy.get("x", 0), 0), _int_value(enemy.get("y", 0), 0))
+	var destination := base_cell()
+	var target_seat := -1
+	if str(enemy.get("kind", "scout")) == "guard":
+		var candidate := _visible_tank(enemy)
+		if candidate.x >= 0:
+			destination = candidate
+			target_seat = int(candidate.z)
+	if target_seat >= 0 and (start.x == destination.x or start.y == destination.y):
+		enemy.targetSeat = target_seat
 		return
-	var path_index := posmod(int(enemy.get("pathIndex", 0)), path.size())
-	var direction := _safe_direction(str(path[path_index]))
+	var route := _find_enemy_route(start, destination)
+	if route.is_empty():
+		return
+	var direction := str(route[0])
 	enemy.dir = direction
+	enemy.route = route.slice(0, mini(5, route.size()))
 	var delta: Vector2i = DIRECTION_VECTORS[direction]
 	var target := Vector2i(_int_value(enemy.get("x", 0), 0) + delta.x, _int_value(enemy.get("y", 0), 0) + delta.y)
 	if _tank_cell_blocked(target, -1):
-		enemy.pathIndex = (path_index + 1) % path.size()
 		return
 	enemy.x = target.x
 	enemy.y = target.y
-	enemy.pathIndex = (path_index + 1) % path.size()
+	enemy.targetSeat = target_seat
 	_add_event({
 		"type": "enemy_move",
 		"id": str(enemy.get("id", "")),
@@ -936,6 +965,70 @@ func _enemy_fire(enemy: Dictionary) -> void:
 		"y": _int_value(enemy.get("y", 0), 0),
 		"dir": direction,
 	})
+
+
+func _visible_tank(enemy: Dictionary) -> Vector3i:
+	var origin := Vector2i(_int_value(enemy.get("x", 0), 0), _int_value(enemy.get("y", 0), 0))
+	for seat in tank_count():
+		var tank := _tank(seat)
+		var cell := Vector2i(_int_value(tank.get("x", -1), -1), _int_value(tank.get("y", -1), -1))
+		if cell.x != origin.x and cell.y != origin.y:
+			continue
+		if _line_clear(origin, cell):
+			return Vector3i(cell.x, cell.y, seat)
+	return Vector3i(-1, -1, -1)
+
+
+func _enemy_target_direction(enemy: Dictionary) -> String:
+	var origin := Vector2i(_int_value(enemy.get("x", 0), 0), _int_value(enemy.get("y", 0), 0))
+	var target := base_cell()
+	if str(enemy.get("kind", "")) == "guard":
+		var tank := _visible_tank(enemy)
+		if tank.x >= 0:
+			target = Vector2i(tank.x, tank.y)
+	if target.x == origin.x and target.y != origin.y:
+		return "down" if target.y > origin.y else "up"
+	if target.y == origin.y and target.x != origin.x:
+		return "right" if target.x > origin.x else "left"
+	return ""
+
+
+func _line_clear(start: Vector2i, end: Vector2i) -> bool:
+	var delta := (end - start).sign()
+	var cell := start + delta
+	while cell != end:
+		if _is_wall(cell) or tile_at(cell) == "W":
+			return false
+		cell += delta
+	return true
+
+
+func _find_enemy_route(start: Vector2i, goal: Vector2i) -> Array:
+	if goal.x < 0:
+		return []
+	var frontier: Array[Vector2i] = [start]
+	var visited := {_cell_key(start): {"previous": "", "direction": ""}}
+	var cursor := 0
+	while cursor < frontier.size() and cursor < width() * height():
+		var cell := frontier[cursor]
+		cursor += 1
+		if cell == goal:
+			var reverse: Array = []
+			var key := _cell_key(cell)
+			while key != _cell_key(start):
+				var entry: Dictionary = visited[key]
+				reverse.push_front(str(entry.direction))
+				key = str(entry.previous)
+			return reverse
+		for direction in DIRECTIONS:
+			var next := cell + DIRECTION_VECTORS[direction]
+			if next != goal and _tank_cell_blocked(next, -1):
+				continue
+			if not _inside(next, width(), height()) or visited.has(_cell_key(next)):
+				continue
+			visited[_cell_key(next)] = {"previous": _cell_key(cell), "direction": direction}
+			frontier.append(next)
+	return []
 
 
 func _contact_enemy(enemy: Dictionary) -> bool:
@@ -1039,7 +1132,7 @@ func _tick_bullets(delta: float) -> void:
 		if not raw is Dictionary:
 			continue
 		var bullet: Dictionary = raw
-		if _advance_bullet(bullet, delta):
+		if not bool(bullet.get("cancelled", false)) and _advance_bullet(bullet, delta):
 			kept.append(bullet)
 	state.bullets = kept
 
@@ -1100,6 +1193,13 @@ func _bullet_hit(cell: Vector2i, bullet: Dictionary) -> bool:
 		_add_event({"type": "foam", "x": float(cell.x), "y": float(cell.y), "cause": "mover"})
 		return true
 	if str(bullet.get("kind", "")) == "player":
+		for other_raw in state.get("bullets", []):
+			if not other_raw is Dictionary or int(other_raw.get("id", -1)) == int(bullet.get("id", -2)) or str(other_raw.get("kind", "")) != "enemy":
+				continue
+			if Vector2i(int(floor(float(other_raw.get("x", -1.0)))), int(floor(float(other_raw.get("y", -1.0))))) == cell:
+				other_raw.cancelled = true
+				_add_event({"type": "intercept", "x": cell.x, "y": cell.y, "seat": int(bullet.get("owner", 0))})
+				return true
 		for raw in state.get("enemies", []):
 			if not raw is Dictionary:
 				continue
@@ -1107,6 +1207,9 @@ func _bullet_hit(cell: Vector2i, bullet: Dictionary) -> bool:
 			var enemy_cell := Vector2i(_int_value(enemy.get("x", -1), -1), _int_value(enemy.get("y", -1), -1))
 			if enemy_cell != cell:
 				continue
+			enemy.aiming = false
+			enemy.aimRemaining = 0.0
+			enemy.fireTimer = maxf(float(enemy.get("fireTimer", 0.0)), 0.65)
 			var hp := int(enemy.get("hp", 1)) - 1
 			if hp > 0:
 				enemy.hp = hp

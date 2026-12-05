@@ -75,7 +75,7 @@ func _build_ui() -> void:
 	var restart_room := PlaygroundUI.semantic_icon_button("restart", "重开机关间", accent, func(): _on_field_action({"type": "restart_room"}), "soft", 17)
 	restart_room.custom_minimum_size = Vector2(170, 50)
 	tools.add_child(restart_room)
-	tools.add_child(PlaygroundUI.chip("弹簧会把你送得更高 · 齿轮平台会移动", accent))
+	tools.add_child(PlaygroundUI.chip("滚动蓄速 · 按住跳高 · 靠近拉杆点“拉”", accent))
 	set_game_tools(tools)
 
 
@@ -123,7 +123,7 @@ func _capture_events() -> void:
 		if not raw is Dictionary:
 			continue
 		if str(raw.get("type", "")) == "room":
-			show_toast("机关间通过，下一台齿轮开始转动。", 1.1)
+			show_toast(str(engine.state.get("level", {}).get("intent", "机关间通过，观察下一间的新机关。")), 2.0)
 		elif str(raw.get("type", "")) == "room_retry":
 			show_toast("圆圆蛋回到本间起点，再试一次。", 1.3)
 
@@ -144,7 +144,7 @@ func _refresh() -> void:
 		level_count,
 		coins_left,
 		int(engine.state.get("drops", 0)),
-		"站上弹簧可弹高" if bool(player.get("grounded", false)) else "正在空中",
+		"站稳可跳 · 齿轮会带着走" if bool(player.get("grounded", false)) else "按住跳高 · 松开提前落下",
 	])
 	if is_instance_valid(field):
 		field.queue_redraw()
@@ -174,9 +174,9 @@ func _show_result() -> void:
 
 func show_help() -> void:
 	var lines := [
-		"按住左、右按钮移动圆圆蛋，点跳跃越过尖刺。",
+		"按住左、右按钮滚动蓄速；按住跳跃更高，松开提前落下。",
 		"绿色弹簧会把圆蛋弹得更高，黄色齿轮平台会沿着轨道移动。",
-		"收集金币，找到右侧出口；掉进机关或尖刺会回到本间起点。",
+		"靠近拉杆点“拉”开门，踏板要持续踩住；掉进机关会回到本间起点。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 12)
@@ -197,7 +197,7 @@ func begin_lesson(force: bool = false) -> void:
 	lesson_step = 0
 	lesson_actions = ["move", "gear", "exit"]
 	lesson_texts = [
-		"按住左、右按钮移动圆圆蛋，点跳跃按钮越过尖刺和空隙。",
+		"按住左、右按钮滚动；跳跃支持短按和长按，离开边缘后仍有短暂起跳机会。",
 		"绿色弹簧会把圆蛋弹得更高，黄色齿轮平台会来回移动，等落点稳定再跳。",
 		"收集金币并到达绿色出口。掉下去会回到本间起点，从暂停页可以重新打开这份小课堂。",
 	]
@@ -215,6 +215,7 @@ func _on_pause_changed(_value: bool) -> void:
 		field.cancel_gesture()
 	if not engine.state.is_empty():
 		engine.state.axis = 0.0
+		engine.state.player.jumpHeld = false
 
 
 func _load_content() -> Dictionary:

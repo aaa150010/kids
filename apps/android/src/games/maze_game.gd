@@ -64,6 +64,7 @@ func _process(delta: float) -> void:
 			Speech.speak(message, "maze-feedback")
 			_save("巡逻小灯送回检查点")
 		_refresh()
+		_handle_continuous_events(engine.drain_events())
 
 
 func _load_catalog() -> void:
@@ -106,11 +107,11 @@ func _find_level(number: int) -> Dictionary:
 
 
 func _unlocked(number: int) -> bool:
-	return number >= 1 and not _find_level(number).is_empty()
+	return number >= 1 and not _find_level(number).is_empty() and SaveStore.level_available(game_id, number, mode_id)
 
 
 func _stars_for(number: int) -> int:
-	return 0
+	return SaveStore.level_rating(game_id, number, mode_id)
 
 
 func _can_resume_level(number: int) -> bool:
@@ -181,13 +182,13 @@ func _show_map() -> void:
 func _map_subtitle() -> String:
 	if mode_id == "classic":
 		if players.size() >= 2:
-			return "%s 和 %s 轮流走一格，共用钥匙、小门和星徽。" % [
+			return "%s 和 %s 可以一起按住各自方向，合作收集并到达出口。" % [
 				str(players[0].get("name", "小朋友")),
 				str(players[1].get("name", "小伙伴")),
 			]
-		return "两个人轮流走一格，共用同一张藏宝图。"
+		return "两个人各自持续探路，共用同一张藏宝图。"
 	var name := str(players[0].get("name", "小探险家")) if not players.is_empty() else "小探险家"
-	return "%s 一个人慢慢找，经过小旗会记住检查点。" % name
+	return "%s 按住方向探索，拐角会提前响应，经过小旗会记住检查点。" % name
 
 
 func _choose_level(number: int) -> void:
@@ -256,6 +257,8 @@ func _build_board() -> void:
 	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	field.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	field.direction_selected.connect(_move)
+	field.direction_held.connect(_hold_direction)
+	field.direction_released.connect(_release_direction)
 	content_root.add_child(field)
 
 	status = PlaygroundUI.label("", 18, accent, 600, true)
@@ -397,11 +400,30 @@ func _move(direction: String) -> void:
 	_last_patrol_resets = int(engine.state.get("patrolResets", 0))
 	_refresh()
 	if not event in ["finished", "patrol", "goal_locked"] and immersive and engine.is_cooperative() and players.size() >= 2:
-		var next_index := engine.current_player_index()
-		var next_name := str(players[next_index].get("name", "小朋友"))
-		show_toast("轮到 %s 探路。" % next_name, 1.1)
+		show_toast("两位玩家可分别持续操作自己的角色。", 1.1)
 	if event == "finished":
 		_show_result()
+
+
+func _hold_direction(seat: int, direction: String) -> void:
+	if not is_input_blocked():
+		engine.handle_input({"type": "direction", "direction": direction, "seat": seat})
+
+
+func _release_direction(seat: int) -> void:
+	engine.handle_input({"type": "release", "seat": seat})
+
+
+func _handle_continuous_events(events: Array) -> void:
+	for event in events:
+		match str(event.get("type", "")):
+			"key", "star", "checkpoint", "door":
+				SfxMap.play(&"success")
+			"patrol":
+				SfxMap.play(&"error")
+				show_toast(str(engine.state.get("reason", "回到最近检查点")), 1.4)
+			"blocked":
+				SfxMap.play(&"cancel")
 
 
 func _hint() -> void:
@@ -515,10 +537,10 @@ func show_help() -> void:
 		_open_pause_tools()
 	Speech.stop()
 	var lines := [
-		"点右侧方向键、点小探险家旁边的格子，或在地图上滑动，每次走一格。",
+		"按住方向键连续走，接近拐角时可提前换方向；松开方向键就停止继续移动。",
 		"先找小钥匙，再走到同色小门；门打开后会一直保持打开。",
 		"经过小旗会记住检查点。巡逻小灯按固定路线走，被它碰到就回到检查点，钥匙和星徽不会丢。",
-		"双人探路时，伙伴可以点一次“伙伴指路”，用作者路线标明下一格，再一起到达终点。",
+		"双人探路时，两位角色各自持续移动；伙伴可以点一次“伙伴指路”，再一起到达终点。",
 		"收齐钥匙和要求的星徽，再走到终点。离开本局后，下一次会从新的探险开始。",
 	]
 	var body := VBoxContainer.new()
@@ -547,8 +569,8 @@ func begin_lesson(force: bool = false) -> void:
 		_open_pause_tools()
 	lesson_texts = [
 		"先看整张迷宫，找到小钥匙、对应的小门和沿路星徽。",
-		"每次走一格；经过小旗会记住检查点，巡逻小灯只按固定路线来回走。",
-		"双人模式完成一次伙伴指路，再收齐钥匙和星徽走到终点。",
+		"按住方向连续走，接近拐角时提前输入；经过小旗会记住检查点，巡逻小灯只按固定路线走。",
+		"双人模式各自操作一位角色，完成一次伙伴指路，再收齐钥匙和星徽走到终点。",
 	]
 	_lesson_icons = ["game", "save", "search"]
 	_show_lesson_page(0)
@@ -559,7 +581,7 @@ func _show_rules() -> void:
 		"迷宫是固定网格，没有倒计时，也没有会自己找路的角色。",
 		"小钥匙按 keyId 打开对应小门；门开后保持打开，钥匙也留在背包。",
 		"巡逻小灯只沿作者写好的路线按周期移动，不追逐、不寻路。被碰到会回到最近检查点，不会丢钥匙或星徽。",
-		"双人轮流走一格；伙伴可以完成一次安全指引，用作者路线标出下一格。指引是终点前的固定合作目标。",
+		"双人各自持续操作角色，共用钥匙和星徽；伙伴可完成一次安全指引，标出下一格。",
 		"三星：不看提示、没被巡逻送回，并在标准步数内完成。",
 	]
 	var body := VBoxContainer.new()
@@ -589,8 +611,10 @@ func _record_completion_if_needed() -> bool:
 		return false
 	if bool(engine.state.get("reported", false)):
 		return false
-	engine.state.reported = true
-	return true
+	var summary := engine.result()
+	var saved := SaveStore.complete_level("seat_1", game_id, level_id, int(summary.get("stars", 0)), mode_id, int(summary.get("moves", 0)))
+	engine.state.reported = saved
+	return saved
 
 
 func _show_result() -> void:

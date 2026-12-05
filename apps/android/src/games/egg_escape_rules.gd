@@ -4,10 +4,13 @@ extends GameSession
 # 4399《茶叶蛋大冒险》https://www.4399.com/flash/226200.htm 只用于研究
 # 轻平台机关、收集和手动下一关的节奏。
 # 本项目使用圆蛋角色、原创房间和自绘机关；物理参照 godot-demo-projects（MIT）。
-const VERSION := 1
+const VERSION := 2
 const LOGIC_HZ := 120
 const LOGIC_STEP := 1.0 / float(LOGIC_HZ)
 const MAX_FRAME_STEPS := 18
+const COYOTE_SECONDS := 0.11
+const JUMP_BUFFER_SECONDS := 0.14
+const COLLISION_EPSILON := 0.0005
 
 var config: Dictionary = {}
 var levels: Array = []
@@ -58,6 +61,9 @@ func create_session(context: Dictionary) -> Dictionary:
 		"events": [],
 		"levels": levels,
 		"config": config,
+		"switches": {},
+		"gatesOpen": {},
+		"roomTime": 0.0,
 	}, true)
 	_start_level(0)
 	return state
@@ -69,17 +75,18 @@ func handle_input(action: Dictionary) -> Dictionary:
 	match str(action.get("type", "")):
 		"axis":
 			state.axis = clampf(float(action.get("axis", 0.0)), -1.0, 1.0)
+			state.facing = signf(float(state.axis)) if not is_zero_approx(float(state.axis)) else float(state.get("facing", 1.0))
 			return {"ok": true, "changed": not is_zero_approx(float(state.axis))}
 		"jump":
-			var player: Dictionary = state.get("player", {})
-			if bool(player.get("grounded", false)):
-				player.vy = -float(config.get("jumpSpeed", 1.06))
-				player.grounded = false
-				_add_event({"type": "jump", "x": float(player.x), "y": float(player.y)})
-			else:
-				player.jumpBuffer = 0.12
-			state.player = player
+			_jump()
 			return {"ok": true, "changed": true}
+		"jump_release":
+			state.player.jumpHeld = false
+			if float(state.player.get("vy", 0.0)) < -0.38:
+				state.player.vy = float(state.player.vy) * 0.44
+			return {"ok":true, "changed":true}
+		"interact":
+			return _interact()
 		"restart_room":
 			_start_level(int(state.get("levelIndex", 0)))
 			return {"ok": true, "changed": true}
@@ -102,32 +109,30 @@ func tick(delta: float) -> bool:
 
 func _step(delta: float) -> void:
 	state.elapsed = float(state.get("elapsed", 0.0)) + delta
+	state.roomTime = float(state.get("roomTime", 0.0)) + delta
 	state.springCooldown = maxf(0.0, float(state.get("springCooldown", 0.0)) - delta)
+	_update_switches()
+	_carry_player(state.player, _platforms_for_frame())
 	var player: Dictionary = state.get("player", {})
-	player.x = clampf(float(player.get("x", 0.1)) + float(state.get("axis", 0.0)) * float(config.get("moveSpeed", 0.30)) * delta, 0.035, 0.965)
-	player.vy = float(player.get("vy", 0.0)) + float(config.get("gravity", 1.9)) * delta
-	var previous_y := float(player.get("y", 0.82))
-	player.y = previous_y + float(player.vy) * delta
-	player.grounded = false
-	for raw in _platforms_for_frame():
-		if not raw is Dictionary:
-			continue
-		var platform: Dictionary = raw
-		var left := float(platform.get("x", 0.0))
-		var right := left + float(platform.get("w", 0.0))
-		var top := float(platform.get("y", 0.88))
-		if float(player.vy) >= 0.0 and previous_y <= top + 0.004 and float(player.y) >= top and float(player.x) >= left and float(player.x) <= right:
-			player.y = top
-			player.vy = 0.0
-			player.grounded = true
-			player.support = str(platform.get("id", "platform"))
-			break
+	var axis := float(state.get("axis", 0.0))
+	var acceleration := float(config.get("groundAcceleration", 3.8)) if bool(player.get("grounded", false)) else float(config.get("airAcceleration", 2.1))
+	var friction := float(config.get("rollingFriction", 2.8))
+	player.vx = move_toward(float(player.get("vx", 0.0)), axis * float(config.get("moveSpeed", 0.30)), (acceleration if not is_zero_approx(axis) else friction) * delta)
+	player.roll = float(player.get("roll", 0.0)) + float(player.get("vx", 0.0)) * delta / maxf(0.02, float(config.get("bodyWidth", 0.05)) * 0.5)
+	player.coyote = COYOTE_SECONDS if bool(player.get("grounded", false)) else maxf(0.0, float(player.get("coyote", 0.0)) - delta)
 	player.jumpBuffer = maxf(0.0, float(player.get("jumpBuffer", 0.0)) - delta)
-	if float(player.get("jumpBuffer", 0.0)) > 0.0 and bool(player.get("grounded", false)):
-		player.vy = -float(config.get("jumpSpeed", 1.06))
-		player.grounded = false
-		player.jumpBuffer = 0.0
-		_add_event({"type": "jump", "x": float(player.x), "y": float(player.y)})
+	if float(player.get("jumpBuffer", 0.0)) > 0.0 and (bool(player.get("grounded", false)) or float(player.get("coyote", 0.0)) > 0.0):
+		_jump()
+		player = state.player
+	_move_horizontally(player, delta)
+	var was_grounded := bool(player.get("grounded", false))
+	var gravity := float(config.get("gravity", 1.9))
+	if bool(player.get("jumpHeld", false)) and float(player.get("vy", 0.0)) < 0.0:
+		gravity *= 0.60
+	elif float(player.get("vy", 0.0)) > 0.0:
+		gravity *= 1.42
+	player.vy = minf(2.1, float(player.get("vy", 0.0)) + gravity * delta)
+	_move_vertically(player, delta, was_grounded)
 	state.player = player
 	if _spring_hit(player):
 		player = state.player
@@ -136,6 +141,140 @@ func _step(delta: float) -> void:
 		return
 	_collect_coins()
 	_check_exit()
+	return
+
+
+func _jump() -> void:
+	var player: Dictionary = state.get("player", {})
+	if bool(player.get("grounded", false)) or float(player.get("coyote", 0.0)) > 0.0:
+		player.vy = -float(config.get("jumpSpeed", 1.06))
+		player.grounded = false
+		player.support = ""
+		player.coyote = 0.0
+		player.jumpHeld = true
+		player.jumpBuffer = 0.0
+		_add_event({"type":"jump", "x":float(player.x), "y":float(player.y)})
+	else:
+		player.jumpBuffer = JUMP_BUFFER_SECONDS
+	state.player = player
+
+
+func _body_rect(player: Dictionary) -> Rect2:
+	var width := float(config.get("bodyWidth", 0.05))
+	var height := float(config.get("bodyHeight", 0.09))
+	return Rect2(float(player.get("x", 0.1)) - width * 0.5, float(player.get("y", 0.82)) - height, width, height)
+
+
+func _platform_rect(platform: Dictionary) -> Rect2:
+	return Rect2(float(platform.get("x", 0.0)), float(platform.get("y", 0.88)), float(platform.get("w", 0.1)), float(platform.get("h", 0.035)))
+
+
+func _move_horizontally(player: Dictionary, delta: float) -> void:
+	var body := _body_rect(player)
+	var previous_x := float(player.get("x", 0.1))
+	var next_x := clampf(previous_x + float(player.get("vx", 0.0)) * delta, float(config.get("bodyWidth", 0.05)) * 0.5, 1.0 - float(config.get("bodyWidth", 0.05)) * 0.5)
+	for raw in _platforms_for_frame():
+		if not raw is Dictionary or bool(raw.get("oneWay", false)):
+			continue
+		var rect := _platform_rect(raw)
+		if body.position.y >= rect.end.y - COLLISION_EPSILON or body.end.y <= rect.position.y + COLLISION_EPSILON:
+			continue
+		var left := rect.position.x - body.size.x * 0.5
+		var right := rect.end.x + body.size.x * 0.5
+		if previous_x <= left + COLLISION_EPSILON and next_x > left:
+			next_x = left
+			player.vx = 0.0
+			_add_event({"type":"bump", "x":next_x, "y":float(player.y)})
+		elif previous_x >= right - COLLISION_EPSILON and next_x < right:
+			next_x = right
+			player.vx = 0.0
+	player.x = next_x
+
+
+func _move_vertically(player: Dictionary, delta: float, was_grounded: bool) -> void:
+	var body := _body_rect(player)
+	var old_foot := float(player.get("y", 0.82))
+	var old_top := old_foot - body.size.y
+	var next_foot := old_foot + float(player.get("vy", 0.0)) * delta
+	var landing := INF
+	var ceiling := -INF
+	var support := ""
+	for raw in _platforms_for_frame():
+		if not raw is Dictionary:
+			continue
+		var rect := _platform_rect(raw)
+		if float(player.x) + body.size.x * 0.5 <= rect.position.x + COLLISION_EPSILON or float(player.x) - body.size.x * 0.5 >= rect.end.x - COLLISION_EPSILON:
+			continue
+		if float(player.vy) >= 0.0 and old_foot <= rect.position.y + COLLISION_EPSILON and next_foot >= rect.position.y:
+			if rect.position.y < landing:
+				landing = rect.position.y
+				support = str(raw.get("id", "platform"))
+		elif not bool(raw.get("oneWay", false)) and float(player.vy) < 0.0 and old_top >= rect.end.y - COLLISION_EPSILON and next_foot - body.size.y <= rect.end.y:
+			ceiling = maxf(ceiling, rect.end.y + body.size.y)
+	if landing < INF:
+		player.y = landing
+		player.vy = 0.0
+		player.grounded = true
+		player.support = support
+		if not was_grounded:
+			_add_event({"type":"land", "x":float(player.x), "y":float(player.y)})
+	elif ceiling > -INF:
+		player.y = ceiling
+		player.vy = 0.0
+		player.grounded = false
+		player.jumpHeld = false
+		_add_event({"type":"bump", "x":float(player.x), "y":old_top})
+	else:
+		player.y = next_foot
+		player.grounded = false
+		player.support = ""
+
+
+func _carry_player(player: Dictionary, platforms: Array) -> void:
+	var support := str(player.get("support", ""))
+	if support.is_empty() or not bool(player.get("grounded", false)):
+		return
+	for platform in platforms:
+		if str(platform.get("id", "")) == support and (platform.has("previousX") or platform.has("previousY")):
+			player.x = float(player.get("x", 0.1)) + float(platform.get("x", 0.0)) - float(platform.get("previousX", platform.get("x", 0.0)))
+			player.y = float(player.get("y", 0.8)) + float(platform.get("y", 0.0)) - float(platform.get("previousY", platform.get("y", 0.0)))
+			return
+
+
+func _update_switches() -> void:
+	var switches: Dictionary = state.get("switches", {})
+	var gates: Dictionary = state.get("gatesOpen", {})
+	for raw in _level().get("switches", []):
+		if not raw is Dictionary:
+			continue
+		var id := str(raw.get("id", ""))
+		var previous := bool(switches.get(id, false))
+		var active := previous
+		if str(raw.get("kind", "plate")) == "plate":
+			active = _body_rect(state.get("player", {})).intersects(_platform_rect(raw))
+		switches[id] = active
+		if active != previous:
+			_add_event({"type":"switch", "id":id, "active":active, "x":float(raw.get("x", 0.0)), "y":float(raw.get("y", 0.8))})
+		for gate_id in raw.get("gates", []):
+			gates[str(gate_id)] = active
+	state.switches = switches
+	state.gatesOpen = gates
+
+
+func _interact() -> Dictionary:
+	var player: Dictionary = state.get("player", {})
+	for raw in _level().get("switches", []):
+		if not raw is Dictionary or str(raw.get("kind", "plate")) != "lever":
+			continue
+		if absf(float(player.get("x", 0.0)) - float(raw.get("x", 0.0))) <= 0.085 and absf(float(player.get("y", 0.0)) - float(raw.get("y", 0.8))) <= 0.15:
+			var switches: Dictionary = state.get("switches", {})
+			switches[str(raw.id)] = not bool(switches.get(str(raw.id), false))
+			state.switches = switches
+			for gate_id in raw.get("gates", []):
+				state.gatesOpen[str(gate_id)] = bool(switches[str(raw.id)])
+			_add_event({"type":"switch", "id":str(raw.id), "active":bool(switches[str(raw.id)]), "x":float(raw.x), "y":float(raw.y)})
+			return {"ok":true, "changed":true}
+	return {"ok":false, "changed":false, "message":"靠近拉杆再互动"}
 
 
 func _spring_hit(player: Dictionary) -> bool:
@@ -159,11 +298,11 @@ func _spring_hit(player: Dictionary) -> bool:
 
 
 func _hazard_hit(player: Dictionary) -> bool:
-	var center := Vector2(float(player.get("x", 0.0)), float(player.get("y", 0.0)) - float(config.get("bodyHeight", 0.09)) * 0.45)
+	var body := _body_rect(player).grow(-0.004)
 	for raw in _level().get("hazards", []):
 		if raw is Dictionary:
 			var hazard: Dictionary = raw
-			if Rect2(float(hazard.get("x", 0.0)), float(hazard.get("y", 0.8)), float(hazard.get("w", 0.1)), float(hazard.get("h", 0.05))).has_point(center):
+			if Rect2(float(hazard.get("x", 0.0)), float(hazard.get("y", 0.8)), float(hazard.get("w", 0.1)), float(hazard.get("h", 0.05))).intersects(body):
 				return true
 	return false
 
@@ -173,7 +312,7 @@ func _platforms_for_frame() -> Array:
 	for raw in _level().get("platforms", []):
 		if raw is Dictionary:
 			result.append(raw)
-	var gear_phase := float(state.get("elapsed", 0.0))
+	var gear_phase := float(state.get("roomTime", 0.0))
 	for raw in _level().get("gears", []):
 		if not raw is Dictionary:
 			continue
@@ -185,8 +324,17 @@ func _platforms_for_frame() -> Array:
 			gear.y = float(gear.get("y", 0.5)) + offset
 		gear.w = float(gear.get("w", 0.12))
 		gear.h = 0.035
-		gear.id = "gear"
+		gear.id = "gear-%s" % str(raw.get("id", result.size()))
+		var phase_speed := float(gear.get("speed", 1.0))
+		var previous_offset := sin((gear_phase - LOGIC_STEP) * phase_speed) * float(gear.get("range", 0.1))
+		gear.previousX = float(raw.get("x", 0.4)) + (offset if str(gear.get("axis", "x")) == "x" else previous_offset)
+		gear.previousY = float(raw.get("y", 0.5)) + (previous_offset if str(gear.get("axis", "x")) == "x" else offset)
 		result.append(gear)
+	for raw in _level().get("gates", []):
+		if raw is Dictionary and not bool(state.get("gatesOpen", {}).get(str(raw.get("id", "")), false)):
+			var gate: Dictionary = raw.duplicate(true)
+			gate.id = "gate-%s" % str(raw.get("id", ""))
+			result.append(gate)
 	return result
 
 
@@ -241,6 +389,7 @@ func _drop_player() -> void:
 		"grounded": true,
 		"jumpBuffer": 0.0,
 		"support": "",
+		"vx": 0.0, "roll": 0.0, "coyote": COYOTE_SECONDS, "jumpHeld": false,
 	}
 	state.axis = 0.0
 
@@ -261,6 +410,7 @@ func _start_level(index: int) -> void:
 		"grounded": true,
 		"jumpBuffer": 0.0,
 		"support": "",
+		"vx": 0.0, "roll": 0.0, "coyote": COYOTE_SECONDS, "jumpHeld": false,
 	}
 	var coins: Array = []
 	for raw in level.get("coins", []):
@@ -269,6 +419,11 @@ func _start_level(index: int) -> void:
 			coin.taken = false
 			coins.append(coin)
 	state.coinsRuntime = coins
+	state.switches = {}
+	state.gatesOpen = {}
+	state.roomTime = 0.0
+	for platform_index in (state.level.get("platforms", []) as Array).size():
+		state.level.platforms[platform_index].id = "platform-%s" % platform_index
 	_add_event({"type": "room_start", "room": safe_index + 1})
 
 
@@ -319,6 +474,9 @@ func restore(value: Dictionary) -> bool:
 		return false
 	levels = value.get("levels", []) if value.get("levels") is Array else levels
 	config = value.get("config", {}) if value.get("config") is Dictionary else config
+	for key in ["vx", "roll", "coyote", "jumpHeld"]:
+		if not state.player.has(key):
+			state.player[key] = false if key == "jumpHeld" else 0.0
 	var saved_accumulator: Variant = value.get("physicsAccumulator", 0.0)
 	_accumulator = clampf(
 		float(saved_accumulator) if saved_accumulator is int or saved_accumulator is float else 0.0,

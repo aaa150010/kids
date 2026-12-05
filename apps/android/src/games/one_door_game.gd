@@ -75,7 +75,7 @@ func _build_ui() -> void:
 	var restart_room := PlaygroundUI.semantic_icon_button("restart", "重开机关房", accent, func(): _on_field_action({"type": "restart_room"}), "soft", 17)
 	restart_room.custom_minimum_size = Vector2(170, 50)
 	tools.add_child(restart_room)
-	tools.add_child(PlaygroundUI.chip("尖刺亮红色时停下 · 检查点会亮绿灯", accent))
+	tools.add_child(PlaygroundUI.chip("按住左右移动 · 点跳跃 · 踩压板开门 · 检查点回位", accent))
 	set_game_tools(tools)
 
 
@@ -174,7 +174,7 @@ func show_help() -> void:
 	var lines := [
 		"每间机关房只有一扇门，所有人到达门口就能进入下一间。",
 		"红色尖刺亮起时不能走进去，等它熄灭再移动。",
-		"绿色小旗是检查点，碰到尖刺会回到最近的检查点，不会突然出现看不见的陷阱。",
+		"绿色小旗是检查点，碰到尖刺会回到最近的检查点；机关都有可见预警。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 12)

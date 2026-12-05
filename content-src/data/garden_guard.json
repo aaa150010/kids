@@ -9,7 +9,7 @@
     {"id": "pea_sprout","name": "青豆芽","cost": 100,"cooldown": 4.6,"hp": 105,"kind": "shooter","damage": 20,"interval": 1.25,"projectileSpeed": 4.8,"shots": 1,"color": "#68a94b","soft": "#dff0c9","shape": "pea","description": "向前方的小妖吐出青豆。"},
     {"id": "ice_bean","name": "冰豆苗","cost": 175,"cooldown": 7.0,"hp": 105,"kind": "shooter","damage": 16,"interval": 1.4,"projectileSpeed": 4.4,"shots": 1,"slow": 3.0,"color": "#75b7d7","soft": "#e2f5fb","shape": "ice","description": "青豆带着寒气，让小妖慢下来。"},
     {"id": "wall_root","name": "坚果根","cost": 50,"cooldown": 10.0,"hp": 520,"kind": "wall","color": "#9d6b43","soft": "#f1dec8","shape": "nut","description": "厚厚的外壳能挡住啃咬。"},
-    {"id": "twin_pea","name": "双生豆","cost": 200,"cooldown": 9.0,"hp": 110,"kind": "shooter","damage": 20,"interval": 1.35,"projectileSpeed": 5.0,"shots": 2,"shotGap": 0.12,"color": "#3f8f50","soft": "#d8f0d9","shape": "twin","description": "一次吐出两颗青豆。"},
+    {"id": "twin_pea","name": "双生豆","cost": 200,"cooldown": 9.0,"hp": 110,"kind": "shooter","damage": 20,"interval": 1.35,"projectileSpeed": 5.0,"shots": 2,"shotGap": 0.12,"color": "#3f8f50","soft": "#d8f0d9","shape": "twin","description": "一次吐出两颗青豆，连续命中可敲碎石盔。"},
     {"id": "fire_pepper","name": "火椒侠","cost": 125,"cooldown": 16.0,"hp": 110,"kind": "row_bomb","damage": 1000,"fuse": 0.55,"color": "#c9573b","soft": "#ffe2d0","shape": "pepper","description": "点燃整条小路，清掉一行小妖。"},
     {"id": "peach_bomb","name": "仙桃爆","cost": 150,"cooldown": 20.0,"hp": 120,"kind": "burst","damage": 1400,"radius": 1,"fuse": 0.65,"color": "#d56c74","soft": "#ffe0e5","shape": "peach","description": "炸开周围九格，适合救急。"}
   ],

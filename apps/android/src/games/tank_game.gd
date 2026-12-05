@@ -8,7 +8,7 @@ const FALLBACK_SOFT := "#e3e8ef"
 const BAND_LABELS := {"easy": "轻松", "normal": "标准", "challenge": "挑战"}
 const BAND_NOTES := {"easy": "入门练习", "normal": "标准挑战", "challenge": "高手挑战"}
 const TANK_RULES_SCRIPT := preload("res://src/games/tank_rules.gd")
-const TANK_VERSION := 2
+const TANK_VERSION := 3
 
 var engine = TANK_RULES_SCRIPT.new()
 var field
@@ -172,7 +172,7 @@ func _show_map() -> void:
 	browser.configure(entries, {
 		"accent": accent,
 		"title": "坦克小卫士训练场",
-		"subtitle": "守住基地，打退固定路线的敌车。砖墙可以打穿，钢墙不行。",
+		"subtitle": "侦察车会寻找通向基地的路线，守卫车会瞄准同一直线上的伙伴。",
 	})
 	browser.entry_selected.connect(func(number: Variant): _choose_level(int(number)))
 	content_root.add_child(browser)
@@ -498,7 +498,8 @@ func show_help() -> void:
 	var lines := [
 		"点方向键或按住它让坦克沿通道移动，炮口会朝最后按下的方向。",
 		"点开火键打出泡泡弹。泡泡弹能打坏砖墙、击退敌车，但钢墙和小河过不去。",
-		"敌车只沿关卡写好的固定路线和开火节拍前进，不会读取你的位置或追着你跑。",
+		"敌车沿可通行网格寻找基地；守卫车只瞄准同一直线上且中间没有遮挡的伙伴。",
+		"双人各控一辆坦克：一人压制和打断瞄准，另一人开路、拿补给和守住基地。",
 		"守住下方基地并清空全部敌车波次就过关；基地被打中或自己盾破都会损失评价。",
 	]
 	var body := VBoxContainer.new()
@@ -525,7 +526,7 @@ func _show_rules() -> void:
 	var lines := [
 		"坦克沿上下左右移动，地图边缘、钢墙、砖墙和小河会阻挡履带。",
 		"泡泡弹可以打碎砖墙、命中敌车；钢墙能挡住泡泡弹，水面和草地可以让泡泡弹飞过。",
-		"敌车从固定出生点按预置路线前进，并按固定节拍开火；没有任何敌车读取玩家位置。",
+		"敌车从固定出生点出发，确定性地寻找通路；瞄准亮起时及时躲开或开火打断。",
 		"下方基地被任何敌方泡泡弹命中就会失败。三格泡泡盾破后回到最近安全点。",
 		"双人合作时，两位玩家各用左右操作坞，共享基地、波次和拾取进度。",
 	]
