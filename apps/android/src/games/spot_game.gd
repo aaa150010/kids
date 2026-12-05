@@ -215,6 +215,7 @@ func _build_scene() -> void:
 	board = SpotBoard.new()
 	board.accent = accent
 	board.player_index = 0
+	board.player_index = 0
 	board.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	board.point_tapped.connect(_tap)

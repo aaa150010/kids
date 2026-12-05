@@ -1,7 +1,7 @@
 class_name SpotBoard
 extends Control
 
-signal point_tapped(position: Vector2, touch_radius: float, side: String)
+signal point_tapped(position: Vector2, touch_radius: float, side: String, player_index: int)
 var player_index := 0
 
 var scene: Dictionary = {}
