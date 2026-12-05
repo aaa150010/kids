@@ -216,7 +216,7 @@ func _cell(position: int) -> void:
 	_refresh(event != "select")
 	if engine.state.phase == "finished":
 		_schedule_result()
-	elif game_id == "gomoku" and mode_id != "puzzle" and players.size() == 1 and int(engine.state.get("turn", 0)) == 1:
+	elif game_id in ["gomoku", "jungle"] and mode_id != "puzzle" and players.size() == 1 and int(engine.state.get("turn", 0)) == 1:
 		_take_computer_turn()
 
 # 非法选择/非法走法：让该棋子左右抖一下，给出即时视觉反馈
@@ -252,6 +252,11 @@ func _take_computer_turn() -> void:
 	var action: Dictionary = engine.computer_move()
 	if action.is_empty():
 		return
+	if action.has("then"):
+		var select_result := engine.handle_input(action)
+		if not bool(select_result.get("ok", false)):
+			return
+		action = action.get("then", {})
 	var result := engine.handle_input(action)
 	if bool(result.get("ok", false)):
 		SfxMap.play(&"move")

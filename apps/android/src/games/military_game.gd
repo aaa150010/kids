@@ -243,6 +243,25 @@ func _cell(position: int) -> void:
 		show_toast("这一步还没夺旗，可以撤回再试。")
 	if engine.state.phase == "finished":
 		_schedule_result()
+	elif mode_id == "classic" and players.size() == 1 and int(engine.state.get("turn", 0)) == 1:
+		_take_computer_turn()
+
+
+func _take_computer_turn() -> void:
+	var action: Dictionary = engine.computer_move()
+	if action.is_empty():
+		return
+	var select_result := engine.handle_input(action)
+	if not bool(select_result.get("ok", false)):
+		return
+	var move_result := engine.handle_input(action.get("then", {}))
+	if bool(move_result.get("ok", false)):
+		SfxMap.play(&"move")
+		FeedbackKit.haptic(7)
+		_save("电脑军棋应手")
+		_refresh(true)
+		if engine.state.phase == "finished":
+			_schedule_result()
 
 
 func _battle_text(battle: Dictionary) -> String:

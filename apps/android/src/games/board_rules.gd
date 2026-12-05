@@ -431,7 +431,11 @@ func winning_line(position: int) -> Array:
 
 
 func computer_move() -> Dictionary:
-	if str(state.get("gameId", "")) != "gomoku" or str(state.get("phase", "")) != "playing":
+	if str(state.get("phase", "")) != "playing":
+		return {}
+	if str(state.get("gameId", "")) == "jungle":
+		return _jungle_computer_move()
+	if str(state.get("gameId", "")) != "gomoku":
 		return {}
 	var side := int(state.get("turn", 0))
 	var best := -1
@@ -448,6 +452,29 @@ func computer_move() -> Dictionary:
 	if best < 0:
 		return {}
 	return {"type": "move", "to": best}
+
+
+func _jungle_computer_move() -> Dictionary:
+	var side := int(state.get("turn", 0))
+	var best := {}
+	var best_score := -INF
+	for piece in state.get("pieces", []):
+		if not piece is Dictionary or int(piece.get("side", -1)) != side:
+			continue
+		var origin := int(piece.get("position", -1))
+		for destination in legal_moves(piece):
+			var target := piece_at(int(destination))
+			var score := 10.0
+			if not target.is_empty():
+				score += 80.0 + float(ANIMALS.get(str(target.get("kind", "")), 0)) * 6.0
+			if int(destination) == DENS[1 - side]:
+				score += 100000.0
+			var enemy_den_distance := absi(int(destination) % 7 - DENS[1 - side] % 7) + absi(int(destination) / 7 - int(DENS[1 - side] / 7))
+			score += maxf(0.0, 18.0 - float(enemy_den_distance)) * 2.0
+			if score > best_score:
+				best_score = score
+				best = {"type": "select", "position": origin, "then": {"type": "move", "to": int(destination)}}
+	return best
 
 
 func _gomoku_position_score(position: int, side: int) -> float:

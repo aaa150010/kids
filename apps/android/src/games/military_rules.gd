@@ -705,6 +705,53 @@ func current_player() -> int:
 	return int(state.get("turn", 0))
 
 
+func computer_move() -> Dictionary:
+	if str(state.get("modeId", "")) != "classic" or str(state.get("phase", "")) != "playing":
+		return {}
+	var side := int(state.get("turn", 0))
+	var best := {}
+	var best_score := -INF
+	for piece in state.get("pieces", []):
+		if not piece is Dictionary or int(piece.get("side", -1)) != side:
+			continue
+		var origin := int(piece.get("position", -1))
+		for destination in _movement_targets(origin):
+			var target := piece_at(int(destination))
+			var score := 10.0
+			if not target.is_empty():
+				var battle := _resolve_combat(piece, target)
+				match battle:
+					"capture":
+						score += 120.0 + _piece_value(str(target.get("kind", "")))
+					"both":
+						score += _piece_value(str(target.get("kind", ""))) - _piece_value(str(piece.get("kind", "")))
+					"attacker":
+						score -= 80.0
+					"defender":
+						score += 30.0
+			if str(target.get("kind", "")) == "flag":
+				score += 100000.0
+			if score > best_score:
+				best_score = score
+				best = {"type": "select", "position": origin, "then": {"type": "move", "to": int(destination)}}
+	return best
+
+
+func _piece_value(kind: String) -> float:
+	return {
+		"flag": 10000.0,
+		"bomb": 180.0,
+		"mine": 160.0,
+		"engineer": 150.0,
+		"general": 400.0,
+		"colonel": 300.0,
+		"major": 250.0,
+		"captain": 220.0,
+		"lieutenant": 200.0,
+		"sergeant": 180.0,
+	}.get(kind, 100.0)
+
+
 func side_name(side: int) -> String:
 	return "红方" if side == 0 else "蓝方"
 
