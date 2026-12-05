@@ -51,6 +51,28 @@ const SHAPES := {
 }
 const LINE_SCORES := [0, 100, 300, 500, 800]
 const MAX_ACTIVE := 1
+const SRS_KICKS := {
+	"JLSTZ": {
+		"0>1": [Vector2i(0, 0), Vector2i(-1, 0), Vector2i(-1, 1), Vector2i(0, -2), Vector2i(-1, -2)],
+		"1>0": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, -1), Vector2i(0, 2), Vector2i(1, 2)],
+		"1>2": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, -1), Vector2i(0, 2), Vector2i(1, 2)],
+		"2>1": [Vector2i(0, 0), Vector2i(-1, 0), Vector2i(-1, 1), Vector2i(0, -2), Vector2i(-1, -2)],
+		"2>3": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, -2), Vector2i(1, -2)],
+		"3>2": [Vector2i(0, 0), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, 2), Vector2i(-1, 2)],
+		"3>0": [Vector2i(0, 0), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, 2), Vector2i(-1, 2)],
+		"0>3": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, -2), Vector2i(1, -2)],
+	},
+	"I": {
+		"0>1": [Vector2i(0, 0), Vector2i(-2, 0), Vector2i(1, 0), Vector2i(-2, -1), Vector2i(1, 2)],
+		"1>0": [Vector2i(0, 0), Vector2i(2, 0), Vector2i(-1, 0), Vector2i(2, 1), Vector2i(-1, -2)],
+		"1>2": [Vector2i(0, 0), Vector2i(-1, 0), Vector2i(2, 0), Vector2i(-1, -2), Vector2i(2, 1)],
+		"2>1": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(-2, 0), Vector2i(1, 2), Vector2i(-2, -1)],
+		"2>3": [Vector2i(0, 0), Vector2i(2, 0), Vector2i(-1, 0), Vector2i(2, 1), Vector2i(-1, -2)],
+		"3>2": [Vector2i(0, 0), Vector2i(-2, 0), Vector2i(1, 0), Vector2i(-2, -1), Vector2i(1, 2)],
+		"3>0": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(-2, 0), Vector2i(1, 2), Vector2i(-2, -1)],
+		"0>3": [Vector2i(0, 0), Vector2i(-1, 0), Vector2i(2, 0), Vector2i(-1, -2), Vector2i(2, 1)],
+	},
+}
 
 var config: Dictionary = {}
 var _drop_accum := 0.0
@@ -173,10 +195,16 @@ func rotate_piece(steps: int = 1) -> Dictionary:
 	var kind := str(active.get("kind", ""))
 	var rotation_count := _rotation_count(kind)
 	var rotation := posmod(int(active.get("rotation", 0)) + steps, rotation_count)
-	for kick in [0, -1, 1, -2, 2]:
-		if not _collides(kind, rotation, int(active.get("x", 0)) + int(kick), int(active.get("y", 0))):
+	var kick_key := "%s>%s" % [int(active.get("rotation", 0)), rotation]
+	var kick_family := "I" if kind == "I" else "JLSTZ"
+	var kicks: Array = SRS_KICKS[kick_family].get(kick_key, [Vector2i.ZERO])
+	for kick in kicks:
+		var target_x := int(active.get("x", 0)) + int(kick.x)
+		var target_y := int(active.get("y", 0)) - int(kick.y)
+		if not _collides(kind, rotation, target_x, target_y):
 			active.rotation = rotation
-			active.x = int(active.get("x", 0)) + int(kick)
+			active.x = target_x
+			active.y = target_y
 			state.active = active
 			_reset_lock_delay()
 			return {"ok": true, "changed": true, "event": "rotate", "rotation": rotation}
