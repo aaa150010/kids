@@ -147,11 +147,11 @@ func _map_entries(levels: Array) -> Array:
 
 
 func _level_unlocked(number: int) -> bool:
-	return number >= 1 and number <= _level_count()
+	return number >= 1 and number <= _level_count() and SaveStore.level_available(game_id, number, mode_id)
 
 
 func _level_stars(number: int) -> int:
-	return 0
+	return SaveStore.level_rating(game_id, number, mode_id)
 
 
 func _can_resume_level(number: int) -> bool:
@@ -519,8 +519,10 @@ func _show_result() -> void:
 func _record_completion_if_needed() -> bool:
 	if engine.state.is_empty() or str(engine.state.get("phase", "")) != "finished":
 		return false
-	engine.state.reported = true
-	return true
+	var summary := engine.result()
+	var saved := SaveStore.complete_level("seat_1", game_id, level_id, int(summary.get("stars", 0)), mode_id, int(summary.get("score", 0)))
+	engine.state.reported = saved
+	return saved
 
 
 func _save(_note: String = "实时自动保存电路进度", _resume: bool = true) -> void:

@@ -97,11 +97,11 @@ func _level(number: int = -1) -> Dictionary:
 
 
 func _unlocked(number: int) -> bool:
-	return number >= 1 and number <= _mode_levels().size()
+	return number >= 1 and number <= _mode_levels().size() and SaveStore.level_available(game_id, number, mode_id)
 
 
 func _stars_for(number: int) -> int:
-	return 0
+	return SaveStore.level_rating(game_id, number, mode_id)
 
 
 func _can_resume_level(number: int) -> bool:
@@ -556,8 +556,10 @@ func show_game_rules() -> void:
 func _record_completion_if_needed() -> bool:
 	if engine.state.is_empty() or str(engine.state.get("phase", "")) != "finished":
 		return false
-	engine.state.reported = true
-	return true
+	var summary := engine.result()
+	var saved := SaveStore.complete_level("seat_1", game_id, level_id, int(summary.get("stars", 0)), mode_id, int(summary.get("moves", 0)))
+	engine.state.reported = saved
+	return saved
 
 
 func _show_result() -> void:
@@ -623,7 +625,7 @@ func _show_result() -> void:
 				_close_all_game_dialogs()
 				back_requested.emit(),
 		})
-	open_modal("仓库整理完成", body, actions, "成绩只保留在本局", false)
+	open_modal("仓库整理完成", body, actions, "完成记录已保存" if bool(engine.state.get("reported", false)) else "记录暂未保存，可再试一次", false)
 	SfxMap.play(&"win")
 	FeedbackKit.haptic(14)
 	var spoken := str(level.get("explanation", "所有木箱都送到圆点了。"))

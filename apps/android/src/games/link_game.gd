@@ -210,8 +210,8 @@ func _show_result() -> void:
 	var score := int(engine.state.get("score", 0))
 	var previous := _best_score()
 	if not primary_id.is_empty() and not bool(engine.state.get("reported", false)):
-		engine.state.reported = true
-		SaveStore.record_outcome(primary_id, game_id, "played", score, 0, 0, {}, str(engine.state.get("sessionId", "link")))
+		var saved := SaveStore.record_outcome(primary_id, game_id, "played", score, 0, 0, {}, str(engine.state.get("sessionId", "link")))
+		engine.state.reported = saved
 		_save("图案连连看结算", false)
 	var best := maxi(previous, score)
 	var content := VBoxContainer.new()
@@ -229,7 +229,7 @@ func _show_result() -> void:
 	open_modal("图案连连看收工", content, [
 		{"text": "再玩一局", "icon": "restart", "kind": "soft", "callback": func(): _close_top_modal(); restart_requested.emit()},
 		{"text": "回游戏大厅", "icon": "home", "kind": "primary", "callback": func(): _close_top_modal(); back_requested.emit()},
-	], "退出后本局成绩不会保留", false)
+	], "本款最佳保存在这台平板", false)
 	AudioFX.play("win")
 	Speech.speak("本局得分 %s，连成 %s 对图案。" % [score, int(engine.state.get("pairs", 0))], "link-result")
 

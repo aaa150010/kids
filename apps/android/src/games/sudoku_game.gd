@@ -72,8 +72,8 @@ func _show_map() -> void:
 			"id": number,
 			"title": str(puzzle.get("title", "数独")),
 			"subtitle": "四宫格" if int(puzzle.get("size", 9)) == 4 else "九宫格",
-			"locked": false,
-			"stars": 0,
+			"locked": not SaveStore.level_available(game_id, number, mode_id),
+			"stars": SaveStore.level_rating(game_id, number, mode_id),
 			"in_progress": number == active_level,
 		})
 	var browser := GameBrowser.new()
@@ -87,6 +87,9 @@ func _show_map() -> void:
 
 
 func _choose_level(number: int) -> void:
+	if not SaveStore.level_available(game_id, number, mode_id):
+		show_toast("先完成前一题，这一题就会亮起来")
+		return
 	guard_level_switch(number, func(): _start_level(number), func():
 		_build_session()
 		_refresh()
@@ -454,7 +457,7 @@ func _show_rules() -> void:
 func _show_result() -> void:
 	var state: Dictionary = engine.state
 	if not bool(state.get("reported", false)):
-		state.reported = true
+		state.reported = SaveStore.complete_level("seat_1", game_id, level_id, 3, mode_id, int(state.get("filledCount", 0)))
 	if _result_visible:
 		return
 	_result_visible = true
