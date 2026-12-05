@@ -58,6 +58,7 @@ func _ready() -> void:
 	var profile_id := str(players[0].id)
 	var learning_data: Dictionary = SaveStore.learning(profile_id, game_id)
 	var shelf: Dictionary = learning_data.get("storyShelf", {}) if learning_data.get("storyShelf") is Dictionary else {}
+	shelf["favorites"] = SaveStore.story_favorites().duplicate(true)
 	session.create_session(players[0], ContentDB.story_map, shelf)
 	var stored := SaveStore.load_state(game_id, [profile_id])
 	if not stored.is_empty(): session.restore(stored)
@@ -764,7 +765,14 @@ func _show_reading_settings() -> void:
 		"favorite",
 		"已收藏" if story_id in session.state.favorites else "收藏故事",
 		accent,
-		func(): session.handle_input({"type":"favorite"}); _save("收藏故事"); _close_top_modal(); _render(),
+		func():
+			var story_id := str(session.state.storyId)
+			var favorite := not (story_id in session.state.favorites)
+			session.handle_input({"type":"favorite"})
+			SaveStore.set_story_favorite(story_id, favorite)
+			_save("收藏故事")
+			_close_top_modal()
+			_render(),
 		"soft"
 	))
 	box.add_child(PlaygroundUI.semantic_icon_button(
@@ -1039,6 +1047,7 @@ func _save(note: String = "自动保存听读进度") -> void:
 	session.set_follow_reading(_follow_audio)
 	var learning_data := SaveStore.learning(str(players[0].id), game_id)
 	learning_data.storyShelf = session.learning_snapshot()
+	SaveStore.set_story_bookmark(str(session.state.storyId), session.state.manualBookmarks.get(str(session.state.storyId), {}))
 	var resumable := str(session.state.get("phase", "")) == "reading"
 	SaveStore.save_state(game_id, str(players[0].id), session.snapshot(), note, resumable)
 	_reading_dirty = false
