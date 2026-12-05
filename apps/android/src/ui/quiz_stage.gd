@@ -56,6 +56,8 @@ var _streak := 0
 var _streak_flash := 0.0
 var _feedback_clock := 0.0
 var _feedback_correct := false
+var _animal_drag_active := false
+var _animal_drag_position := Vector2.ZERO
 var _numeric_input: LineEdit
 var _numeric_panel: VBoxContainer
 
@@ -395,6 +397,47 @@ func _finish_in_transition() -> void:
 	for button in buttons:
 		button.disabled = feedback
 
+
+func _gui_input(event: InputEvent) -> void:
+	if game_id != "animals" or feedback:
+		return
+	if event is InputEventScreenTouch:
+		if event.device == InputEvent.DEVICE_ID_EMULATION:
+			return
+		if event.pressed and event.position.distance_to(Vector2(size.x * 0.5, size.y * 0.45)) < 90.0:
+			_animal_drag_active = true
+			_animal_drag_position = event.position
+			accept_event()
+		elif _animal_drag_active and not event.pressed:
+			_finish_animal_drag(event.position)
+			accept_event()
+	elif event is InputEventScreenDrag and _animal_drag_active:
+		_animal_drag_position = event.position
+		queue_redraw()
+		accept_event()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed and event.position.distance_to(Vector2(size.x * 0.5, size.y * 0.45)) < 90.0:
+			_animal_drag_active = true
+			_animal_drag_position = event.position
+			accept_event()
+		elif _animal_drag_active and not event.pressed:
+			_finish_animal_drag(event.position)
+			accept_event()
+	elif event is InputEventMouseMotion and _animal_drag_active:
+		_animal_drag_position = event.position
+		queue_redraw()
+		accept_event()
+
+
+func _finish_animal_drag(position: Vector2) -> void:
+	_animal_drag_active = false
+	for index in buttons.size():
+		if Rect2(buttons[index].position, buttons[index].size).grow(20.0).has_point(position):
+			answered.emit(index)
+			queue_redraw()
+			return
+	queue_redraw()
+
 func _content_items() -> Array:
 	var items: Array = [prompt]
 	items.append_array(buttons)
@@ -697,6 +740,8 @@ func _draw_animals() -> void:
 	_icon("🌳",Vector2(80,ground-size.y*0.10),Vector2(86,120))
 	_icon("🌲",Vector2(size.x-70,ground-size.y*0.10),Vector2(82,112))
 	_draw_visual(Vector2(size.x*0.5,size.y*0.45),clampf(size.y*0.16,60.0,110.0))
+	if _animal_drag_active:
+		_icon(str(question.get("visual", "")), _animal_drag_position, Vector2(96, 96))
 	if feedback:
 		var reveal := clampf(_feedback_clock / 0.5, 0.0, 1.0)
 		var habitat_color := Color("#4a9661", 0.72 * (1.0 - reveal * 0.42)) if _feedback_correct else Color("#ce7654", 0.64 * (1.0 - reveal * 0.42))
