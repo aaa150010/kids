@@ -194,7 +194,7 @@ func _update_pointer(identifier: int, position: Vector2) -> void:
 	var pointer: Dictionary = _pointers[identifier]
 	var seat := int(pointer.get("seat", 0))
 	var world := _pixel_to_world(position)
-	if str(engine.state.get("modeId", "")) == "classic":
+	if str(engine.state.get("modeId", "")) in ["classic", "computer"]:
 		world.x = clampf(world.x, 0.04 if seat == 0 else 0.5, 0.5 if seat == 0 else 0.96)
 	var last: Vector2 = pointer.get("last", world)
 	if last.distance_to(world) < 0.002:

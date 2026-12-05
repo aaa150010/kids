@@ -6,7 +6,7 @@ const LOGIC_HZ := ArcadePhysics.STEP_HZ
 const LOGIC_STEP := ArcadePhysics.STEP_DELTA
 const MAX_FRAME_STEPS := 24
 const MAX_EVENTS := 64
-const MODES := ["practice", "classic"]
+const MODES := ["practice", "classic", "computer"]
 const BANDS := ["easy", "normal", "challenge"]
 const LEFT := 0.038
 const RIGHT := 0.962
@@ -109,6 +109,8 @@ func create_session(context: Dictionary) -> Dictionary:
 		"reported": false,
 		"stars": 0,
 		"difficulty": str(context.get("difficulty", "normal")),
+		"computerThink": 0.0,
+		"computerAim": Vector2(0.76, 0.5),
 	}, true)
 	_accumulator = 0.0
 	_add_event({"type": "serve_ready", "x": 0.5, "y": 0.5})
@@ -144,7 +146,7 @@ func drag_mallet(seat: int, x: float, y: float) -> Dictionary:
 	var radius := _float_value(paddle.get("radius", 0.055), 0.055)
 	var low_x := LEFT + radius
 	var high_x := RIGHT - radius
-	if str(state.get("modeId", "")) == "classic":
+	if str(state.get("modeId", "")) in ["classic", "computer"]:
 		if seat == 0:
 			high_x = 0.5 - radius * 0.18
 		else:
@@ -313,7 +315,7 @@ func restore(value: Dictionary) -> bool:
 		var speed := _finite_float(puck_value.get("speed", 0.0))
 		if x < LEFT - 0.12 or x > RIGHT + 0.12 or y < TOP - 0.12 or y > BOTTOM + 0.12:
 			return _reject_restore()
-		if Vector2(vx, vy).length_squared() <= 0.0000001:
+		if Vector2(vx * PLAY_ASPECT, vy).length_squared() <= 0.0000001:
 			return _reject_restore()
 		if speed < MIN_PUCK_SPEED or speed > MAX_PUCK_SPEED:
 			return _reject_restore()
@@ -369,7 +371,7 @@ func restore(value: Dictionary) -> bool:
 			return _reject_restore()
 		if mode == "practice" and int(scores[1]) != 0:
 			return _reject_restore()
-		if mode == "classic" and (int(scores[0]) >= state.maxScore or int(scores[1]) >= state.maxScore):
+		if _duel(mode) and (int(scores[0]) >= state.maxScore or int(scores[1]) >= state.maxScore):
 			return _reject_restore()
 	elif not puck.is_empty():
 		return _reject_restore()
@@ -428,7 +430,7 @@ func result() -> Dictionary:
 func stars() -> int:
 	if str(state.get("phase", "")) != "finished":
 		return 0
-	if str(state.get("modeId", "")) == "classic":
+	if _duel(str(state.get("modeId", ""))):
 		var highest := 0
 		for seat in 2:
 			highest = maxi(highest, stars_for_seat(seat))
@@ -449,7 +451,7 @@ func stars() -> int:
 func stars_for_seat(seat: int) -> int:
 	if seat < 0 or seat > 1 or str(state.get("phase", "")) != "finished":
 		return 0
-	if str(state.get("modeId", "")) != "classic":
+	if not _duel(str(state.get("modeId", ""))):
 		return stars()
 	var scores: Array = state.get("scores", [0, 0])
 	var own := int(scores[seat]) if seat < scores.size() else 0
@@ -464,7 +466,7 @@ func stars_for_seat(seat: int) -> int:
 func outcome_for_seat(seat: int) -> String:
 	if str(state.get("phase", "")) != "finished":
 		return ""
-	if str(state.get("modeId", "")) != "classic":
+	if not _duel(str(state.get("modeId", ""))):
 		return "win" if bool(state.get("success", false)) else "played"
 	var scores: Array = state.get("scores", [0, 0])
 	var own := int(scores[seat]) if seat < scores.size() else 0
@@ -503,6 +505,7 @@ func _step(step: float) -> void:
 	var time_left := maxf(0.0, _float_value(state.get("timeLeft", 0.0), 0.0) - step)
 	state.timeLeft = time_left
 	state.elapsed = _float_value(state.get("elapsed", 0.0), 0.0) + step
+	_update_computer(step)
 	_update_paddles(step)
 	var serve_timer := maxf(0.0, _float_value(state.get("serveTimer", 0.0), 0.0) - step)
 	state.serveTimer = serve_timer
@@ -530,6 +533,8 @@ func _update_paddles(step: float) -> void:
 		var move := Vector2(target_x - x, target_y - y)
 		var distance := move.length()
 		var allowance := PADDLE_MAX_SPEED * step
+		if str(state.get("modeId", "")) == "computer" and index == 1:
+			allowance *= {"easy": 0.42, "normal": 0.62, "challenge": 0.82}.get(str(state.get("difficulty", "normal")), 0.62)
 		var delta := move if distance <= allowance else move.normalized() * allowance
 		paddle.dx = delta.x / maxf(0.000001, step)
 		paddle.dy = delta.y / maxf(0.000001, step)
@@ -537,6 +542,43 @@ func _update_paddles(step: float) -> void:
 		paddle.y = y + delta.y
 		paddles[index] = paddle
 	state.paddles = paddles
+
+
+func _update_computer(step: float) -> void:
+	if str(state.get("modeId", "")) != "computer" or str(state.get("phase", "")) != "playing":
+		return
+	var think := maxf(0.0, float(state.get("computerThink", 0.0)) - step)
+	state.computerThink = think
+	if think > 0.0:
+		return
+	var interval := {"easy": 0.22, "normal": 0.13, "challenge": 0.085}.get(str(state.get("difficulty", "normal")), 0.13)
+	state.computerThink = interval
+	var paddle: Dictionary = state.get("paddles", [])[1]
+	var puck: Dictionary = state.get("puck", {})
+	var target := Vector2(0.83, 0.5)
+	if not puck.is_empty():
+		var point := Vector2(float(puck.get("x", 0.5)), float(puck.get("y", 0.5)))
+		var velocity := Vector2(float(puck.get("vx", 0.0)) * PLAY_ASPECT, float(puck.get("vy", 0.0)))
+		if point.x > 0.50:
+			var intercept_y := point.y
+			if velocity.x > 0.02:
+				var seconds := maxf(0.0, (0.84 - point.x) * PLAY_ASPECT / velocity.x)
+				intercept_y = _fold_vertical(point.y + velocity.y * seconds, TOP + 0.07, BOTTOM - 0.07)
+			var error := {"easy": 0.10, "normal": 0.055, "challenge": 0.025}.get(str(state.get("difficulty", "normal")), 0.055)
+			var wave := sin(float(state.get("elapsed", 0.0)) * 1.73) * error
+			target = Vector2(clampf(point.x + 0.055, 0.58, 0.87), clampf(intercept_y + wave, TOP + 0.06, BOTTOM - 0.06))
+			if velocity.x < -0.02 or point.x > 0.86:
+				target.x = 0.79
+		else:
+			target.y = lerpf(float(paddle.get("y", 0.5)), 0.5, 0.6)
+	state.computerAim = target
+	drag_mallet(1, target.x, target.y)
+
+
+func _fold_vertical(value: float, low: float, high: float) -> float:
+	var span := maxf(0.01, high - low)
+	var offset := fposmod(value - low, span * 2.0)
+	return low + (offset if offset <= span else span * 2.0 - offset)
 
 
 func _serve_puck() -> void:
@@ -654,7 +696,7 @@ func _advance_puck(puck: Dictionary, step: float) -> void:
 	puck.vy = velocity.y
 	puck.speed = speed
 	state.puck = puck
-	if str(state.get("modeId", "")) == "classic":
+	if _duel(str(state.get("modeId", ""))):
 		var goal_height := _float_value(_arena().get("goalHeight", 0.24), 0.24)
 		var goal_top := 0.5 - goal_height * 0.5
 		var goal_bottom := 0.5 + goal_height * 0.5
@@ -691,7 +733,7 @@ func _earliest_hit(center: Vector2, velocity: Vector2, max_time: float) -> Dicti
 	var goal_height := _float_value(_arena().get("goalHeight", 0.24), 0.24)
 	var goal_top := 0.5 - goal_height * 0.5
 	var goal_bottom := 0.5 + goal_height * 0.5
-	if str(state.get("modeId", "")) == "classic":
+	if _duel(str(state.get("modeId", ""))):
 		_add_wall_segment(hits, center, velocity, max_time, Vector2(LEFT * PLAY_ASPECT, TOP), Vector2(LEFT * PLAY_ASPECT, goal_top), "left_top")
 		_add_wall_segment(hits, center, velocity, max_time, Vector2(LEFT * PLAY_ASPECT, goal_bottom), Vector2(LEFT * PLAY_ASPECT, BOTTOM), "left_bottom")
 		_add_wall_segment(hits, center, velocity, max_time, Vector2(RIGHT * PLAY_ASPECT, TOP), Vector2(RIGHT * PLAY_ASPECT, goal_top), "right_top")
@@ -1019,7 +1061,7 @@ func _build_targets(arena: Dictionary) -> Array:
 
 func _build_paddles(mode: String, arena: Dictionary) -> Array:
 	var radius := clampf(_float_value(arena.get("paddleRadius", 0.052), 0.052), 0.03, 0.09)
-	if mode == "classic":
+	if _duel(mode):
 		return [
 			{"seat": 0, "x": 0.22, "y": 0.5, "targetX": 0.22, "targetY": 0.5, "dx": 0.0, "dy": 0.0, "radius": radius},
 			{"seat": 1, "x": 0.78, "y": 0.5, "targetX": 0.78, "targetY": 0.5, "dx": 0.0, "dy": 0.0, "radius": radius},
@@ -1098,10 +1140,10 @@ static func validate_catalog(value: Variant) -> Dictionary:
 		issues.append("arenas 必须是数组")
 		return {"ok": false, "issues": issues, "validArenas": []}
 	var arenas: Array = arenas_value
-	if arenas.size() != 18:
-		issues.append("应有 18 张冰球台，实际 %s 张" % arenas.size())
+	if arenas.size() != 21:
+		issues.append("应有 21 张冰球台，实际 %s 张" % arenas.size())
 	var ids := {}
-	var counters := {"practice": {}, "classic": {}}
+	var counters := {"practice": {}, "classic": {}, "computer": {}}
 	for index in arenas.size():
 		var arena_value: Variant = arenas[index]
 		var validation := validate_arena(arena_value)
@@ -1119,9 +1161,9 @@ static func validate_catalog(value: Variant) -> Dictionary:
 		if counters.has(mode):
 			counters[mode][band] = int(counters[mode].get(band, 0)) + 1
 		valid_arenas.append(arena.duplicate(true))
-	for mode in ["practice", "classic"]:
-		var expected_total := 12 if mode == "practice" else 6
-		var expected_band := 4 if mode == "practice" else 2
+	for mode in ["practice", "classic", "computer"]:
+		var expected_total := 12 if mode == "practice" else 6 if mode == "classic" else 3
+		var expected_band := 4 if mode == "practice" else 2 if mode == "classic" else 1
 		var total := 0
 		for band in BANDS:
 			var count := int(counters[mode].get(band, 0))
@@ -1137,7 +1179,7 @@ static func validate_catalog(value: Variant) -> Dictionary:
 			return first_mode == "practice"
 		return int(first.get("levelNumber", 0)) < int(second.get("levelNumber", 0))
 	)
-	var expected_numbers := {"practice": 1, "classic": 1}
+	var expected_numbers := {"practice": 1, "classic": 1, "computer": 1}
 	for arena in valid_arenas:
 		var mode := str(arena.get("mode", ""))
 		var number := int(arena.get("levelNumber", 0))
@@ -1156,7 +1198,7 @@ static func validate_arena(value: Variant) -> Dictionary:
 		issues.append("缺少 id")
 	var mode := str(arena.get("mode", ""))
 	if not mode in MODES:
-		issues.append("mode 必须是 practice 或 classic")
+		issues.append("mode 必须是 practice、classic 或 computer")
 	var band := str(arena.get("band", ""))
 	if not band in BANDS:
 		issues.append("band 必须是 easy、normal 或 challenge")
@@ -1184,7 +1226,7 @@ static func validate_arena(value: Variant) -> Dictionary:
 		issues.append("targets 必须是数组")
 		return {"ok": false, "issues": issues}
 	var targets: Array = targets_value
-	if mode == "classic":
+	if _duel(mode):
 		if target_score < 1 or target_score > 9:
 			issues.append("targetScore 必须在 1–9")
 		if not targets.is_empty():
@@ -1218,8 +1260,8 @@ static func validate_arena(value: Variant) -> Dictionary:
 	if mode == "practice" and drill not in ["targets", "rebound", "angles", "goalkeeper"]:
 		issues.append("practice drill 必须是 targets、rebound、angles 或 goalkeeper")
 	var match_rule := str(arena.get("matchRule", "first"))
-	if mode == "classic" and match_rule not in ["first", "timed", "golden"]:
-		issues.append("classic matchRule 必须是 first、timed 或 golden")
+	if _duel(mode) and match_rule not in ["first", "timed", "golden"]:
+		issues.append("对抗 matchRule 必须是 first、timed 或 golden")
 	var patterns_value: Variant = arena.get("servePatterns", [])
 	if not patterns_value is Array or (patterns_value as Array).size() > 8:
 		issues.append("servePatterns 必须是 0–8 项的数组")
@@ -1269,3 +1311,7 @@ func _strict_int(value: Variant) -> int:
 	if value is float and is_finite(float(value)) and is_equal_approx(float(value), float(int(value))):
 		return int(value)
 	return INVALID_INT
+
+
+static func _duel(mode: String) -> bool:
+	return mode in ["classic", "computer"]

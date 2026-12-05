@@ -15,13 +15,15 @@ var soft_accent := Color(FALLBACK_SOFT)
 var _content: Dictionary = {}
 var _save_clock := 0.0
 var _result_visible := false
+var _view := "board"
 
 
 func _ready() -> void:
 	if game_id.is_empty():
 		game_id = "rope_candy"
 	_apply_fallbacks()
-	mode_id = "arcade"
+	if mode_id not in ["arcade", "adventure"]:
+		mode_id = "arcade"
 	_content = _load_content()
 	SaveStore.set_context(game_id, mode_id, players.map(func(player): return str(player.id)))
 	build_shell()
@@ -31,10 +33,13 @@ func _ready() -> void:
 		players = engine.state.players.duplicate(true)
 		session_id = str(engine.state.get("sessionId", ""))
 		difficulty = str(engine.state.get("difficulty", difficulty))
+	elif mode_id == "adventure":
+		_show_map()
 	else:
 		engine.state = {}
 		_start_run()
-	_build_ui()
+	if _view == "board":
+		_build_ui()
 	if str(engine.state.get("phase", "")) == "result":
 		call_deferred("_show_result")
 	else:
@@ -60,6 +65,7 @@ func _start_run() -> void:
 		"difficulty": difficulty,
 		"seed": Time.get_ticks_usec(),
 		"content": _content,
+		"levelId": level_id,
 	})
 	session_id = str(engine.state.get("sessionId", ""))
 	_result_visible = false
@@ -80,6 +86,7 @@ func _build_ui() -> void:
 	field.soft = soft_accent
 	field.bind(engine)
 	field.rope_pressed.connect(_on_rope_pressed)
+	field.mechanism_pressed.connect(_on_mechanism_pressed)
 	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	field.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(field)
@@ -92,6 +99,20 @@ func _build_ui() -> void:
 func _process(delta: float) -> void:
 	super._process(delta)
 	if paused or not is_instance_valid(field) or is_input_blocked():
+		return
+	if _view == "map":
+		return
+	if str(engine.state.get("phase", "")) == "ready":
+		engine.tick(delta)
+		_refresh()
+		return
+	if str(engine.state.get("phase", "")) == "complete" and not _result_visible:
+		_consume_field_events()
+		_complete_adventure()
+		return
+	if str(engine.state.get("phase", "")) == "failed" and not _result_visible:
+		_consume_field_events()
+		_show_retry()
 		return
 	if str(engine.state.get("phase", "")) != "playing":
 		return
@@ -120,7 +141,7 @@ func _refresh() -> void:
 
 
 func _on_rope_pressed(index: int) -> void:
-	if is_input_blocked() or _result_visible:
+	if is_input_blocked() or _result_visible or str(engine.state.get("phase", "")) not in ["ready", "playing"]:
 		return
 	var result := engine.handle_input({"type": "cut", "index": index})
 	if not bool(result.get("ok", false)):
@@ -132,6 +153,71 @@ func _on_rope_pressed(index: int) -> void:
 	FeedbackKit.haptic(7)
 	_save("糖果吊绳剪绳保存")
 	_refresh()
+
+
+func _on_mechanism_pressed(identifier: String) -> void:
+	if is_input_blocked() or _result_visible or str(engine.state.get("phase", "")) not in ["ready", "playing"]:
+		return
+	var result := engine.handle_input({"type": "activate", "id": identifier})
+	if not bool(result.get("ok", false)):
+		show_toast(str(result.get("message", "这个机关现在还不能用")))
+		return
+	_consume_field_events()
+	SfxMap.play(&"select")
+	_refresh()
+
+
+func _show_map() -> void:
+	_view = "map"
+	_result_visible = false
+	field = null
+	set_game_tools(null)
+	var entries: Array = []
+	for raw in _content.get("levels", []):
+		if not raw is Dictionary:
+			continue
+		var number := entries.size() + 1
+		entries.append({"id": number, "title": str(raw.get("name", "糖果房间")), "subtitle": str(raw.get("hint", "观察机关，再划断绳子")), "locked": not SaveStore.level_available(game_id, number, "adventure"), "rating": SaveStore.level_rating(game_id, number, "adventure")})
+	var browser := GameBrowser.new()
+	browser.configure(entries, {"accent": accent, "title": "糖果机关屋", "subtitle": "观察、试验、划断绳子，让糖果落进篮子"})
+	browser.entry_selected.connect(_choose_level)
+	set_content(browser)
+
+
+func _choose_level(number: int) -> void:
+	if number < 1 or number > (_content.get("levels", []) as Array).size() or not SaveStore.level_available(game_id, number, "adventure"):
+		show_toast("先完成前一间机关屋")
+		return
+	level_id = number
+	_view = "board"
+	_start_run()
+	_build_ui()
+
+
+func _show_retry() -> void:
+	_result_visible = true
+	open_modal("调整一下再试", PlaygroundUI.label(str(engine.state.get("reason", "换个切绳时机试试")), 21, PlaygroundUI.INK, 600, true), [
+		{"text": "回房间地图", "kind": "soft", "callback": func(): _close_top_modal(); _show_map()},
+		{"text": "再试一次", "kind": "primary", "callback": func():
+			_close_top_modal()
+			engine.restart_room()
+			_result_visible = false
+			if is_instance_valid(field):
+				field.cancel_gesture()
+			_refresh()
+		},
+	], str(engine.state.get("levelHint", "")), false)
+
+
+func _complete_adventure() -> void:
+	_result_visible = true
+	var stars := int(engine.state.get("levelStars", 0))
+	var saved := SaveStore.complete_level("seat_1", game_id, level_id, clampi(stars, 1, 3), "adventure", int(engine.state.get("score", 0)))
+	open_modal("糖果到家啦", PlaygroundUI.label("收集 %s 颗星星 · 这一关已经完成" % stars, 23, accent, 700, true), [
+		{"text": "房间地图", "kind": "soft", "callback": func(): _close_top_modal(); _show_map()},
+		{"text": "下一房间" if level_id < int(engine.state.get("levelCount", 1)) else "再玩一次", "kind": "primary", "callback": func(): _close_top_modal(); _choose_level(level_id + 1 if level_id < int(engine.state.get("levelCount", 1)) else level_id)},
+	], "完成记录已保存" if saved else "记录暂未保存，请再试一次", false)
+	celebrate_stage("糖果到家啦")
 
 
 func _on_pause_changed(value: bool) -> void:
@@ -163,7 +249,7 @@ func _show_result() -> void:
 	open_modal("糖果吊绳收工", content, [
 		{"text": "再玩一局", "icon": "restart", "kind": "soft", "callback": func(): _close_top_modal(); restart_requested.emit()},
 		{"text": "回游戏大厅", "icon": "home", "kind": "primary", "callback": func(): _close_top_modal(); back_requested.emit()},
-	], "退出后本局成绩不会保留", false)
+		], "本款最佳保存在这台平板", false)
 	AudioFX.play("win")
 	celebrate_stage("糖果吊绳收工")
 	Speech.speak("糖果吊绳本局得分 %s，完成 %s 个房间。" % [score, int(summary.get("roomsCleared", 0))], "rope-candy-result")
@@ -224,13 +310,14 @@ func _save(note: String, resume: bool = true) -> void:
 
 func _best_score() -> int:
 	if players.is_empty():
-		return 0
+		return SaveStore.best_score(game_id, mode_id)
 	var record := SaveStore.records_for(str(players[0].id))
 	var games: Variant = record.get("games", {})
 	if not games is Dictionary:
 		return 0
 	var entry: Variant = games.get(game_id, {})
-	return maxi(0, int(entry.get("bestScore", 0))) if entry is Dictionary else 0
+	var session_score := maxi(0, int(entry.get("bestScore", 0))) if entry is Dictionary else 0
+	return maxi(session_score, SaveStore.best_score(game_id, mode_id))
 
 
 func _load_content() -> Dictionary:

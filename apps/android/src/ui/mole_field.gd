@@ -12,6 +12,7 @@ var interactive := true
 
 var _press_hole := -1
 var _press_position := Vector2.ZERO
+var _press_points: Dictionary = {}
 var _last_touch_msec := -1000
 var _clock := 0.0
 var _effects: Array = []
@@ -51,6 +52,7 @@ func set_interactive(value: bool) -> void:
 
 func cancel_gesture() -> void:
 	_press_hole = -1
+	_press_points.clear()
 	queue_redraw()
 
 
@@ -102,15 +104,23 @@ func _gui_input(event: InputEvent) -> void:
 		if event.device == InputEvent.DEVICE_ID_EMULATION:
 			return
 		_last_touch_msec = Time.get_ticks_msec()
+		if event.canceled:
+			_press_points.erase(event.index)
+			_press_hole = -1
+			accept_event()
+			return
 		if event.pressed:
 			_press_hole = _hole_at(event.position)
 			_press_position = event.position
+			_press_points[event.index] = {"hole": _press_hole, "position": event.position}
 		else:
-			_release(event.position)
+			_release(event.position, event.index)
 		accept_event()
 	elif event is InputEventScreenDrag:
 		_last_touch_msec = Time.get_ticks_msec()
-		if _press_position.distance_to(event.position) > 20.0:
+		if _press_points.has(event.index) and Vector2(_press_points[event.index].position).distance_to(event.position) > 20.0:
+			_press_points.erase(event.index)
+		if not _press_points.is_empty():
 			_press_hole = -1
 		accept_event()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -119,8 +129,9 @@ func _gui_input(event: InputEvent) -> void:
 		if event.pressed:
 			_press_hole = _hole_at(event.position)
 			_press_position = event.position
+			_press_points[-1] = {"hole": _press_hole, "position": event.position}
 		else:
-			_release(event.position)
+			_release(event.position, -1)
 		accept_event()
 	elif event is InputEventMouseMotion and _press_hole >= 0:
 		if _press_position.distance_to(event.position) > 20.0:
@@ -128,9 +139,10 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 
 
-func _release(point: Vector2) -> void:
+func _release(point: Vector2, pointer: int) -> void:
 	var released := _hole_at(point)
-	var pressed := _press_hole
+	var pressed := int(_press_points.get(pointer, {}).get("hole", -1))
+	_press_points.erase(pointer)
 	_press_hole = -1
 	if pressed >= 0 and released == pressed:
 		hole_pressed.emit(released)
@@ -193,7 +205,7 @@ func _draw() -> void:
 		_draw_hole(rects[index], index, shake)
 	for raw in engine.state.get("active", []):
 		if raw is Dictionary:
-			_draw_mole(rects, raw, shake)
+			_draw_target(rects, raw, shake)
 	_draw_wave_progress()
 	_draw_effects(shake)
 	_draw_banner()
@@ -282,6 +294,39 @@ func _draw_mole(rects: Array[Rect2], raw: Dictionary, shake: Vector2) -> void:
 	elif kind == "chain":
 		draw_arc(center, radius * 1.22, 0, TAU, 28, Color("#d7c8ff", 0.78), maxf(2.0, radius * 0.08), true)
 	_draw_hat(center + Vector2(0, -radius * 0.82), radius * 1.05, tint.darkened(0.16))
+
+
+func _draw_target(rects: Array[Rect2], raw: Dictionary, shake: Vector2) -> void:
+	var hole := int(raw.get("hole", -1))
+	if hole < 0 or hole >= rects.size():
+		return
+	var rect := rects[hole]
+	var phase := str(raw.get("phase", "active"))
+	var now := float(engine.state.get("elapsed", 0.0))
+	if phase == "warning":
+		var center := rect.get_center() + shake + Vector2(0, rect.size.y * 0.15)
+		for index in 3:
+			var angle := TAU * float(index) / 3.0 + now * 1.8
+			draw_circle(center + Vector2(cos(angle), sin(angle) * 0.35) * rect.size.x * 0.27, 4.0, Color("#dbb07a"))
+		draw_arc(rect.get_center() + shake, rect.size.x * 0.40, 0, TAU, 24, Color("#f7d789", 0.75), 3.0, true)
+		return
+	var offset := 0.0
+	if phase == "emerging":
+		offset = clampf((float(raw.get("activeAt", now)) - now) / maxf(0.08, float(raw.get("activeAt", now)) - float(raw.get("emergeAt", now))), 0.0, 1.0)
+	elif phase == "retreating":
+		offset = 0.55
+	elif phase == "hit":
+		offset = 0.12
+	if phase == "hit":
+		draw_circle(rect.get_center() + shake - Vector2(0, rect.size.y * 0.2), rect.size.x * 0.22, Color(1.0, 0.91, 0.52, 0.65))
+		return
+	_draw_mole(rects, raw, shake + Vector2(0, offset * rect.size.y))
+	if str(raw.get("kind", "")) == "helmet" and not bool(raw.get("helmetBroken", false)):
+		var center := rect.get_center() + shake - Vector2(0, rect.size.y * 0.24)
+		draw_arc(center, rect.size.x * 0.26, PI, TAU, 20, Color("#71889c"), rect.size.x * 0.13, true)
+		draw_line(center - Vector2(rect.size.x * 0.27, 0), center + Vector2(rect.size.x * 0.27, 0), Color("#c7d7e0"), 4.0, true)
+	elif str(raw.get("kind", "")) == "burrower":
+		draw_circle(rect.get_center() + shake + Vector2(rect.size.x * 0.18, -rect.size.y * 0.24), 5.0, Color("#d6ecff"))
 
 
 func _draw_bomb(center: Vector2, scale: float) -> void:

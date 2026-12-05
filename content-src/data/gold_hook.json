@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "title": "矿场小钩手",
   "experience": "target-layers-upgrades",
   "config": {
@@ -58,12 +58,85 @@
     }
   },
   "objects": [
-    {"kind":"gem_small","name":"小宝石","color":"#64c3a0","value":20,"radius":0.032,"weight":24},
-    {"kind":"gem_large","name":"大宝石","color":"#e1b741","value":60,"radius":0.047,"weight":12},
-    {"kind":"rock","name":"石头","color":"#8f949b","value":4,"radius":0.052,"weight":18},
-    {"kind":"chest","name":"宝箱","color":"#b36c3e","value":120,"radius":0.044,"weight":4},
-    {"kind":"star","name":"星星","color":"#efcf5b","value":40,"radius":0.034,"weight":8},
-    {"kind":"time_gem","name":"时间宝石","color":"#79b7d4","value":35,"radius":0.034,"weight":6},
-    {"kind":"obstacle","name":"木箱障碍","color":"#8a5f3d","value":0,"radius":0.056,"weight":8}
+    {"kind":"gem_small","name":"小宝石","color":"#64c3a0","value":20,"radius":0.032,"weight":24,"retractWeight":0.65,"spawnWeight":24},
+    {"kind":"gem_large","name":"大宝石","color":"#e1b741","value":60,"radius":0.047,"weight":12,"retractWeight":1.8,"spawnWeight":12},
+    {"kind":"rock","name":"石头","color":"#8f949b","value":4,"radius":0.052,"weight":18,"retractWeight":2.4,"spawnWeight":18},
+    {"kind":"boulder","name":"巨石","color":"#777f88","value":12,"radius":0.060,"weight":5,"retractWeight":3.2,"spawnWeight":5},
+    {"kind":"chest","name":"宝箱","color":"#b36c3e","value":120,"radius":0.044,"weight":4,"retractWeight":1.3,"spawnWeight":4},
+    {"kind":"star","name":"星星","color":"#efcf5b","value":40,"radius":0.034,"weight":8,"retractWeight":0.9,"spawnWeight":8},
+    {"kind":"time_gem","name":"时间宝石","color":"#79b7d4","value":35,"radius":0.034,"weight":6,"retractWeight":0.8,"spawnWeight":6},
+    {"kind":"obstacle","name":"木箱障碍","color":"#8a5f3d","value":0,"radius":0.056,"weight":8,"retractWeight":2.1,"spawnWeight":8}
+  ],
+  "tools": {
+    "dynamite": {"name":"炸药","description":"回拉时丢掉抓到的重物，立即空钩返回","icon":"blast"},
+    "strength": {"name":"力量药水","description":"下一片矿区回拉更快","icon":"power"},
+    "lucky_bag": {"name":"幸运袋","description":"下一片矿区宝箱多值 60 分","icon":"gift"},
+    "clock": {"name":"时间齿轮","description":"下一片矿区增加 10 秒","icon":"clock"}
+  },
+  "mines": [
+    {
+      "id": "sunny-seam",
+      "title": "晨光浅矿",
+      "subtitle": "先抓近处的小宝石，再去够大宝石",
+      "goal": "价值取舍",
+      "targetScore": 150,
+      "seconds": 52,
+      "swingSpeed": 0.68,
+      "initialTools": {"dynamite": 1},
+      "objects": [
+        {"kind":"gem_small","x":0.38,"y":0.75},
+        {"kind":"gem_small","x":0.62,"y":0.75},
+        {"kind":"gem_small","x":0.27,"y":0.58},
+        {"kind":"gem_small","x":0.73,"y":0.58},
+        {"kind":"gem_large","x":0.50,"y":0.46},
+        {"kind":"gem_large","x":0.19,"y":0.40},
+        {"kind":"gem_large","x":0.81,"y":0.40}
+      ]
+    },
+    {
+      "id": "boulder-crossing",
+      "title": "巨石岔路",
+      "subtitle": "石头很重，必要时用炸药丢掉它",
+      "goal": "重物处理",
+      "targetScore": 240,
+      "seconds": 60,
+      "swingSpeed": 0.78,
+      "initialTools": {"dynamite": 1},
+      "objects": [
+        {"kind":"gem_large","x":0.16,"y":0.57},
+        {"kind":"gem_large","x":0.84,"y":0.57},
+        {"kind":"boulder","x":0.35,"y":0.72},
+        {"kind":"boulder","x":0.65,"y":0.72},
+        {"kind":"rock","x":0.50,"y":0.59},
+        {"kind":"time_gem","x":0.50,"y":0.35},
+        {"kind":"star","x":0.25,"y":0.39},
+        {"kind":"star","x":0.75,"y":0.39},
+        {"kind":"gem_small","x":0.40,"y":0.46},
+        {"kind":"gem_small","x":0.60,"y":0.46}
+      ]
+    },
+    {
+      "id": "lantern-cache",
+      "title": "灯影宝库",
+      "subtitle": "宝箱会带走近旁宝石；算准角度抓它",
+      "goal": "宝箱连锁",
+      "targetScore": 390,
+      "seconds": 66,
+      "swingSpeed": 0.84,
+      "initialTools": {"dynamite": 1},
+      "objects": [
+        {"kind":"chest","x":0.50,"y":0.53},
+        {"kind":"gem_small","x":0.43,"y":0.50},
+        {"kind":"gem_small","x":0.57,"y":0.50},
+        {"kind":"gem_large","x":0.50,"y":0.65},
+        {"kind":"gem_large","x":0.18,"y":0.47},
+        {"kind":"gem_large","x":0.82,"y":0.47},
+        {"kind":"star","x":0.31,"y":0.36},
+        {"kind":"star","x":0.69,"y":0.36},
+        {"kind":"boulder","x":0.27,"y":0.70},
+        {"kind":"boulder","x":0.73,"y":0.70},
+        {"kind":"time_gem","x":0.50,"y":0.31}
+      ]
+    }
   ]
 }

@@ -13,6 +13,7 @@ const BAND_NOTES := {"easy":"入门练习", "normal":"标准挑战", "challenge"
 const FALLBACK_MODES := {
 	"practice":{"id":"practice","name":"目标练习","player_range":[1,1],"description":"12 张固定目标场，拖动球拍，把冰球送进星门"},
 	"classic":{"id":"classic","name":"双人对抗","player_range":[2,2],"description":"左右同屏轻竞技，记录双方得分与胜平负"},
+	"computer":{"id":"computer","name":"电脑挑战","player_range":[1,1],"description":"和遵守同样场地规则的本地小伙伴打一场"},
 }
 
 var engine = RULES.new()
@@ -37,11 +38,11 @@ func _ready() -> void:
 	if str(game_meta.get("soft", "")).strip_edges().is_empty():
 		game_meta.soft = FALLBACK_SOFT
 	soft_accent = PlaygroundUI.color(str(game_meta.get("soft", FALLBACK_SOFT)))
-	if mode_id not in ["practice", "classic"]:
+	if mode_id not in ["practice", "classic", "computer"]:
 		mode_id = "practice" if players.size() <= 1 else "classic"
-	elif mode_id == "practice" and players.size() != 1:
-		mode_id = "classic"
 	elif mode_id == "classic" and players.size() != 2:
+		mode_id = "practice"
+	elif mode_id == "computer" and players.size() != 1:
 		mode_id = "practice"
 	_load_arenas()
 	SaveStore.set_context(game_id, mode_id, players.map(func(player): return str(player.id)))
@@ -118,11 +119,7 @@ func _arena_for(number: int) -> Dictionary:
 
 
 func _star_count(number: int) -> int:
-	var stars := 0
-	for player in players:
-		var progress := SaveStore.learning(str(player.id), game_id, mode_id)
-		stars = maxi(stars, int(progress.get("stars", {}).get(str(number), 0)))
-	return clampi(stars, 0, 3)
+	return SaveStore.level_rating(game_id, number, mode_id)
 
 
 func _level_unlocked(number: int) -> bool:
@@ -130,7 +127,7 @@ func _level_unlocked(number: int) -> bool:
 		return true
 	if players.is_empty():
 		return false
-	return SaveStore.level_unlocked(str(players[0].id), game_id, number, mode_id)
+	return SaveStore.level_available(game_id, number, mode_id)
 
 
 func _can_resume_level(number: int) -> bool:
@@ -386,7 +383,7 @@ func _record_completion_if_needed() -> bool:
 		return false
 	var session := str(engine.state.get("sessionId", "air-hockey"))
 	var all_recorded := true
-	if mode_id == "practice":
+	if mode_id != "classic":
 		var player_id := str(players[0].get("id", "")) if not players.is_empty() else ""
 		if player_id.is_empty():
 			return false
@@ -395,7 +392,7 @@ func _record_completion_if_needed() -> bool:
 		var hits := int(summary.get("targetsHit", 0))
 		var total := maxi(1, int(summary.get("targetTotal", 1)))
 		if success:
-			SaveStore.complete_level(player_id, game_id, level_id, stars, mode_id)
+			SaveStore.complete_level(player_id, game_id, level_id, stars, mode_id, int(engine.state.get("scores", [0, 0])[0]))
 		var recorded := SaveStore.record_outcome(
 			player_id,
 			game_id,
@@ -419,7 +416,8 @@ func _record_completion_if_needed() -> bool:
 			var own_score := int(scores[seat]) if seat < scores.size() else 0
 			var seat_stars := int(stars_by_seat[seat]) if seat < stars_by_seat.size() else 1
 			var outcome := engine.outcome_for_seat(seat)
-			SaveStore.complete_level(player_id, game_id, level_id, seat_stars, mode_id)
+			if mode_id == "classic":
+				SaveStore.complete_level(player_id, game_id, level_id, seat_stars, mode_id)
 			var recorded := SaveStore.record_outcome(
 				player_id,
 				game_id,
@@ -455,9 +453,12 @@ func _show_result() -> void:
 	trophy.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	body.add_child(trophy)
 	var title_text := "目标全部点亮！"
-	if mode_id == "classic":
+	if mode_id in ["classic", "computer"]:
 		var winner := int(summary.get("winner", -1))
-		title_text = "势均力敌的平局！" if winner < 0 else "%s先到目标分！" % str(players[winner].get("name", "玩家"))
+		var winner_name := ""
+		if winner >= 0:
+			winner_name = ("本地小伙伴" if winner == 1 else "挑战小能手") if mode_id == "computer" else str(players[winner].get("name", "玩家"))
+		title_text = "势均力敌的平局！" if winner < 0 else "%s先到目标分！" % winner_name
 	elif not success:
 		title_text = "再练一次会更稳"
 	var title := PlaygroundUI.label(title_text, 27, accent, 700, true)
@@ -465,9 +466,9 @@ func _show_result() -> void:
 	body.add_child(title)
 	var scores: Array = summary.get("scores", [0, 0]) if summary.get("scores") is Array else [0, 0]
 	var stats := ""
-	if mode_id == "classic":
+	if mode_id in ["classic", "computer"]:
 		var left_name := str(players[0].get("name", "左边")) if players.size() > 0 else "左边"
-		var right_name := str(players[1].get("name", "右边")) if players.size() > 1 else "右边"
+		var right_name := str(players[1].get("name", "右边")) if players.size() > 1 else "本地小伙伴"
 		stats = "%s  %s : %s  %s · 剩余 %s 秒" % [
 			left_name,
 			int(scores[0]),
@@ -510,7 +511,7 @@ func _show_result() -> void:
 		]
 		if level_id < _mode_arenas().size() and _level_unlocked(level_id + 1):
 			actions.append({"text":"下一张场地", "icon":"next", "kind":"primary", "callback":_go_next_level})
-		elif mode_id == "classic":
+		elif mode_id in ["classic", "computer"]:
 			actions.append({"text":"再来一局", "icon":"restart", "kind":"primary", "callback":func(): Speech.stop_owner("air-hockey-result"); _close_top_modal(); _start_level(level_id, false)})
 		else:
 			actions.append({"text":"回游戏大厅", "icon":"home", "kind":"primary", "callback":func(): Speech.stop_owner("air-hockey-result"); _close_all_game_dialogs(); back_requested.emit()})
@@ -518,12 +519,13 @@ func _show_result() -> void:
 	SfxMap.play(&"win" if success else &"error")
 	FeedbackKit.haptic(14 if success else 7)
 	var spoken := "所有目标都点亮了，获得 %s 颗评价星。" % int(summary.get("stars", 0)) if success else "这次还差一点，再试一次会更熟练。"
-	if mode_id == "classic":
+	if mode_id in ["classic", "computer"]:
 		var winner := int(summary.get("winner", -1))
 		if winner < 0:
 			spoken = "比赛结束，两边得分一样，是平局。"
 		else:
-			spoken = "%s赢下了这场冰球比赛。" % str(players[winner].get("name", "玩家"))
+			var winner_name := ("本地小伙伴" if winner == 1 else "挑战小能手") if mode_id == "computer" else str(players[winner].get("name", "玩家"))
+			spoken = "%s赢下了这场冰球比赛。" % winner_name
 	Speech.speak(spoken, "air-hockey-result")
 
 

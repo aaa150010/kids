@@ -2,6 +2,42 @@
   "schemaVersion": 2,
   "title": "草帽地鼠",
   "experience": "wave-target-hammer",
+  "stages": [
+    {
+      "title": "草地见面礼",
+      "objective": "敲中普通地鼠，等探头再出手",
+      "goal": "hits",
+      "target": 8,
+      "seconds": 32,
+      "spawnDelay": 0.76,
+      "lifeSeconds": 1.45,
+      "maxActive": 3,
+      "warningSeconds": 0.48,
+      "weights": {"normal": 82, "golden": 18}
+    },
+    {
+      "title": "连续一刀切",
+      "objective": "敲带草帽的目标，试试连续命中",
+      "goal": "hits",
+      "target": 12,
+      "seconds": 36,
+      "spawnDelay": 0.60,
+      "lifeSeconds": 1.15,
+      "maxActive": 4,
+      "weights": {"normal": 60, "golden": 14, "chain": 12, "helmet": 14}
+    },
+    {
+      "title": "送小鸡回家",
+      "objective": "小鸡自己回家，别敲它；躲开危险物",
+      "goal": "rescue",
+      "target": 5,
+      "seconds": 42,
+      "spawnDelay": 0.62,
+      "lifeSeconds": 1.28,
+      "maxActive": 5,
+      "weights": {"normal": 36, "chick": 38, "bomb": 10, "burrower": 16}
+    }
+  ],
   "config": {
     "waveSeconds": 20,
     "waveTarget": 8,

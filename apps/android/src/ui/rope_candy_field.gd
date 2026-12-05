@@ -2,6 +2,7 @@ class_name RopeCandyField
 extends Control
 
 signal rope_pressed(index: int)
+signal mechanism_pressed(id: String)
 
 var engine: RopeCandyRules
 var accent := Color("#9b5a7e")
@@ -178,7 +179,7 @@ func _draw() -> void:
 		if not ropes[index] is Dictionary:
 			continue
 		var rope: Dictionary = ropes[index]
-		var anchor := _to_screen(Vector2(float(rope.get("ax", 0.5)), float(rope.get("ay", 0.16))), sky)
+		var anchor := _to_screen(engine.anchor_position(rope), sky)
 		var end := _to_screen(Vector2(float(candy.get("x", 0.5)), float(candy.get("y", 0.4))), sky)
 		if bool(rope.get("cut", false)):
 			var pulse := float(_cut_pulses.get(index, 0.0))
@@ -204,6 +205,9 @@ func _draw() -> void:
 		draw_circle(center, 22.0 * twinkle, Color(0.55, 0.86, 0.94, 0.15))
 		if not ArcadeArt.draw_prop(self, "rope_candy", "star", Rect2(center - Vector2(18, 18) * twinkle, Vector2(36, 36) * twinkle)):
 			_draw_star(center, 14.0 * twinkle, Color("#e7b53d"), Color("#fff1a5"))
+	for raw in engine.state.get("mechanisms", []):
+		if raw is Dictionary:
+			_draw_mechanism(raw, sky)
 	var candy_center := _to_screen(Vector2(float(candy.get("x", 0.5)), float(candy.get("y", 0.4))), sky)
 	var candy_velocity := Vector2(float(candy.get("vx", 0.0)), float(candy.get("vy", 0.0)))
 	for trail_index in 3:
@@ -311,6 +315,11 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		_last_touch_msec = Time.get_ticks_msec()
 		if event.pressed and not _pointer_active:
+			var mechanism := _mechanism_at(event.position)
+			if not mechanism.is_empty():
+				mechanism_pressed.emit(mechanism)
+				accept_event()
+				return
 			_pointer_active = true
 			_pointer_index = event.index
 			_begin_cut(event.position)
@@ -325,6 +334,11 @@ func _gui_input(event: InputEvent) -> void:
 		if Time.get_ticks_msec() - _last_touch_msec < 500:
 			return
 		if event.pressed and not _pointer_active:
+			var mechanism := _mechanism_at(event.position)
+			if not mechanism.is_empty():
+				mechanism_pressed.emit(mechanism)
+				accept_event()
+				return
 			_pointer_active = true
 			_mouse_down = true
 			_begin_cut(event.position)
@@ -363,7 +377,7 @@ func _cut_along(from: Vector2, to: Vector2, tap: bool) -> void:
 		if _cut_this_gesture.has(index) or not ropes[index] is Dictionary or bool(ropes[index].get("cut", false)):
 			continue
 		var rope: Dictionary = ropes[index]
-		var anchor := _to_screen(Vector2(float(rope.get("ax", 0.5)), float(rope.get("ay", 0.16))), sky)
+		var anchor := _to_screen(engine.anchor_position(rope), sky)
 		var rope_points := _rope_polyline(anchor, end, index)
 		var earliest := INF
 		for point_index in range(1, rope_points.size()):
@@ -388,6 +402,55 @@ func _cut_along(from: Vector2, to: Vector2, tap: bool) -> void:
 		var index := int(cut.index)
 		_cut_this_gesture[index] = true
 		rope_pressed.emit(index)
+
+
+func _draw_mechanism(mechanism: Dictionary, rect: Rect2) -> void:
+	var center := _to_screen(Vector2(float(mechanism.get("x", 0.5)), float(mechanism.get("y", 0.5))), rect)
+	var kind := str(mechanism.get("type", ""))
+	match kind:
+		"bubble":
+			if bool(mechanism.get("used", false)):
+				return
+			var radius := float(mechanism.get("radius", 0.07)) * rect.size.y
+			draw_circle(center, radius, Color(0.60, 0.87, 0.98, 0.24))
+			draw_arc(center, radius, 0, TAU, 36, Color("#c5f2ff"), 3.0, true)
+			draw_circle(center + Vector2(-radius * 0.30, -radius * 0.30), radius * 0.17, Color(1, 1, 1, 0.72))
+		"fan":
+			var active := bool(mechanism.get("active", true))
+			var tint := Color("#83c5d9") if active else Color("#9d9a9e")
+			draw_style_box(PlaygroundUI.style(Color("#f6e4bd"), 13, tint, 3), Rect2(center - Vector2(26, 22), Vector2(52, 44)))
+			var rotation := float(engine.state.get("levelElapsed", 0.0)) * 5.0 if active else 0.0
+			for blade in 4:
+				var direction := Vector2.from_angle(rotation + blade * PI * 0.5)
+				draw_line(center, center + direction * 17.0, tint, 7.0, true)
+			draw_circle(center, 5.0, Color("#fff2b4"))
+			if active:
+				var direction := signf(float(mechanism.get("direction", 1.0)))
+				for line in 3:
+					draw_line(center + Vector2(direction * 32, -12 + line * 12), center + Vector2(direction * 54, -12 + line * 12), Color(tint, 0.52), 2.0, true)
+		"bumper":
+			var width := float(mechanism.get("width", 0.22)) * rect.size.x
+			var height := maxf(16.0, float(mechanism.get("height", 0.04)) * rect.size.y)
+			draw_style_box(PlaygroundUI.style(Color("#f5b653"), 14, Color("#fff0aa"), 3), Rect2(center - Vector2(width * 0.5, height * 0.5), Vector2(width, height)))
+		"moving_anchor":
+			draw_line(center - Vector2(48, 0), center + Vector2(48, 0), Color("#c9b48a"), 6.0, true)
+			draw_circle(center, 16.0, Color("#fff0b4"))
+			draw_arc(center, 16.0, 0, TAU, 24, accent, 3.0, true)
+
+
+func _mechanism_at(point: Vector2) -> String:
+	var rect := _play_rect()
+	for raw in engine.state.get("mechanisms", []):
+		if not raw is Dictionary:
+			continue
+		var mechanism: Dictionary = raw
+		var center := _to_screen(Vector2(float(mechanism.get("x", 0.5)), float(mechanism.get("y", 0.5))), rect)
+		var kind := str(mechanism.get("type", ""))
+		if kind in ["fan", "moving_anchor"] and center.distance_to(point) <= 44.0:
+			return str(mechanism.get("id", ""))
+		if kind == "bubble" and int(engine.state.get("bubbleId", -1)) >= 0 and candy_screen_point().distance_to(point) <= 50.0:
+			return str(mechanism.get("id", ""))
+	return ""
 
 
 func _blocked() -> bool:

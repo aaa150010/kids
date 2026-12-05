@@ -102,6 +102,8 @@ func create_session(context: Dictionary) -> Dictionary:
 		"ballNumber": 1,
 		"savesRemaining": int(table.get("saves", 1)),
 		"ballSavesUsed": 0,
+		"launchCharging": false,
+		"launchCharge": 0.0,
 		"ball": {
 			"status": "ready",
 			"x": _float_value(launch.get("x", 0.91), 0.91),
@@ -142,6 +144,13 @@ func handle_input(action: Dictionary) -> Dictionary:
 			)
 		"launch":
 			return launch_ball(_int_value(action.get("seat", 0), 0))
+		"charge":
+			if not ball_ready():
+				return {"ok": false, "changed": false, "message": "弹珠已经在轨道上啦"}
+			state.launchCharging = bool(action.get("pressed", false))
+			if not bool(state.launchCharging):
+				return launch_ball(_int_value(action.get("seat", 0), 0))
+			return {"ok": true, "changed": true}
 		"release_all":
 			release_all_flippers()
 			return {"ok": true, "changed": true}
@@ -166,6 +175,8 @@ func set_flipper(side: String, pressed: bool, seat: int) -> Dictionary:
 		return {"ok": true, "changed": false}
 	pressed_map[side] = pressed
 	state.flippersPressed = pressed_map
+	state.launchCharging = false
+	state.launchCharge = 0.0
 	var flippers: Dictionary = _table().get("flippers", {})
 	var definition: Dictionary = flippers.get(side, {})
 	var pivot_value: Variant = definition.get("pivot", [0.5, 0.8])
@@ -203,7 +214,10 @@ func launch_ball(_seat: int = 0) -> Dictionary:
 	var launch: Dictionary = _table().get("launch", {})
 	var launch_degrees := clampf(_float_value(launch.get("angle", -12.0), -12.0), -42.0, -12.0)
 	var angle := deg_to_rad(launch_degrees)
-	var power := clampf(_float_value(launch.get("power", 1.0), 1.0), 0.4, 1.8)
+	var charge := clampf(float(state.get("launchCharge", 0.0)), 0.0, 1.0)
+	var power := clampf(_float_value(launch.get("power", 1.0), 1.0), 0.4, 1.8) * lerpf(0.62, 1.22, charge)
+	state.launchCharging = false
+	state.launchCharge = 0.0
 	ball.status = "live"
 	ball.vx = sin(angle) * power
 	ball.vy = -cos(angle) * power
@@ -262,6 +276,8 @@ func tick(delta: float) -> bool:
 
 func _step(delta: float) -> void:
 	_update_flippers(delta)
+	if bool(state.get("launchCharging", false)):
+		state.launchCharge = minf(1.0, float(state.get("launchCharge", 0.0)) + delta / 1.1)
 	var ball_value: Variant = state.get("ball", {})
 	if not ball_value is Dictionary:
 		return
@@ -1036,6 +1052,8 @@ func restore(value: Dictionary) -> bool:
 		return _reject_restore()
 	if str(table.get("mode", "")) != mode or str(state.get("levelKey", "")) != str(table.get("id", "")):
 		return _reject_restore()
+	state.launchCharging = false
+	state.launchCharge = 0.0
 	var players_value: Variant = state.get("players", [])
 	var expected_players := 2 if mode == "classic" else 1
 	if not players_value is Array or players_value.size() != expected_players:

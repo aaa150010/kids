@@ -32,6 +32,7 @@ var _style_cache: Dictionary = {}
 var _trail_active := false
 var _trail_tick := 0.0
 var _celebrate := false
+var _charging_pointer := -2
 
 
 func _ready() -> void:
@@ -55,6 +56,7 @@ func bind(value: PinballRules, screen: NativeGameScreen, seat_players: Array) ->
 	game_screen = screen
 	players = seat_players.duplicate(true)
 	_touch_sides.clear()
+	_charging_pointer = -2
 	_notice = ""
 	_notice_time = 0.0
 	_celebrate = false
@@ -75,6 +77,10 @@ func set_interactive(value: bool) -> void:
 
 func cancel_inputs() -> void:
 	_touch_sides.clear()
+	_charging_pointer = -2
+	if engine != null and not engine.state.is_empty():
+		engine.state.launchCharging = false
+		engine.state.launchCharge = 0.0
 	queue_redraw()
 
 
@@ -209,6 +215,9 @@ func _gui_input(event: InputEvent) -> void:
 		if event.device == InputEvent.DEVICE_ID_EMULATION:
 			return
 		_last_touch_msec = Time.get_ticks_msec()
+		if event.canceled:
+			cancel_inputs()
+			return
 		if event.pressed:
 			_pointer_down(event.index, event.position)
 		else:
@@ -236,7 +245,8 @@ func _pointer_down(pointer_id: int, point: Vector2) -> void:
 	if engine == null:
 		return
 	if engine.ball_ready() and _launch_rect.has_point(point):
-		action_requested.emit({"type": "launch", "seat": 0})
+		_charging_pointer = pointer_id
+		action_requested.emit({"type": "charge", "pressed": true, "seat": 0})
 		AudioFX.play("select")
 		return
 	for side in ["left", "right"]:
@@ -257,6 +267,10 @@ func _pointer_down(pointer_id: int, point: Vector2) -> void:
 
 
 func _pointer_up(pointer_id: int) -> void:
+	if _charging_pointer == pointer_id:
+		_charging_pointer = -2
+		action_requested.emit({"type": "charge", "pressed": false, "seat": 0})
+		return
 	if not _touch_sides.has(pointer_id):
 		return
 	var side := str(_touch_sides[pointer_id])
@@ -414,6 +428,7 @@ func consume_events(events: Array) -> void:
 			"nudge":
 				if is_instance_valid(fx):
 					fx.emit_burst(point, Color(accent, 0.9), 6, {"speed": 46.0, "life": 0.3, "size": 2.8})
+				flash_notice("轻轻推一下台桌，帮弹珠离开停住的位置。", 1.6)
 			"complete":
 				_celebrate = true
 				_trail_active = false
@@ -821,6 +836,11 @@ func _draw_launch_button() -> void:
 	draw_style_box(_style(base, 20, Color("#9a6b27"), 2), rect)
 	var font := PlaygroundUI.font()
 	var text := "发射弹珠"
+	var charge := float(engine.state.get("launchCharge", 0.0))
+	if bool(engine.state.get("launchCharging", false)):
+		text = "松开发射"
+		draw_style_box(_style(Color("#7e638f"), 6), Rect2(rect.position.x + 18, rect.end.y - 13, rect.size.x - 36, 6))
+		draw_style_box(_style(Color("#f3bf52"), 6), Rect2(rect.position.x + 18, rect.end.y - 13, (rect.size.x - 36) * maxf(0.03, charge), 6))
 	var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19)
 	draw_string(
 		font,

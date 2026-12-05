@@ -1,7 +1,7 @@
 class_name GoldHookRules
 extends GameSession
 
-const VERSION := 2
+const VERSION := 3
 const MODE := "arcade"
 const LOGIC_STEP := 1.0 / 120.0
 const MAX_OBJECTS := 24
@@ -21,10 +21,18 @@ func create_session(context: Dictionary) -> Dictionary:
 	var content_value: Variant = context.get("content", {})
 	content_data = content_value.duplicate(true) if content_value is Dictionary else {}
 	config = _build_config(content_data, difficulty)
+	var mode := str(context.get("modeId", MODE))
+	if mode not in [MODE, "adventure"]:
+		mode = MODE
+	var mines := _sanitize_mines(content_data.get("mines", []))
+	var mine_index := clampi(int(context.get("levelId", 1)) - 1, 0, maxi(0, mines.size() - 1))
+	var adventure := mode == "adventure" and not mines.is_empty()
+	if adventure:
+		_apply_mine_config(mines[mine_index], difficulty)
 	state.merge({
 		"goldHookVersion": VERSION,
 		"gameId": "gold_hook",
-		"modeId": MODE,
+		"modeId": mode,
 		"phase": "playing",
 		"score": 0,
 		"elapsed": 0.0,
@@ -47,6 +55,19 @@ func create_session(context: Dictionary) -> Dictionary:
 		"hookExperience": 0,
 		"targetScore": int(config.get("roundTarget", 260)),
 		"roundScore": 0,
+		"mines": mines,
+		"mineIndex": mine_index,
+		"mineId": "",
+		"mineTitle": "",
+		"mineSubtitle": "",
+		"tools": {"dynamite":0, "strength":0, "lucky_bag":0, "clock":0},
+		"offers": [],
+		"strengthRounds": 0,
+		"luckyBonus": 0,
+		"blastsUsed": 0,
+		"toolsChosen": 0,
+		"finishedMines": 0,
+		"completed": false,
 		"chains": 0,
 		"timeGems": 0,
 		"obstaclesHit": 0,
@@ -56,14 +77,22 @@ func create_session(context: Dictionary) -> Dictionary:
 		"events": [],
 	}, true)
 	state.erase("content")
-	_spawn_round()
+	if adventure:
+		_load_mine(mine_index)
+	else:
+		_spawn_round()
 	_sync_rng_state()
 	return state
 
 
 func handle_input(action: Dictionary) -> Dictionary:
-	if str(action.get("type", "")) == "fire":
-		return fire()
+	match str(action.get("type", "")):
+		"fire":
+			return fire()
+		"tool":
+			return choose_tool(str(action.get("id", "")))
+		"next_mine":
+			return next_mine()
 	return {"ok": false, "changed": false, "message": "这个操作现在不能用"}
 
 
@@ -80,6 +109,32 @@ func fire() -> Dictionary:
 	return {"ok": true, "changed": true, "shots": int(state.shots)}
 
 
+func choose_tool(identifier: String) -> Dictionary:
+	if str(state.get("phase", "")) == "shop":
+		return _apply_supply(identifier)
+	if identifier != "dynamite":
+		return {"ok":false, "changed":false, "message":"这个道具要等矿区补给时选择"}
+	if str(state.get("phase", "")) != "playing" or str(state.get("hookState", "")) != "retract":
+		return {"ok":false, "changed":false, "message":"抓住重物回拉时才能用炸药"}
+	var grabbed := _object_by_id(str(state.get("grabbedId", "")))
+	if grabbed.is_empty() or float(grabbed.get("retractWeight", grabbed.get("weight", 1.0))) < 1.4:
+		return {"ok":false, "changed":false, "message":"轻东西直接带回来，把炸药留给重物"}
+	var tools: Dictionary = state.get("tools", {})
+	if int(tools.get("dynamite", 0)) <= 0:
+		return {"ok":false, "changed":false, "message":"补给时可以选一包炸药"}
+	tools.dynamite = int(tools.dynamite) - 1
+	state.tools = tools
+	state.blastsUsed = int(state.get("blastsUsed", 0)) + 1
+	var position := _grabbed_position(grabbed)
+	_remove_object(str(grabbed.id))
+	state.grabbedId = ""
+	state.hookLength = 0.0
+	state.hookState = "swing"
+	state.combo = 0
+	_add_event({"type":"blast", "x":position.x, "y":position.y, "kind":str(grabbed.get("kind", "rock"))})
+	return {"ok":true, "changed":true, "tool":identifier}
+
+
 func tick(delta: float) -> bool:
 	if str(state.get("phase", "")) != "playing":
 		return false
@@ -93,7 +148,7 @@ func tick(delta: float) -> bool:
 	_expire_timed_objects()
 	if int(state.get("roundScore", 0)) >= int(state.get("targetScore", 260)):
 		_clear_round()
-	elif float(state.get("roundElapsed", 0.0)) >= float(state.get("roundSeconds", 42.0)):
+	elif _clock_expired():
 		_finish("矿车没有装满，这一轮停下来了")
 	_sync_rng_state()
 	return true
@@ -111,6 +166,10 @@ func result() -> Dictionary:
 		"chains": int(state.get("chains", 0)),
 		"timeGems": int(state.get("timeGems", 0)),
 		"obstaclesHit": int(state.get("obstaclesHit", 0)),
+		"blastsUsed": int(state.get("blastsUsed", 0)),
+		"toolsChosen": int(state.get("toolsChosen", 0)),
+		"completed": bool(state.get("completed", false)),
+		"mineIndex": int(state.get("mineIndex", 0)),
 		"elapsed": float(state.get("elapsed", 0.0)),
 		"reason": str(state.get("reason", "这一局结束")),
 	}
@@ -121,19 +180,24 @@ func snapshot() -> Dictionary:
 	value.events = []
 	value.goldHookVersion = VERSION
 	value.config = config.duplicate(true)
+	value.objectDefinitions = content_data.get("objects", []).duplicate(true)
 	return value
 
 
 func restore(value: Dictionary) -> bool:
-	if not value is Dictionary or int(value.get("goldHookVersion", 0)) != VERSION:
+	if not value is Dictionary or not int(value.get("goldHookVersion", 0)) in [2, VERSION]:
 		return false
 	if not super.restore(value):
 		return false
 	var objects_value: Variant = state.get("objects", [])
 	var config_value: Variant = state.get("config", {})
-	if not objects_value is Array or not config_value is Dictionary or (objects_value as Array).is_empty():
+	if not objects_value is Array or not config_value is Dictionary:
+		return _reject_restore()
+	if str(state.get("phase", "")) == "playing" and (objects_value as Array).is_empty():
 		return _reject_restore()
 	config = config_value.duplicate(true)
+	var definitions: Variant = value.get("objectDefinitions", [])
+	content_data = {"objects": definitions.duplicate(true) if definitions is Array else []}
 	var objects: Array = []
 	var ids := {}
 	var slots := {}
@@ -199,8 +263,10 @@ func _update_hook(delta: float) -> void:
 			state.hookState = "retract"
 	elif mode == "retract":
 		var grabbed := _object_by_id(str(state.get("grabbedId", "")))
-		var weight := float(grabbed.get("weight", 1.0)) if not grabbed.is_empty() else 1.0
+		var weight := float(grabbed.get("retractWeight", grabbed.get("weight", 1.0))) if not grabbed.is_empty() else 1.0
 		var speed := float(config.get("retractSpeed", 1.2)) / clampf(weight, 0.45, 3.0)
+		if int(state.get("strengthRounds", 0)) > 0:
+			speed *= 1.55
 		speed *= 1.0 + (int(state.get("hookLevel", 1)) - 1) * 0.10
 		var length := float(state.get("hookLength", 0.0)) - speed * delta
 		if length <= 0.0:
@@ -248,6 +314,12 @@ func _collect_grabbed() -> void:
 			kept.append(raw)
 	state.objects = kept
 	var kind := str(collected.get("kind", "gem_small"))
+	if kind in ["rock", "boulder", "obstacle"]:
+		state.obstaclesHit = int(state.get("obstaclesHit", 0)) + 1
+		state.combo = 0
+		state.roundElapsed = minf(float(state.get("roundSeconds", 42.0)), float(state.get("roundElapsed", 0.0)) + float(config.get("obstaclePenaltySeconds", 2.0)))
+		_add_event({"type": "obstacle", "id": grabbed_id, "x": float(collected.x), "y": float(collected.y)})
+		return
 	if kind == "obstacle":
 		state.obstaclesHit = int(state.get("obstaclesHit", 0)) + 1
 		state.combo = 0
@@ -264,6 +336,8 @@ func _collect_grabbed() -> void:
 	var points := int(collected.get("value", 10))
 	var multiplier := 1.0 + minf(2.0, float(int(state.combo) - 1) * 0.18)
 	var gained := int(round(float(points) * multiplier))
+	if kind == "chest":
+		gained += int(state.get("luckyBonus", 0))
 	state.score = int(state.get("score", 0)) + gained
 	state.roundScore = int(state.get("roundScore", 0)) + gained
 	state.objectsCollected = int(state.get("objectsCollected", 0)) + 1
@@ -312,6 +386,145 @@ func _collect_chest_neighbors(chest: Dictionary) -> int:
 	return removed
 
 
+func _remove_object(identifier: String) -> void:
+	state.objects = (state.get("objects", []) as Array).filter(func(object): return object is Dictionary and str(object.get("id", "")) != identifier)
+
+
+func _grabbed_position(grabbed: Dictionary) -> Vector2:
+	var direction := Vector2(sin(float(state.get("angle", 0.0))), -cos(float(state.get("angle", 0.0))))
+	return Vector2(0.5, 0.94) + direction * float(state.get("hookLength", 0.0))
+
+
+func _clock_expired() -> bool:
+	if float(state.get("roundElapsed", 0.0)) < float(state.get("roundSeconds", 42.0)):
+		return false
+	return str(state.get("hookState", "swing")) == "swing" and str(state.get("grabbedId", "")).is_empty()
+
+
+func _apply_mine_config(mine: Dictionary, difficulty: String) -> void:
+	config.roundTarget = int(mine.get("targetScore", 260))
+	config.roundSeconds = float(mine.get("seconds", 52.0))
+	config.swingSpeed = float(mine.get("swingSpeed", 0.72))
+	if difficulty == "easy":
+		config.roundSeconds += 12.0
+		config.swingSpeed *= 0.86
+	elif difficulty == "challenge":
+		config.roundSeconds = maxf(30.0, float(config.roundSeconds) - 6.0)
+		config.swingSpeed *= 1.12
+	config.comboWindow = 3.2
+	config.hookUpgradeCost = 10000
+
+
+func _load_mine(index: int) -> void:
+	var mines: Array = state.get("mines", [])
+	if mines.is_empty():
+		return
+	var safe_index := clampi(index, 0, mines.size() - 1)
+	var mine: Dictionary = mines[safe_index]
+	_apply_mine_config(mine, str(state.get("difficulty", "normal")))
+	state.mineIndex = safe_index
+	state.mineId = str(mine.get("id", ""))
+	state.mineTitle = str(mine.get("title", ""))
+	state.mineSubtitle = str(mine.get("subtitle", ""))
+	state.round = safe_index + 1
+	state.targetScore = int(mine.get("targetScore", 260))
+	state.roundSeconds = float(config.get("roundSeconds", 52.0))
+	state.roundElapsed = 0.0
+	state.roundScore = 0
+	state.hookState = "swing"
+	state.hookLength = 0.0
+	state.grabbedId = ""
+	state.objects = []
+	var definitions := _object_definitions()
+	var next_id := int(state.get("nextObjectId", 1))
+	for index_in_mine in (mine.get("objects", []) as Array).size():
+		var source: Dictionary = mine.objects[index_in_mine]
+		var object: Dictionary = definitions.get(str(source.get("kind", "")), {}).duplicate(true)
+		if object.is_empty():
+			continue
+		object.merge({
+			"id":"mine-%s-item-%s" % [safe_index + 1, index_in_mine + 1],
+			"x":float(source.get("x", 0.5)), "y":float(source.get("y", 0.5)),
+			"slot":index_in_mine, "alive":true,
+		}, true)
+		if str(object.kind) == "time_gem":
+			object.expiresAt = float(state.get("elapsed", 0.0)) + float(config.get("timeGemLife", 7.0))
+		state.objects.append(object)
+		next_id += 1
+	state.nextObjectId = next_id
+	if int(state.get("toolsChosen", 0)) > 0:
+		if int(state.get("tools", {}).get("clock", 0)) > 0:
+			state.tools.clock = int(state.tools.clock) - 1
+			state.roundSeconds = float(state.roundSeconds) + 10.0
+		if int(state.get("tools", {}).get("strength", 0)) > 0:
+			state.tools.strength = int(state.tools.strength) - 1
+			state.strengthRounds = 1
+		else:
+			state.strengthRounds = 0
+		if int(state.get("tools", {}).get("lucky_bag", 0)) > 0:
+			state.tools.lucky_bag = int(state.tools.lucky_bag) - 1
+			state.luckyBonus = 60
+		else:
+			state.luckyBonus = 0
+	for tool in mine.get("initialTools", {}):
+		state.tools[tool] = maxi(int(state.tools.get(tool, 0)), int(mine.initialTools[tool]))
+	_add_event({"type":"mine_start", "title":str(state.mineTitle), "subtitle":str(state.mineSubtitle), "mineIndex":safe_index})
+
+
+func _object_definitions() -> Dictionary:
+	var result := {}
+	var palette: Array = content_data.get("objects", []) if content_data.get("objects") is Array else _fallback_objects()
+	for raw in palette:
+		if raw is Dictionary:
+			result[str(raw.get("kind", ""))] = raw.duplicate(true)
+	return result
+
+
+func _apply_supply(identifier: String) -> Dictionary:
+	if not identifier in ["dynamite", "strength", "lucky_bag", "clock"] or not (state.get("offers", []) as Array).has(identifier):
+		return {"ok":false, "changed":false, "message":"请选择一种补给"}
+	var tools: Dictionary = state.get("tools", {})
+	tools[identifier] = int(tools.get(identifier, 0)) + 1
+	state.tools = tools
+	state.toolsChosen = int(state.get("toolsChosen", 0)) + 1
+	state.offers = []
+	state.phase = "playing"
+	_load_mine(int(state.get("mineIndex", 0)) + 1)
+	_add_event({"type":"supply", "id":identifier})
+	return {"ok":true, "changed":true, "tool":identifier}
+
+
+func next_mine() -> Dictionary:
+	if str(state.get("phase", "")) != "shop":
+		return {"ok":false, "changed":false}
+	return _apply_supply("dynamite")
+
+
+func _sanitize_mines(value: Variant) -> Array:
+	var result: Array = []
+	if not value is Array:
+		return result
+	for raw in value:
+		if not raw is Dictionary or not raw.get("objects", []) is Array:
+			continue
+		var objects: Array = []
+		for source in raw.objects:
+			if source is Dictionary and _is_number(source.get("x")) and _is_number(source.get("y")):
+				objects.append({"kind":str(source.get("kind", "gem_small")), "x":clampf(float(source.x), 0.05, 0.95), "y":clampf(float(source.y), 0.22, 0.84)})
+		if objects.is_empty():
+			continue
+		result.append({
+			"id":str(raw.get("id", "mine")), "title":str(raw.get("title", "矿区")),
+			"subtitle":str(raw.get("subtitle", "")), "goal":str(raw.get("goal", "")),
+			"targetScore":clampi(int(raw.get("targetScore", 150)), 50, 2000),
+			"seconds":clampf(float(raw.get("seconds", 52)), 30, 100),
+			"swingSpeed":clampf(float(raw.get("swingSpeed", 0.72)), 0.35, 1.4),
+			"initialTools":raw.get("initialTools", {}).duplicate(true) if raw.get("initialTools") is Dictionary else {},
+			"objects":objects,
+		})
+	return result
+
+
 func _expire_timed_objects() -> void:
 	var kept: Array = []
 	for raw in state.get("objects", []):
@@ -351,6 +564,7 @@ func _spawn_round() -> void:
 			"color": str(base.get("color", "#e2b84e")),
 			"value": int(base.get("value", 10)),
 			"weight": float(base.get("weight", 1.0)),
+			"retractWeight": float(base.get("retractWeight", base.get("weight", 1.0))),
 			"radius": float(base.get("radius", 0.040)),
 			"x": point.x,
 			"y": point.y,
@@ -384,12 +598,12 @@ func _pick_object_kind(palette: Array) -> Dictionary:
 	var total := 0
 	for raw in palette:
 		if raw is Dictionary:
-			total += maxi(1, int(raw.get("weight", 1)))
+			total += maxi(1, int(raw.get("spawnWeight", raw.get("weight", 1))))
 	var roll := random.generator.randi_range(1, maxi(1, total))
 	for raw in palette:
 		if not raw is Dictionary:
 			continue
-		var weight := maxi(1, int(raw.get("weight", 1)))
+		var weight := maxi(1, int(raw.get("spawnWeight", raw.get("weight", 1))))
 		if roll <= weight:
 			return raw
 		roll -= weight
@@ -404,6 +618,20 @@ func _tip_position() -> Vector2:
 
 func _clear_round() -> void:
 	var bonus := int(config.get("roundClearBonus", 120)) + int(state.get("round", 1)) * 30
+	if str(state.get("modeId", MODE)) == "adventure":
+		state.score = int(state.get("score", 0)) + bonus
+		state.finishedMines = int(state.get("finishedMines", 0)) + 1
+		if int(state.get("mineIndex", 0)) >= (state.get("mines", []) as Array).size() - 1:
+			state.completed = true
+			_finish("三片矿区都装满矿车了")
+			return
+		state.phase = "shop"
+		state.hookState = "swing"
+		state.hookLength = 0.0
+		state.grabbedId = ""
+		state.offers = ["dynamite", "strength", "lucky_bag", "clock"]
+		_add_event({"type":"mine_clear", "mineIndex":int(state.get("mineIndex", 0)), "bonus":bonus})
+		return
 	state.score = int(state.get("score", 0)) + bonus
 	state.round = int(state.get("round", 1)) + 1
 	state.roundElapsed = 0.0

@@ -120,11 +120,7 @@ func _level_for(number: int) -> Dictionary:
 
 
 func _star_count(number: int) -> int:
-	var stars := 0
-	for player in players:
-		var progress := SaveStore.learning(str(player.id), game_id, mode_id)
-		stars = maxi(stars, int(progress.get("stars", {}).get(str(number), 0)))
-	return clampi(stars, 0, 3)
+	return SaveStore.level_rating(game_id, number, mode_id)
 
 
 func _level_unlocked(number: int) -> bool:
@@ -132,7 +128,7 @@ func _level_unlocked(number: int) -> bool:
 		return true
 	if players.is_empty():
 		return false
-	return SaveStore.level_unlocked(str(players[0].id), game_id, number, mode_id)
+	return SaveStore.level_available(game_id, number, mode_id)
 
 
 func _can_resume_level(number: int) -> bool:
@@ -374,7 +370,8 @@ func _record_completion_if_needed() -> bool:
 		var player_id := str(player.get("id", ""))
 		if player_id.is_empty():
 			continue
-		SaveStore.complete_level(player_id, game_id, level_id, stars, mode_id)
+		if not SaveStore.complete_level(player_id, game_id, level_id, stars, mode_id, score):
+			all_recorded = false
 		var recorded := SaveStore.record_outcome(
 			player_id,
 			game_id,

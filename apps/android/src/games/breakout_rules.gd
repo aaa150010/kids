@@ -90,6 +90,7 @@ func create_session(context: Dictionary) -> Dictionary:
 		"bricksTotal": bricks.size(),
 		"bricksBroken": 0,
 		"bricksDamaged": 0,
+		"horizontalLoops": 0,
 		"paddles": paddles,
 		"balls": [],
 		"motionClock": 0.0,
@@ -318,6 +319,7 @@ func restore(value: Dictionary) -> bool:
 			"vy": vy,
 			"speed": speed,
 			"radius": BALL_RADIUS,
+			"horizontalTime": clampf(_finite_float(ball.get("horizontalTime", 0.0)), 0.0, 2.0),
 		})
 	state.balls = balls
 	state.motionClock = maxf(0.0, _finite_float(state.get("motionClock", 0.0)))
@@ -436,6 +438,20 @@ func _step(step: float) -> void:
 			continue
 		var ball: Dictionary = raw
 		var lost := _advance_ball(ball, step)
+		if not lost:
+			var velocity := Vector2(_float_value(ball.get("vx", 0.0), 0.0), _float_value(ball.get("vy", 0.0), 0.0))
+			if absf(velocity.y) < maxf(0.045, velocity.length() * 0.14):
+				ball.horizontalTime = _finite_float(ball.get("horizontalTime", 0.0)) + step
+			else:
+				ball.horizontalTime = maxf(0.0, _finite_float(ball.get("horizontalTime", 0.0)) - step * 2.0)
+			if float(ball.get("horizontalTime", 0.0)) > 1.6:
+				velocity.y = signf(velocity.y if not is_zero_approx(velocity.y) else -1.0) * maxf(0.14, velocity.length() * 0.34)
+				velocity = velocity.normalized() * _float_value(ball.get("speed", 0.55))
+				ball.vx = velocity.x
+				ball.vy = velocity.y
+				ball.horizontalTime = 0.0
+				state.horizontalLoops = int(state.get("horizontalLoops", 0)) + 1
+				_add_event({"type": "loop_guard", "x": ball.x, "y": ball.y, "color": "#ffe0a0"})
 		if not lost and str(state.get("phase", "")) == "playing":
 			kept.append(ball)
 	state.balls = kept

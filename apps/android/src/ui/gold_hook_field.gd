@@ -20,6 +20,9 @@ var _effect_cursor := 0
 var _shake := Vector2.ZERO
 var _shake_time := 0.0
 var _last_hook_state := ""
+var _dynamite_rect := Rect2()
+var _last_dynamite_count := -1
+var _last_tool_state := ""
 
 
 func _ready() -> void:
@@ -41,6 +44,7 @@ func bind(value, _screen: NativeGameScreen) -> void:
 	_shake = Vector2.ZERO
 	_shake_time = 0.0
 	_last_hook_state = ""
+	_last_dynamite_count = -1
 	queue_redraw()
 
 
@@ -139,7 +143,10 @@ func _release(point: Vector2, index: int) -> void:
 	_press_index = -1
 	if _press_position.distance_to(point) > 22.0:
 		return
-	action_requested.emit({"type": "fire"})
+	if _dynamite_rect.has_point(point):
+		action_requested.emit({"type":"tool", "id":"dynamite"})
+	else:
+		action_requested.emit({"type": "fire"})
 	queue_redraw()
 
 
@@ -173,6 +180,7 @@ func _draw() -> void:
 			_draw_object(raw, inner, shake)
 	_draw_rope(inner, shake)
 	_draw_effects(inner, shake)
+	_draw_tool(inner)
 	_draw_hint(inner)
 	_draw_notice(inner)
 
@@ -261,14 +269,27 @@ func _draw_rope(rect: Rect2, shake: Vector2 = Vector2.ZERO) -> void:
 	if status in ["extend", "retract"]:
 		var pulse := 0.5 + 0.5 * sin(_clock * 13.0)
 		draw_arc(tip, 18.0 + pulse * 4.0, 0, TAU, 20, Color(1, 0.91, 0.53, 0.46 + pulse * 0.22), 2.0, true)
+	if status == "retract":
+		var grabbed := {}
+		for object in engine.state.get("objects", []):
+			if object is Dictionary and str(object.get("id", "")) == str(engine.state.get("grabbedId", "")):
+				grabbed = object
+		if not grabbed.is_empty():
+			var weight := float(grabbed.get("retractWeight", grabbed.get("weight", 1.0)))
+			var strain := clampf((weight - 0.65) / 2.55, 0.0, 1.0)
+			var width := 2.0 + strain * 2.5
+			draw_line(pivot, tip, Color("#efc66e", 0.36 + strain * 0.34), width, true)
+			_draw_object(grabbed, rect, tip - Vector2(float(grabbed.get("x", 0.5)) * rect.size.x + rect.position.x, float(grabbed.get("y", 0.5)) * rect.size.y + rect.position.y) + Vector2(0, 28))
 
 
 func _draw_hint(rect: Rect2) -> void:
 	if str(engine.state.get("phase", "")) != "playing":
 		return
 	var text := "轻点屏幕，放下钩子"
+	if str(engine.state.get("modeId", "arcade")) == "adventure":
+		text = str(engine.state.get("mineSubtitle", "看准角度，放下钩子"))
 	if str(engine.state.get("hookState", "swing")) != "swing":
-		text = "等钩子回到矿车旁"
+		text = "正在回拉；重物可以用炸药丢掉"
 	draw_string(PlaygroundUI.font(), rect.position + Vector2(20, 30), text, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 40, 16, Color(ArcadeArt.FOREGROUND, 0.82))
 
 
@@ -321,7 +342,45 @@ func consume_events(events: Array) -> void:
 				_add_effect("round", rect.get_center(), 0.9, {"color": Color("#ffe08a"), "text": "+%s" % int(event.get("bonus", 0))})
 				_shake_time = maxf(_shake_time, 0.18)
 				AudioFX.play("win")
+			"mine_start":
+				flash_notice(str(event.get("subtitle", "")), 3.2)
+			"mine_clear":
+				_add_effect("round", rect.get_center(), 1.2, {"color":Color("#ffe08a"), "text":"矿区完成 +%s" % int(event.get("bonus", 0))})
+				AudioFX.play("win")
+			"blast":
+				_add_effect("obstacle", point, 0.6, {"color":Color("#f0bd65")})
+				_add_effect("spark", point, 0.8, {"color":Color("#ffe09a")})
+				flash_notice("丢掉重物，空钩回来了", 1.5)
+				AudioFX.play("drop")
+			"supply":
+				AudioFX.play("confirm")
 	queue_redraw()
+
+
+func _draw_tool(rect: Rect2) -> void:
+	var count := int(engine.state.get("tools", {}).get("dynamite", 0))
+	var state := "%s:%s:%s:%s" % [count, engine.state.get("hookState", ""), engine.state.get("grabbedId", ""), rect.size]
+	if count == _last_dynamite_count and state == _last_tool_state:
+		return
+	_last_dynamite_count = count
+	_last_tool_state = state
+	_dynamite_rect = Rect2(rect.position + Vector2(16, 48), Vector2(150, 56))
+	draw_style_box(PlaygroundUI.style(Color("#fff0d0", 0.94), 18, Color(accent, 0.6), 2), _dynamite_rect)
+	var center := _dynamite_rect.position + Vector2(26, 28)
+	draw_line(center + Vector2(-8, 8), center + Vector2(8, -8), Color("#855338"), 8, true)
+	draw_line(center + Vector2(-8, 8), center + Vector2(8, -8), Color("#e3ad53"), 5, true)
+	draw_line(center + Vector2(8, -8), center + Vector2(13, -16), Color("#f3d68e"), 2, true)
+	_draw_spark(center + Vector2(14, -17), 7, Color("#fff0a4"))
+	draw_string(PlaygroundUI.font(), _dynamite_rect.position + Vector2(49, 36), "炸药 ×%s" % count, HORIZONTAL_ALIGNMENT_LEFT, 94, 19, Color("#5e422d"))
+
+
+func _draw_spark(center: Vector2, radius: float, color: Color) -> void:
+	var points := PackedVector2Array()
+	for index in 8:
+		var angle := float(index) * TAU / 8.0
+		var distance := radius if index % 2 == 0 else radius * 0.35
+		points.append(center + Vector2(cos(angle), sin(angle)) * distance)
+	draw_colored_polygon(points, color)
 
 
 func _event_point(event: Dictionary, rect: Rect2) -> Vector2:
