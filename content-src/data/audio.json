@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "model": "mimo-v2.5-tts-voicedesign",
+  "output": {
+    "format": "wav",
+    "sampleRate": 24000,
+    "channels": 1
+  },
+  "voicePrompt": "清晰、明亮、温暖的中文童声；语速轻快自然，吐字清楚，带轻微玩具感和亲和力，不尖锐、不夸张。",
+  "items": [
+    {"id":"tap","text":"哒","kind":"sfx"},
+    {"id":"select","text":"叮咚","kind":"sfx"},
+    {"id":"confirm","text":"好呀","kind":"voice"},
+    {"id":"back","text":"返回","kind":"voice"},
+    {"id":"pause","text":"暂停","kind":"voice"},
+    {"id":"save","text":"保存好了","kind":"voice"},
+    {"id":"win","text":"太棒啦","kind":"voice"},
+    {"id":"wrong","text":"再试一次","kind":"voice"},
+    {"id":"turn","text":"轮到你","kind":"voice"},
+    {"id":"drop","text":"咚","kind":"sfx"},
+    {"id":"move","text":"嗖","kind":"sfx"},
+    {"id":"capture","text":"抓到啦","kind":"voice"},
+    {"id":"flip","text":"翻","kind":"sfx"},
+    {"id":"pair","text":"配对成功","kind":"voice"},
+    {"id":"whoosh","text":"嗖嗖","kind":"sfx"},
+    {"id":"fruit_slice","text":"唰","kind":"sfx"},
+    {"id":"fruit_splat","text":"啪嗒","kind":"sfx"},
+    {"id":"fruit_combo","text":"连切","kind":"voice"},
+    {"id":"fruit_bomb","text":"轰","kind":"sfx"},
+    {"id":"fruit_bonus","text":"奖励","kind":"voice"},
+    {"id":"fruit_miss","text":"哎呀","kind":"voice"},
+    {"id":"garden_sun","text":"仙露","kind":"voice"},
+    {"id":"garden_plant","text":"种下","kind":"voice"},
+    {"id":"garden_shoot","text":"咻","kind":"sfx"},
+    {"id":"garden_hit","text":"命中","kind":"voice"},
+    {"id":"garden_down","text":"倒下","kind":"voice"},
+    {"id":"garden_bite","text":"咔","kind":"sfx"},
+    {"id":"garden_wave","text":"波次来了","kind":"voice"},
+    {"id":"garden_boom","text":"轰隆","kind":"sfx"},
+    {"id":"garden_mower","text":"石狮出击","kind":"voice"},
+    {"id":"garden_shovel","text":"挖","kind":"sfx"}
+  ]
+}

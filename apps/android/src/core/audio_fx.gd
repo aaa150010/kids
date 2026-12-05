@@ -150,6 +150,10 @@ func play(name: String) -> void:
 	if cooldown > 0.0 and now - float(_last_played.get(name, -999.0)) < cooldown:
 		return
 	_last_played[name] = now
+	var file_path := "res://assets/audio/%s.wav" % StringName(name)
+	if ResourceLoader.exists(file_path):
+		play_file(file_path)
+		return
 	var player := _free_player()
 	player.stream = _sfx_stream(name)
 	player.pitch_scale = clampf(1.0 + randf_range(-0.018, 0.018), 0.96, 1.04)

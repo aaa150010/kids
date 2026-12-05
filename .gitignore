@@ -3,6 +3,7 @@ dist/
 build/
 .DS_Store
 *.log
+config/*.local.json
 apps/android/native/water_bath/bin/
 apps/android/native/water_bath/water_bath.gdextension
 apps/android/native/water_bath/water_bath.gdextension.uid

@@ -27,6 +27,7 @@
     "native:stories:audit": "node scripts/native/audit-stories.mjs",
     "native:stories:illustrations": "python3 scripts/native/generate-story-illustrations.py",
     "native:stories:images:deploy": "bash scripts/native/deploy-story-images.sh"
+    ,"native:audio": "node scripts/native/generate-audio.mjs"
   },
   "devDependencies": {
     "pinyin-pro": "3.29.5"

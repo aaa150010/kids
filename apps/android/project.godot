@@ -57,6 +57,9 @@ texture={
 "compress/mode": 0,
 "mipmaps/generate": true
 }
+wav={
+"compress/mode": 2
+}
 
 [gui]
 
