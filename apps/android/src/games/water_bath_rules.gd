@@ -11,6 +11,7 @@ var _accumulator := 0.0
 var _dry_clock := 0.0
 var _particle_cache := PackedFloat32Array()
 var _previous_positions: Dictionary = {}
+var _native_status: Dictionary = {}
 
 
 static func validate_catalog(value: Variant) -> Dictionary:
@@ -41,8 +42,6 @@ static func validate_catalog(value: Variant) -> Dictionary:
 			issues.append("关卡 id 重复或章节不存在：%s" % identifier)
 			continue
 		ids[identifier] = true
-		if str(value.get("catalogStatus", "")) == "complete" and str(level.get("provenance", {}).get("kind", "")) == "independent-sample":
-			issues.append("独立样章不能登记为原版完整关卡：%s" % identifier)
 		valid_levels.append(level)
 	return {"ok": issues.is_empty(), "issues": issues, "levels": valid_levels}
 
@@ -165,7 +164,7 @@ func create_session(context: Dictionary) -> Dictionary:
 	super.create_session(context)
 	state.merge({"bathVersion": VERSION, "gameId": "water_bath", "modeId": "adventure", "phase": "invalid", "reason": "", "progress": progress}, true)
 	if not state.get("players") is Array or state.players.size() != 1:
-		state.reason = "这款游戏需要选择一位儿童。"
+		state.reason = "这款游戏是单人玩法。"
 		return state
 	var issues := validate_level(context.get("level"))
 	var variant := str(context.get("variant", "normal"))
@@ -207,6 +206,7 @@ func create_session(context: Dictionary) -> Dictionary:
 	_dry_clock = 0.0
 	clear_accumulator()
 	_refresh_particles()
+	_refresh_native_status()
 	return state
 
 
@@ -263,6 +263,7 @@ func handle_input(action: Dictionary) -> Dictionary:
 			var radius := float(state.tuning.digRadius)
 			var changed: bool = native.cut_segment(from_point, to_point, radius, str(state.variant) == "driller")
 			if changed:
+				_refresh_native_status()
 				_start_flow()
 				state.digCount = int(state.digCount) + 1
 			return {"ok": true, "changed": changed, "finished": bool(action.get("finished", false))}
@@ -296,7 +297,9 @@ func handle_input(action: Dictionary) -> Dictionary:
 				return {"ok": false, "changed": false, "message": "先看看水源，再看看终点需要哪种水。"}
 			var index := mini(int(state.hintIndex), steps.size() - 1)
 			state.hintIndex = mini(index + 1, steps.size())
-			return {"ok": true, "changed": true, "message": str(steps[index])}
+			var step: Variant = steps[index]
+			var message := str(step.get("text", "")) if step is Dictionary else str(step)
+			return {"ok": true, "changed": true, "message": message}
 	return {"ok": false, "changed": false}
 
 
@@ -330,6 +333,7 @@ func tick(delta: float) -> bool:
 		state.tick = int(state.tick) + 1
 		state.elapsed = float(state.elapsed) + fixed_step
 		_refresh_particles()
+		_refresh_native_status()
 		_measure_targets()
 		if state.level.has("rush") and str(state.phase) == "playing":
 			_update_camera(fixed_step)
@@ -351,6 +355,14 @@ func particles() -> PackedFloat32Array:
 	return _particle_cache
 
 
+func _refresh_native_status() -> void:
+	_native_status = native.get_status() if native != null and native.has_method("get_status") else {}
+
+
+func terrain_revision() -> int:
+	return int(_native_status.get("terrainRevision", 0))
+
+
 func terrain() -> PackedByteArray:
 	return native.get_terrain() if native != null else PackedByteArray()
 
@@ -362,12 +374,11 @@ func terrain_size() -> Vector2i:
 func _measure_targets() -> void:
 	var removed := PackedInt32Array()
 	var positions := {}
-	var teleported: Array = []
-	if native.has_method("get_status"):
-		var status: Dictionary = native.get_status()
-		var teleported_value: Variant = status.get("lastTeleportedIDs", [])
-		if teleported_value is Array:
-			teleported = teleported_value
+	var teleported := {}
+	var teleported_ids: Variant = _native_status.get("lastTeleportedIDs", [])
+	if teleported_ids is Array:
+		for identifier in teleported_ids:
+			teleported[int(identifier)] = true
 	var goal: Dictionary = state.level.goal
 	var goal_rect := Rect2(float(goal.x), float(goal.y), float(goal.width), float(goal.height))
 	var duck_definitions: Array = state.level.ducks
@@ -376,7 +387,7 @@ func _measure_targets() -> void:
 		var material := int(_particle_cache[offset + 2])
 		var identifier := int(_particle_cache[offset + 3])
 		var previous: Vector2 = _previous_positions.get(identifier, point)
-		if identifier in teleported:
+		if teleported.has(identifier):
 			previous = point
 		positions[identifier] = point
 		for duck_value in duck_definitions:
@@ -451,12 +462,10 @@ func _check_failure(delta: float) -> void:
 	if str(state.phase) != "playing":
 		return
 	var available_count := _particle_cache.size() / 5
-	if native.has_method("get_status"):
-		var status: Dictionary = native.get_status()
-		var reservoir: Variant = status.get("reservoir", {})
-		if reservoir is Dictionary:
-			for amount in reservoir.values():
-				available_count += int(amount)
+	var reservoir: Variant = _native_status.get("reservoir", {})
+	if reservoir is Dictionary:
+		for amount in reservoir.values():
+			available_count += int(amount)
 	if available_count == 0:
 		_dry_clock += delta
 	else:
@@ -553,6 +562,7 @@ func restore(value: Dictionary) -> bool:
 	_dry_clock = float(value.dryClock)
 	clear_accumulator()
 	_refresh_particles()
+	_refresh_native_status()
 	return true
 
 

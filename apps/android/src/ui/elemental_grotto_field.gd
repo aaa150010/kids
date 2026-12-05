@@ -36,6 +36,7 @@ func bind(value: ElementalGrottoRules) -> void:
 	_effects.clear()
 	for index in MAX_EFFECTS:
 		_effects.append({"active": false, "kind": "", "position": Vector2.ZERO, "age": 0.0, "life": 0.5, "color": accent})
+	_layout()
 	queue_redraw()
 
 
@@ -46,10 +47,10 @@ func set_interaction_enabled(value: bool) -> void:
 
 
 func cancel_gesture() -> void:
-	if engine != null and not engine.state.is_empty():
-		action_requested.emit({"type": "axis", "player": 0, "axis": 0.0})
-		action_requested.emit({"type": "axis", "player": 1, "axis": 0.0})
 	_pointers.clear()
+	if engine != null:
+		engine.cancel_inputs()
+	queue_redraw()
 
 
 func consume_events(events: Array) -> void:
@@ -58,11 +59,15 @@ func consume_events(events: Array) -> void:
 			continue
 		var event: Dictionary = raw
 		var kind := str(event.get("type", ""))
-		if kind in ["gem", "drop", "switch", "room", "room_retry", "room_start"]:
+		if kind in ["drop", "room_start"]:
+			cancel_gesture()
+		if kind in ["gem", "drop", "switch", "room", "room_retry", "room_start", "plate", "gate", "land"]:
 			var at := _world_position(float(event.get("x", 0.5)), float(event.get("y", 0.5)))
 			_add_effect(kind, at, 0.55, _event_color(kind))
-			if kind == "gem":
+			if kind in ["gem", "plate"]:
 				SfxMap.play(&"success")
+			elif kind == "gate":
+				SfxMap.play(&"win")
 			elif kind == "drop":
 				SfxMap.play(&"error")
 			elif kind == "room":
@@ -115,14 +120,14 @@ func _layout() -> void:
 func _draw() -> void:
 	if engine == null or engine.state.is_empty():
 		return
-	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(soft, Color.WHITE, 0.18), 28, PlaygroundUI.mix(accent, Color.WHITE, 0.46), 2, 8, Color(0, 0, 0, 0.10)), Rect2(Vector2.ZERO, size))
+	ArcadeArt.draw_backdrop(self, "elemental_grotto", Rect2(Vector2.ZERO, size), 0.13, Vector2(0.50, 0.50))
 	_draw_world()
 	_draw_controls()
 	_draw_effects()
 
 
 func _draw_world() -> void:
-	draw_style_box(PlaygroundUI.style(Color("#f9f7ef"), 24, PlaygroundUI.mix(accent, Color.WHITE, 0.40), 3), _world)
+	draw_style_box(PlaygroundUI.style(Color(0.04, 0.07, 0.12, 0.62), 18, Color(accent, 0.50), 2), _world)
 	var inner := _world.grow(-10.0)
 	for index in 12:
 		var x := inner.position.x + fmod(float(index) * 0.173, 1.0) * inner.size.x
@@ -132,8 +137,9 @@ func _draw_world() -> void:
 	for raw in level.get("platforms", []):
 		if raw is Dictionary:
 			var rect := _normalized_rect(raw)
-			draw_style_box(PlaygroundUI.style(Color("#6f6255"), 8, Color("#4f4841"), 2), rect)
-			draw_rect(Rect2(rect.position + Vector2(4, 3), Vector2(maxf(1.0, rect.size.x - 8), 4)), Color(1, 1, 1, 0.24))
+			draw_rect(Rect2(rect.position + Vector2(0, 7), rect.size), Color(0.01, 0.02, 0.03, 0.34))
+			draw_style_box(PlaygroundUI.style(Color("#1b2630", 0.95), 5, Color("#a47755"), 2), rect)
+			draw_rect(Rect2(rect.position + Vector2(4, 3), Vector2(maxf(1.0, rect.size.x - 8), 3)), Color("#f2cf91", 0.38))
 	for raw in level.get("hazards", []):
 		if not raw is Dictionary:
 			continue
@@ -145,6 +151,7 @@ func _draw_world() -> void:
 		for bubble in 4:
 			var point := rect.position + Vector2(rect.size.x * (0.18 + bubble * 0.21), rect.size.y * (0.32 + float(bubble % 2) * 0.28))
 			draw_circle(point + Vector2(sin(_clock * 2.0 + bubble) * 3.0, 0), 2.8, Color(1, 1, 1, 0.48))
+	_draw_gate_circuits(level)
 	for raw in engine.state.get("gems", []):
 		if not raw is Dictionary or bool(raw.get("taken", false)):
 			continue
@@ -169,17 +176,60 @@ func _draw_world() -> void:
 			continue
 		var actor: Dictionary = actors[index]
 		var at := _world_position(float(actor.get("x", 0.5)), float(actor.get("y", 0.8)))
-		var radius := 15.0
+		var radius := 17.0
 		var tint := Color("#ef8e47") if str(actor.get("kind", "fire")) == "fire" else Color("#4aa4d4")
 		if actors.size() == 1 or index == active:
 			draw_arc(at + Vector2(0, -radius), radius + 7.0 + sin(_clock * 5.0) * 2.0, 0, TAU, 28, Color(1, 1, 1, 0.78), 2.5, true)
+		var element := "fire" if index == 0 else "water"
+		var pose := "idle"
+		if not bool(actor.get("grounded", false)):
+			pose = "jump" if float(actor.get("vy", 0.0)) < 0.0 else "land"
+		elif absf(float(actor.get("vx", 0.0))) > 0.015:
+			pose = "run"
+		draw_circle(at + Vector2(0, 2), 19.0, Color(0.0, 0.0, 0.0, 0.32))
+		var sprite_bounds := Rect2(at + Vector2(-36, -82), Vector2(72, 82))
+		if ArcadeArt.draw_prop(self, "elemental_grotto", element + "-" + pose, sprite_bounds, Color.WHITE, float(actor.get("facing", 1.0)) < 0.0, 0.0, Vector2(0.5, 1.0)):
+			continue
 		draw_circle(at + Vector2(0, -radius), radius, tint.darkened(0.18))
 		draw_circle(at + Vector2(0, -radius - 2), radius * 0.84, tint)
 		draw_circle(at + Vector2(-5, -radius - 5), 2.2, Color("#fff9e9"))
 		draw_circle(at + Vector2(5, -radius - 5), 2.2, Color("#fff9e9"))
 		draw_arc(at + Vector2(0, -radius + 5), 5.0, 0.15, PI - 0.15, 10, Color("#fff9e9"), 1.6, true)
 	var title := str(level.get("title", "冰火晶洞"))
-	draw_string(PlaygroundUI.font(), inner.position + Vector2(18, 31), title, HORIZONTAL_ALIGNMENT_LEFT, inner.size.x - 36, 21, PlaygroundUI.INK)
+	draw_string(PlaygroundUI.font(), inner.position + Vector2(18, 31), title, HORIZONTAL_ALIGNMENT_LEFT, inner.size.x - 36, 20, ArcadeArt.FOREGROUND)
+
+
+func _draw_gate_circuits(level: Dictionary) -> void:
+	var pressed: Dictionary = engine.state.get("platesPressed", {})
+	var opened: Dictionary = engine.state.get("gatesOpen", {})
+	var plates_by_id: Dictionary = {}
+	for plate in level.get("plates", []):
+		plates_by_id[str(plate.id)] = plate
+	for gate in level.get("gates", []):
+		var rect := _normalized_rect(gate)
+		var is_open := bool(opened.get(str(gate.id), false))
+		for plate_id in gate.get("plates", []):
+			var plate: Dictionary = plates_by_id.get(str(plate_id), {})
+			if plate.is_empty():
+				continue
+			var point := _world_position(float(plate.x), float(plate.y))
+			var wire := Color("#ffe9a1") if bool(pressed.get(str(plate_id), false)) else Color("#9180a6")
+			var route := PackedVector2Array([point, point + Vector2(0.0, 15.0), Vector2(rect.get_center().x, point.y + 15.0), rect.get_center()])
+			draw_polyline(route, Color(wire, 0.55), 2.5, true)
+		if is_open:
+			draw_style_box(PlaygroundUI.style(Color("#aaf0e2"), 4), Rect2(rect.position, Vector2(rect.size.x, 10.0)))
+			continue
+		draw_style_box(PlaygroundUI.style(Color("#514364"), 6, Color("#af91c8"), 2), rect)
+		for index in 5:
+			var y := rect.position.y + rect.size.y * (float(index) + 0.5) / 5.0
+			draw_line(Vector2(rect.position.x + 5.0, y), Vector2(rect.end.x - 5.0, y), Color("#baa4ce"), 2.5, true)
+	for plate in level.get("plates", []):
+		var point := _world_position(float(plate.x), float(plate.y))
+		var tint := Color("#ef8e47") if str(plate.kind) == "fire" else Color("#65c4e6") if str(plate.kind) == "water" else Color("#e9ca55")
+		var is_pressed := bool(pressed.get(str(plate.id), false))
+		var rect := Rect2(point + Vector2(-23.0, -8.0 if is_pressed else -13.0), Vector2(46.0, 10.0))
+		draw_style_box(PlaygroundUI.style(tint, 4, tint.darkened(0.48), 2), rect)
+		_draw_diamond(rect.get_center(), 6.0, Color("#ffffff") if is_pressed else tint.darkened(0.42))
 
 
 func _draw_controls() -> void:
@@ -188,7 +238,8 @@ func _draw_controls() -> void:
 		_draw_button("%s_left" % player_index, "左", Color("#ef8e47") if player_index == 0 else Color("#4aa4d4"))
 		_draw_button("%s_right" % player_index, "右", Color("#ef8e47") if player_index == 0 else Color("#4aa4d4"))
 		_draw_button("%s_jump" % player_index, "跳", accent)
-		var label := "火娃" if player_index == 0 else "水娃"
+		var role := player_index if count == 2 else int(engine.state.get("active", 0))
+		var label := "火晶" if role == 0 else "冰晶"
 		draw_string(PlaygroundUI.font(), Vector2(_button_rects["%s_left" % player_index].position.x, _controls.position.y + 25), label, HORIZONTAL_ALIGNMENT_LEFT, 120, 18, accent)
 	if count == 1:
 		_draw_button("switch", "互换", accent, 15)
@@ -211,7 +262,7 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenTouch and event.device != InputEvent.DEVICE_ID_EMULATION:
 		if event.canceled:
-			cancel_gesture()
+			_release_button(event.index)
 			accept_event()
 			return
 		_last_touch_msec = Time.get_ticks_msec()
@@ -237,20 +288,29 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _press_button(identifier: int, position: Vector2) -> void:
+	if _pointers.has(identifier):
+		return
 	for key in _button_rects:
 		if not (_button_rects[key] as Rect2).has_point(position):
 			continue
 		var key_text := str(key)
-		_pointers[identifier] = {"button": key_text, "start": position}
+		if key_text == "switch":
+			_pointers.clear()
+			action_requested.emit({"type": "switch"})
+			queue_redraw()
+			return
 		var player := -1
 		if key_text.begins_with("0_") or key_text.begins_with("1_"):
 			player = int(key_text.get_slice("_", 0))
+		var axis := 0.0
+		if key_text.ends_with("_left"):
+			axis = -1.0
+		elif key_text.ends_with("_right"):
+			axis = 1.0
+		_pointers[identifier] = {"button": key_text, "player": player, "axis": axis}
 		if key_text.ends_with("_jump"):
 			action_requested.emit({"type": "jump", "player": player})
-		elif key_text == "switch":
-			action_requested.emit({"type": "switch"})
 		else:
-			var axis := -1.0 if key_text.ends_with("_left") else 1.0
 			action_requested.emit({"type": "axis", "player": player, "axis": axis})
 		queue_redraw()
 		return
@@ -274,12 +334,13 @@ func _release_button(identifier: int) -> void:
 		return
 	var pointer: Dictionary = _pointers[identifier]
 	_pointers.erase(identifier)
-	var key := str(pointer.get("button", ""))
-	if key.ends_with("_left") or key.ends_with("_right"):
-		var player := -1
-		if key.begins_with("0_") or key.begins_with("1_"):
-			player = int(key.get_slice("_", 0))
-		action_requested.emit({"type": "axis", "player": player, "axis": 0.0})
+	var player := int(pointer.get("player", -1))
+	if not is_zero_approx(float(pointer.get("axis", 0.0))):
+		var axis := 0.0
+		for other in _pointers.values():
+			if int(other.get("player", -1)) == player and not is_zero_approx(float(other.get("axis", 0.0))):
+				axis = float(other.axis)
+		action_requested.emit({"type": "axis", "player": player, "axis": axis})
 	queue_redraw()
 
 

@@ -125,9 +125,10 @@ func _draw() -> void:
 	if engine == null or engine.state.is_empty():
 		return
 	var shake := _shake
-	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(soft, Color.WHITE, 0.24), 28, PlaygroundUI.mix(accent, Color.WHITE, 0.42), 2, 9, Color(0.08, 0.06, 0.04, 0.12)), Rect2(Vector2.ZERO, size))
+	ArcadeArt.draw_backdrop(self, "jump", Rect2(Vector2.ZERO, size), 0.11, Vector2(0.50, 0.48))
+	draw_style_box(PlaygroundUI.style(Color(0.04, 0.06, 0.07, 0.22), 14, Color(accent, 0.42), 2), Rect2(Vector2.ZERO, size))
 	var sky := Rect2(18, 18, size.x - 36, size.y - 36)
-	draw_style_box(PlaygroundUI.style(Color("#fffaf0"), 22, Color(accent, 0.15), 1), sky)
+	draw_style_box(PlaygroundUI.style(Color(0.03, 0.05, 0.07, 0.16), 16, Color(accent, 0.30), 1), sky)
 	for index in 5:
 		var x := sky.position.x + fmod(float(index) * 0.21 + float(engine.state.get("camera", 0.0)) * 0.02, 1.0) * sky.size.x
 		draw_circle(Vector2(x, sky.position.y + sky.size.y * (0.13 + float(index % 3) * 0.07)) + shake * 0.16, sky.size.y * 0.045, Color(accent.lightened(0.72), 0.5))
@@ -156,9 +157,10 @@ func _draw() -> void:
 	px += shake.x
 	py += shake.y
 	var block_size := clampf(scale_x * 0.07, 24.0, 48.0)
-	draw_style_box(PlaygroundUI.style(accent, 9, accent.darkened(0.35), 2), Rect2(Vector2(px - block_size * 0.5, py - block_size), Vector2(block_size, block_size)))
-	draw_circle(Vector2(px - block_size * 0.17, py - block_size * 0.46), block_size * 0.08, Color("#fff8e8"))
-	draw_circle(Vector2(px + block_size * 0.17, py - block_size * 0.46), block_size * 0.08, Color("#fff8e8"))
+	if not ArcadeArt.draw_prop(self, "jump", "actor", Rect2(Vector2(px - block_size * 0.78, py - block_size * 1.30), Vector2(block_size * 1.56, block_size * 1.56))):
+		draw_style_box(PlaygroundUI.style(accent, 9, accent.darkened(0.35), 2), Rect2(Vector2(px - block_size * 0.5, py - block_size), Vector2(block_size, block_size)))
+		draw_circle(Vector2(px - block_size * 0.17, py - block_size * 0.46), block_size * 0.08, Color("#fff8e8"))
+		draw_circle(Vector2(px + block_size * 0.17, py - block_size * 0.46), block_size * 0.08, Color("#fff8e8"))
 	if bool(player.get("charging", false)):
 		var meter := Rect2(sky.position.x + 24, sky.end.y - 72, sky.size.x - 48, 22)
 		draw_style_box(PlaygroundUI.style(Color("#e6d6c8"), 11), meter)

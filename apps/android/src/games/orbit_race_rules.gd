@@ -10,6 +10,7 @@ const MODE := "classic"
 const MAX_PLAYERS := 2
 const TAU_VALUE := TAU
 const EVENT_LIMIT := 48
+const CHECKPOINT_ANGLES := [PI * 0.5, PI, PI * 1.5, 0.0]
 
 
 static func validate_catalog(value: Dictionary) -> Dictionary:
@@ -39,9 +40,11 @@ func create_session(context: Dictionary) -> Dictionary:
 	for index in mini(MAX_PLAYERS, player_values.size()):
 		players_state.append({
 			"seat": index,
-			"angle": 0.0 if index == 0 else PI,
+			"angle": 0.0,
 			"direction": 1,
 			"laps": 0,
+			"totalLaps": 0,
+			"checkpointIndex": 0,
 			"totalTravelled": 0.0,
 			"boostTime": 0.0,
 			"boostCooldown": 0.0,
@@ -114,11 +117,11 @@ func tick(delta: float) -> bool:
 	var stage := _stage()
 	var speed_scale := clampf(float(GameTuning.value("orbit_race", str(state.get("difficulty", "normal")), "speedScale", 1.0)), 0.65, 1.45)
 	var base_speed := maxf(0.3, float(stage.get("baseSpeed", 1.18))) * speed_scale
-	var target_laps := maxi(1, int(GameTuning.value("orbit_race", str(state.get("difficulty", "normal")), "laps", int(stage.get("laps", 2)))))
+	var lap_goal := target_laps()
 	var boost_angles: Array = stage.get("boostAngles", [])
 	var hazard_angles: Array = stage.get("hazardAngles", [])
 	var runners: Array = state.get("runners", []).duplicate(true)
-	var finished_seats: Array[int] = []
+	var finish_fractions: Dictionary = {}
 	for seat in runners.size():
 		var runner: Dictionary = runners[seat]
 		runner.boostCooldown = maxf(0.0, float(runner.get("boostCooldown", 0.0)) - step)
@@ -132,34 +135,35 @@ func tick(delta: float) -> bool:
 		var travelled := speed * step
 		var angle := fposmod(old_angle + direction * travelled, TAU_VALUE)
 		runner.angle = angle
-		runner.totalTravelled = float(runner.get("totalTravelled", 0.0)) + travelled
 		runner.lastSpeed = speed
-		var previous_lap := int(runner.get("laps", 0))
-		var laps := int(floor(float(runner.totalTravelled) / TAU_VALUE))
-		runner.laps = laps
-		if laps > previous_lap:
-			_add_event({"type": "lap", "seat": seat, "laps": laps, "x": 0.5, "y": 0.5})
-		if _near_any(angle, boost_angles, 0.18):
+		var checkpoint := int(runner.get("checkpointIndex", 0))
+		var checkpoint_distance := _crossing_distance(old_angle, _checkpoint_angle(checkpoint, direction), direction)
+		if checkpoint_distance <= travelled:
+			runner.checkpointIndex = (checkpoint + 1) % CHECKPOINT_ANGLES.size()
+			if int(runner.checkpointIndex) == 0:
+				runner.laps = int(runner.laps) + 1
+				runner.totalLaps = int(runner.get("totalLaps", 0)) + 1
+				_add_event({"type": "lap", "seat": seat, "laps": int(runner.laps), "x": 0.5, "y": 0.5})
+				if int(runner.laps) >= lap_goal:
+					finish_fractions[seat] = checkpoint_distance / travelled
+		runner.totalTravelled = float(runner.laps) * TAU + float(runner.get("checkpointIndex", 0)) * PI * 0.5
+		if _crosses_any(old_angle, travelled, direction, boost_angles):
 			if float(runner.get("boostTime", 0.0)) <= 0.0 and float(runner.get("boostCooldown", 0.0)) <= 0.0:
 				runner.boostTime = 0.28
 				runner.boostCooldown = 0.9
 				_add_event({"type": "boost_gate", "seat": seat, "x": 0.5, "y": 0.5})
-		if _near_any(angle, hazard_angles, 0.10):
-			runner.slowTime = maxf(float(runner.get("slowTime", 0.0)), 0.24)
-			runner.angle = fposmod(angle - direction * 0.035, TAU_VALUE)
+		if _crosses_any(old_angle, travelled, direction, hazard_angles):
+			runner.slowTime = maxf(float(runner.get("slowTime", 0.0)), 0.55)
+			_add_event({"type": "slow", "seat": seat, "x": 0.5, "y": 0.5})
 		var trail: Array = runner.get("trail", [])
 		trail.push_front({"angle": old_angle, "direction": direction, "age": 0.0})
 		for item in trail:
 			item.age = float(item.get("age", 0.0)) + step
 		runner.trail = trail.slice(0, 8)
 		runners[seat] = runner
-	# 先完成全部玩家的本步更新，再统一判定冲线，避免先遍历到的玩家提前结束本步。
-	for seat in runners.size():
-		if int(runners[seat].get("laps", 0)) >= target_laps:
-			finished_seats.append(seat)
 	state.runners = runners
-	if not finished_seats.is_empty():
-		_clear_stage(finished_seats)
+	if not finish_fractions.is_empty():
+		_clear_stage(finish_fractions)
 	return true
 
 
@@ -170,7 +174,7 @@ func result() -> Dictionary:
 	var scores: Array = []
 	var wins: Array = []
 	for runner in runners:
-		scores.append(int(runner.get("totalTravelled", 0.0)))
+		scores.append(int(runner.get("totalLaps", runner.get("laps", 0))))
 		wins.append(int(runner.get("stageWins", 0)))
 	return {
 		"winner": int(state.get("winner", -1)),
@@ -191,15 +195,22 @@ func drain_events() -> Array:
 func restore(value: Dictionary) -> bool:
 	if not super.restore(value):
 		return false
-	if str(state.get("gameId", "")) != "orbit_race":
+	if str(state.get("gameId", "")) != "orbit_race" or str(state.get("modeId", "")) != MODE:
+		state = {}
 		return false
-	if not state.get("runners") is Array or state.runners.is_empty():
+	if str(state.get("phase", "")) not in ["playing", "stage_clear", "finished"]:
+		state = {}
+		return false
+	if not state.get("runners") is Array or state.runners.is_empty() or state.runners.size() > MAX_PLAYERS:
+		state = {}
 		return false
 	for runner in state.runners:
 		if not runner is Dictionary:
+			state = {}
 			return false
 		for key in ["angle", "direction", "laps", "totalTravelled"]:
 			if not _is_number(runner.get(key)):
+				state = {}
 				return false
 	state.events = []
 	return true
@@ -214,26 +225,27 @@ func _stage() -> Dictionary:
 	return stages[index] if stages[index] is Dictionary else {}
 
 
-func _clear_stage(finished_seats: Array = []) -> void:
+func target_laps() -> int:
+	var difficulty := str(state.get("difficulty", "normal"))
+	var normal := int(GameTuning.value("orbit_race", "normal", "laps", 3))
+	var chosen := int(GameTuning.value("orbit_race", difficulty, "laps", normal))
+	return maxi(1, int(_stage().get("laps", 1)) + chosen - normal)
+
+
+func _clear_stage(finish_fractions: Dictionary) -> void:
 	state.phase = "stage_clear"
 	state.stageClearTimer = 1.15
 	var winner := -1
 	var runners: Array = state.get("runners", [])
-	var candidates: Array = finished_seats
-	if candidates.is_empty():
-		candidates = range(runners.size())
-	var best_distance := -INF
+	var first_crossing := INF
 	var tied := false
-	for raw_seat in candidates:
-		var seat := int(raw_seat)
-		if seat < 0 or seat >= runners.size():
-			continue
-		var distance := float(runners[seat].get("totalTravelled", 0.0))
-		if winner < 0 or distance > best_distance + 0.0001:
-			winner = seat
-			best_distance = distance
+	for seat in finish_fractions:
+		var fraction := float(finish_fractions[seat])
+		if fraction < first_crossing - 0.0001:
+			winner = int(seat)
+			first_crossing = fraction
 			tied = false
-		elif absf(distance - best_distance) <= 0.0001:
+		elif absf(fraction - first_crossing) <= 0.0001:
 			tied = true
 	if tied:
 		winner = -1
@@ -262,8 +274,10 @@ func _advance_stage() -> void:
 	var runners: Array = state.get("runners", []).duplicate(true)
 	for index in runners.size():
 		var runner: Dictionary = runners[index]
-		runner.angle = 0.0 if index == 0 else PI
+		runner.angle = 0.0
+		runner.direction = 1
 		runner.laps = 0
+		runner.checkpointIndex = 0
 		runner.totalTravelled = 0.0
 		runner.trail = []
 		runner.boostTime = 0.0
@@ -293,14 +307,23 @@ func _finish(reason: String) -> void:
 	_add_event({"type": "finish", "x": 0.5, "y": 0.5})
 
 
-func _near_any(angle: float, values: Array, tolerance: float) -> bool:
+func _crosses_any(start: float, travel: float, direction: int, values: Array) -> bool:
 	for raw in values:
-		if not _is_number(raw):
-			continue
-		var target := float(raw)
-		if absf(atan2(sin(angle - target), cos(angle - target))) <= tolerance:
+		if _is_number(raw) and _crossing_distance(start, float(raw), direction) <= travel:
 			return true
 	return false
+
+
+func _crossing_distance(start: float, target: float, direction: int) -> float:
+	var distance := fposmod((target - start) * direction, TAU)
+	return TAU if distance <= 0.000001 else distance
+
+
+func _checkpoint_angle(index: int, direction: int) -> float:
+	var safe_index := clampi(index, 0, CHECKPOINT_ANGLES.size() - 1)
+	if direction < 0 and safe_index < CHECKPOINT_ANGLES.size() - 1:
+		return TAU_VALUE - float(CHECKPOINT_ANGLES[safe_index])
+	return float(CHECKPOINT_ANGLES[safe_index])
 
 
 func _add_event(event: Dictionary) -> void:

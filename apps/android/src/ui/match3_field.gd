@@ -2,9 +2,14 @@ class_name Match3Field
 extends Control
 
 signal cell_pressed(index: int)
+signal swap_requested(first: int, second: int)
 
 const SIZE := 8
 const MAX_EFFECTS := 72
+const SWAP_DURATION := 0.12
+const CLEAR_DURATION := 0.10
+const FALL_DURATION := 0.15
+const MAX_VISIBLE_CASCADES := 5
 
 var engine: Match3Rules
 var accent := Color("#d45b78")
@@ -19,9 +24,10 @@ var _pointer_index := -1
 var _pointer_cell := -1
 var _pointer_start := Vector2.ZERO
 var _pointer_used := false
-var _last_touch_device := -1
+var _mouse_down := false
 var _resolution: Dictionary = {}
 var _resolution_time := 0.0
+var _stage_feedback := -1
 var _effects: Array = []
 var _effect_cursor := 0
 var _shake := Vector2.ZERO
@@ -41,6 +47,9 @@ func _ready() -> void:
 
 func bind(value: Match3Rules) -> void:
 	engine = value
+	cancel_gesture()
+	_resolution = {}
+	_resolution_time = 0.0
 	_effects.clear()
 	_effect_cursor = 0
 	_ensure_effects()
@@ -62,9 +71,7 @@ func cancel_gesture() -> void:
 	_pointer_index = -1
 	_pointer_cell = -1
 	_pointer_used = false
-	_last_touch_device = -1
-	_resolution = {}
-	_resolution_time = 0.0
+	_mouse_down = false
 
 
 func _notification(what: int) -> void:
@@ -84,38 +91,22 @@ func consume_events(events: Array) -> void:
 		if kind in ["resolution", "invalid_swap"]:
 			_resolution = event.duplicate(true)
 			_resolution_time = 0.001
+			_stage_feedback = -1
 			if kind == "invalid_swap":
 				_add_effect("invalid", cell_rect(int(event.get("first", -1))).get_center(), 0.28, {"color": Color("#cf6b6b")})
 				_add_effect("invalid", cell_rect(int(event.get("second", -1))).get_center(), 0.28, {"color": Color("#cf6b6b")})
 				_shake_time = maxf(_shake_time, 0.14)
-			else:
-				var stages: Array = event.get("stages", [])
-				var before_board: Array = event.get("beforeBoard", [])
-				var palette: Array = engine.state.get("palette", [])
-				var chain := 1
-				for stage_value in stages:
-					if not stage_value is Dictionary:
-						continue
-					var stage: Dictionary = stage_value
-					for index in stage.get("matches", []):
-						var cell_index := int(index)
-						var value := int(before_board[cell_index]) if cell_index >= 0 and cell_index < before_board.size() else 0
-						_add_effect("match", cell_rect(int(index)).get_center(), 0.48, {
-							"color": _color_for(palette, value),
-							"chain": chain,
-						})
-					chain += 1
 		elif kind == "cascade":
 			_combo_banner = "连锁 x%s" % int(event.get("chain", 2))
 			_combo_time = 0.9
 			_shake_time = maxf(_shake_time, 0.12)
-		elif kind == "special":
-			_combo_banner = "特殊糖果"
+		elif kind == "special" and int(event.get("triggered", 0)) > 0:
+			_combo_banner = "特殊糖已引爆"
 			_combo_time = 0.8
 			_shake_time = maxf(_shake_time, 0.18)
 		elif kind == "wave_clear":
 			_add_effect("celebrate", size * 0.5, 0.9, {"color": Color("#f2c84b")})
-			_combo_banner = "完成第 %s 波" % int(event.get("wave", 1))
+			_combo_banner = "第 %s 波" % int(event.get("wave", 1))
 			_combo_time = 1.2
 	queue_redraw()
 
@@ -163,6 +154,7 @@ func _process(delta: float) -> void:
 			effect.active = false
 	if not _resolution.is_empty():
 		_resolution_time += clampf(delta, 0.0, 0.1)
+		_play_stage_feedback()
 		if _resolution_time > _resolution_duration():
 			_resolution = {}
 			_resolution_time = 0.0
@@ -182,14 +174,21 @@ func _draw() -> void:
 	if engine == null or engine.state.is_empty():
 		return
 	var shake := _shake
-	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(soft, Color.WHITE, 0.28), 30, PlaygroundUI.mix(accent, Color.WHITE, 0.40), 2, 10, Color(0, 0, 0, 0.10)), Rect2(Vector2.ZERO, size))
+	ArcadeArt.draw_backdrop(self, "match3", Rect2(Vector2.ZERO, size), 0.16, Vector2(0.50, 0.46))
+	var board_bounds := Rect2(_origin - Vector2(14, 14), Vector2(_cell_size * SIZE + 28, _cell_size * SIZE + 28))
+	draw_style_box(PlaygroundUI.style(Color(0.05, 0.09, 0.14, 0.78), 24, Color(accent, 0.62), 2, 12, Color(0, 0, 0, 0.26)), board_bounds)
 	var board: Array = engine.state.get("board", [])
 	var palette: Array = engine.state.get("palette", [])
 	var selected := int(engine.state.get("selected", -1))
 	var hint: Array = engine.state.get("hintCells", [])
 	var resolving := not _resolution.is_empty()
+	var motions: Dictionary = {}
+	var highlight: Array = []
 	if resolving:
-		board = _visual_board()
+		var visual := _visual_animation()
+		board = visual.board
+		motions = visual.get("motions", {})
+		highlight = visual.get("highlight", [])
 		selected = -1
 		hint = []
 	for index in mini(SIZE * SIZE, board.size()):
@@ -197,19 +196,25 @@ func _draw() -> void:
 		rect.position += shake
 		var value := int(board[index])
 		var tint := _color_for(palette, value)
-		draw_style_box(PlaygroundUI.style(Color("#fffdf7"), maxi(8, int(_cell_size * 0.16)), Color(accent, 0.10), 1), rect)
-		if value <= 0:
-			continue
-		var inner := rect.grow(-_cell_size * 0.12)
-		draw_circle(inner.get_center() + Vector2(0, _cell_size * 0.08), inner.size.x * 0.28, Color(0.1, 0.08, 0.08, 0.14))
-		_draw_candy(inner, value, tint)
+		draw_style_box(PlaygroundUI.style(Color(0.08, 0.12, 0.18, 0.68), maxi(7, int(_cell_size * 0.14)), Color(accent, 0.24), 1), rect)
 		if index in hint:
 			draw_arc(rect.get_center(), rect.size.x * 0.46, 0, TAU, 30, Color("#f1bb3e"), maxf(2.0, _cell_size * 0.04), true)
 		if index == selected:
 			draw_style_box(PlaygroundUI.style(Color(1, 1, 1, 0.0), 14, Color.WHITE, 4), rect)
-		if resolving and index in _visual_highlight():
+		if index in highlight:
 			var pulse := 0.5 + 0.5 * sin(_clock * 22.0)
 			draw_style_box(PlaygroundUI.style(Color(1, 1, 1, 0.06 + pulse * 0.10), 14, Color(accent.lightened(0.35), 0.55), 3), rect)
+	for index in mini(SIZE * SIZE, board.size()):
+		var value := int(board[index])
+		if value <= 0:
+			continue
+		var inner := cell_rect(index).grow(-3.0 - _cell_size * 0.12)
+		inner.position += shake + Vector2(motions.get(index, Vector2.ZERO))
+		if inner.get_center().y < _origin.y + _cell_size * 0.22:
+			continue
+		draw_circle(inner.get_center() + Vector2(0, _cell_size * 0.08), inner.size.x * 0.28, Color(0.1, 0.08, 0.08, 0.14))
+		_draw_candy(inner, Match3Rules.candy_color(value), _color_for(palette, value))
+		_draw_special(inner, Match3Rules.candy_kind(value))
 	if str(engine.state.get("phase", "")) == "ready":
 		_draw_center_hint("点击开始，交换相邻糖果")
 	elif str(engine.state.get("phase", "")) == "finished":
@@ -221,6 +226,10 @@ func _draw() -> void:
 func _draw_candy(rect: Rect2, value: int, tint: Color) -> void:
 	var center := rect.get_center() + Vector2(0, sin(_clock * 2.2 + value) * _cell_size * 0.018)
 	var radius := rect.size.x * 0.31
+	if value >= 1 and value <= 6:
+		var sprite_bounds := Rect2(center - Vector2(radius * 1.40, radius * 1.40), Vector2(radius * 2.80, radius * 2.80))
+		if ArcadeArt.draw_prop(self, "match3", "gem-%s" % value, sprite_bounds):
+			return
 	if value % 3 == 0:
 		draw_circle(center, radius, tint)
 		draw_circle(center + Vector2(-radius * 0.28, -radius * 0.28), radius * 0.24, Color(1, 1, 1, 0.38))
@@ -235,6 +244,21 @@ func _draw_candy(rect: Rect2, value: int, tint: Color) -> void:
 		draw_style_box(PlaygroundUI.style(tint, maxi(8, int(radius * 0.6)), tint.darkened(0.20), 2), Rect2(center - Vector2(radius, radius), Vector2(radius * 2, radius * 2)))
 		draw_circle(center + Vector2(-radius * 0.28, -radius * 0.28), radius * 0.18, Color(1, 1, 1, 0.36))
 	draw_arc(center, radius * 1.03, 0, TAU, 30, Color(tint.darkened(0.28), 0.72), maxf(1.2, _cell_size * 0.018), true)
+
+
+func _draw_special(rect: Rect2, kind: int) -> void:
+	var center := rect.get_center()
+	var marker_size := rect.size.x * 0.20
+	if kind in [Match3Rules.KIND_ROW, Match3Rules.KIND_COLUMN]:
+		var direction := Vector2.RIGHT if kind == Match3Rules.KIND_ROW else Vector2.DOWN
+		var offset := direction.orthogonal() * marker_size * 0.44
+		for side in [-1, 1]:
+			var line_center := center + offset * side
+			draw_line(line_center - direction * marker_size, line_center + direction * marker_size, Color.WHITE, 3.0, true)
+	elif kind == Match3Rules.KIND_COLOR:
+		draw_circle(center, marker_size, Color("#202c49"))
+		draw_arc(center, marker_size * 0.76, 0, TAU, 16, Color("#fff2b4"), 2.0, true)
+		draw_circle(center, marker_size * 0.28, Color.WHITE)
 
 
 func _draw_center_hint(text: String) -> void:
@@ -303,8 +327,9 @@ func _ensure_effects() -> void:
 
 
 func _color_for(palette: Array, value: int) -> Color:
-	if value > 0 and value <= palette.size():
-		return Color(str(palette[value - 1]))
+	var color_index := Match3Rules.candy_color(value)
+	if color_index > 0 and color_index <= palette.size():
+		return Color(str(palette[color_index - 1]))
 	return Color("#c5b9c5")
 
 
@@ -315,9 +340,13 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.device == InputEvent.DEVICE_ID_EMULATION:
 			return
+		if event.canceled:
+			cancel_gesture()
+			accept_event()
+			return
 		_last_touch_msec = Time.get_ticks_msec()
 		if event.pressed:
-			if _pointer_index >= 0:
+			if _pointer_index >= 0 or _mouse_down:
 				accept_event()
 				return
 			_pointer_index = event.index
@@ -334,16 +363,16 @@ func _gui_input(event: InputEvent) -> void:
 		if Time.get_ticks_msec() - _last_touch_msec < 500:
 			return
 		if event.pressed:
-			if _last_touch_device >= 0:
+			if _pointer_index >= 0:
 				return
-			_pointer_index = -1
-			_pointer_cell = -2
+			_mouse_down = true
+			_pointer_cell = index_at(event.position)
 			_pointer_start = event.position
 			_pointer_used = false
-		else:
+		elif _mouse_down:
 			_finish_gesture(event.position)
 		accept_event()
-	elif event is InputEventMouseMotion and _pointer_cell == -2 and (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+	elif event is InputEventMouseMotion and _mouse_down:
 		_drag_gesture(event.position)
 		accept_event()
 
@@ -367,18 +396,95 @@ func _drag_gesture(point: Vector2) -> void:
 			target = row * SIZE + _pointer_cell % SIZE
 	_pointer_used = true
 	if target >= 0:
-		cell_pressed.emit(_pointer_cell)
-		cell_pressed.emit(target)
+		swap_requested.emit(_pointer_cell, target)
 
 
 func _finish_gesture(point: Vector2) -> void:
+	_drag_gesture(point)
 	if not _pointer_used and _pointer_cell >= 0:
 		var index := index_at(point)
 		if index == _pointer_cell:
 			cell_pressed.emit(index)
-	_pointer_index = -1
-	_pointer_cell = -1
-	_pointer_used = false
+	cancel_gesture()
+
+
+func _visual_animation() -> Dictionary:
+	var before: Array = _resolution.get("beforeBoard", [])
+	var swapped: Array = _resolution.get("swappedBoard", before)
+	if str(_resolution.get("type", "")) == "invalid_swap":
+		return {
+			"board": swapped if _resolution_time < 0.16 else before,
+			"motions": {},
+			"highlight": [_resolution.get("first", -1), _resolution.get("second", -1)],
+		}
+	if _resolution_time < 0.14:
+		return {"board": before, "motions": {}, "highlight": []}
+	if _resolution_time < 0.26:
+		return {"board": swapped, "motions": {}, "highlight": []}
+	var stages: Array = _resolution.get("stages", [])
+	var stage_cursor := _resolution_time - 0.26
+	for stage_value in stages:
+		if not stage_value is Dictionary:
+			continue
+		if stage_cursor < 0.13:
+			return {
+				"board": stage_value.get("matchedBoard", swapped),
+				"motions": {},
+				"highlight": stage_value.get("matches", []),
+			}
+		stage_cursor -= 0.13
+		if stage_cursor < 0.13:
+			return {
+				"board": stage_value.get("clearedBoard", swapped),
+				"motions": {},
+				"highlight": stage_value.get("matches", []),
+			}
+		stage_cursor -= 0.13
+		if stage_cursor < 0.13:
+			var motions: Dictionary = {}
+			var progress := clampf(stage_cursor / 0.13, 0.0, 1.0)
+			for fall in stage_value.get("falls", []):
+				if not fall is Dictionary:
+					continue
+				var fall_index := int(fall.get("index", -1))
+				if fall_index >= 0:
+					motions[fall_index] = Vector2(0, -float(fall.get("rows", 0)) * _cell_size * (1.0 - progress))
+			return {
+				"board": stage_value.get("refilledBoard", swapped),
+				"motions": motions,
+				"highlight": [],
+			}
+		stage_cursor -= 0.13
+		swapped = stage_value.get("refilledBoard", swapped)
+	return {
+		"board": _resolution.get("finalBoard", engine.state.get("board", before)),
+		"motions": {},
+		"highlight": [],
+	}
+
+
+func _play_stage_feedback() -> void:
+	if _resolution.is_empty() or str(_resolution.get("type", "")) == "invalid_swap" or _resolution_time < 0.26:
+		return
+	var stages: Array = _resolution.get("stages", [])
+	if stages.is_empty():
+		return
+	var stage_index := clampi(int(floor((_resolution_time - 0.26) / 0.39)), 0, stages.size() - 1)
+	if stage_index == _stage_feedback:
+		return
+	_stage_feedback = stage_index
+	var stage_value: Variant = stages[stage_index]
+	if not stage_value is Dictionary:
+		return
+	var matched_board: Array = stage_value.get("matchedBoard", [])
+	var palette: Array = engine.state.get("palette", [])
+	for raw_index in stage_value.get("matches", []):
+		var index := int(raw_index)
+		var value := int(matched_board[index]) if index >= 0 and index < matched_board.size() else 0
+		_add_effect("match", cell_rect(index).get_center(), 0.34, {
+			"color": _color_for(palette, value),
+			"chain": stage_index + 1,
+		})
 
 
 func _visual_board() -> Array:

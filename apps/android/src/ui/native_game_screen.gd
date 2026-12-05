@@ -141,6 +141,7 @@ var _tap_fx_layer: Control
 var _interaction_seat := -1
 var _last_actor_seat := -1
 var _last_touch_msec := -1000
+var _arcade_theme := false
 var _last_ripple_touch_msec := -1000
 var toast_label: Label
 var _toast_tween: Tween
@@ -191,7 +192,16 @@ func setup(meta: Dictionary, selected_players: Array) -> void:
 func build_shell() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	PlaygroundUI.install_theme(self)
-	add_child(PlaygroundUI.background(accent))
+	_arcade_theme = ArcadeArt.has_stage(game_id)
+	var illustrated := _arcade_theme
+	if illustrated:
+		var matte := ColorRect.new()
+		matte.color = ArcadeArt.surface(accent, 0.10)
+		matte.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		matte.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(matte)
+	else:
+		add_child(PlaygroundUI.background(accent))
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var metrics := PlaygroundUI.layout_metrics(get_viewport_rect().size)
@@ -223,9 +233,9 @@ func build_shell() -> void:
 	stage_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stage_frame.mouse_filter = Control.MOUSE_FILTER_PASS
 	stage_frame.add_theme_stylebox_override("panel", PlaygroundUI.style(
-		PlaygroundUI.mix(PlaygroundUI.PAPER, accent, 0.035),
-		28,
-		Color(accent, 0.20),
+		ArcadeArt.surface(accent) if illustrated else PlaygroundUI.mix(PlaygroundUI.PAPER, accent, 0.035),
+		12 if illustrated else 28,
+		Color(accent, 0.36 if illustrated else 0.20),
 		1,
 		6,
 		Color(0.08, 0.05, 0.03, 0.08)
@@ -242,10 +252,11 @@ func build_shell() -> void:
 	stage_pad.add_child(stage_column)
 	_build_game_identity()
 	stage_column.add_child(game_identity)
-	stage_status = PlaygroundUI.panel(PlaygroundUI.mix(accent, Color.WHITE, 0.88), 14, Color(accent, 0.34), 1)
+	var status_fill := ArcadeArt.surface(accent, 0.24) if illustrated else PlaygroundUI.mix(accent, Color.WHITE, 0.88)
+	stage_status = PlaygroundUI.panel(status_fill, 8 if illustrated else 14, Color(accent, 0.34), 1)
 	stage_status.custom_minimum_size.y = 38
 	stage_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stage_status_label = PlaygroundUI.label("", 16, PlaygroundUI.INK, 700)
+	stage_status_label = PlaygroundUI.label("", 18 if illustrated else 16, ArcadeArt.FOREGROUND if illustrated else PlaygroundUI.INK, 700)
 	stage_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stage_status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -311,6 +322,7 @@ func _build_game_identity() -> void:
 	game_identity = PanelContainer.new()
 	game_identity.name = "GameIdentity"
 	game_identity.custom_minimum_size.y = 50
+	game_identity.visible = not _arcade_theme
 	game_identity.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var identity_style := PlaygroundUI.style(
 		PlaygroundUI.mix(accent, Color.WHITE, 0.88),
@@ -384,7 +396,9 @@ func _make_pause_rail(side: int) -> PanelContainer:
 	rail.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	rail.focus_mode = Control.FOCUS_NONE
 	rail.set_meta("pause_side", side)
-	var paper := PlaygroundUI.style(Color(1, 1, 1, 0.24), 24, Color(accent, 0.22), 1)
+	var illustrated := _arcade_theme
+	var rail_color := ArcadeArt.surface(accent, 0.28) if illustrated else Color(1, 1, 1, 0.24)
+	var paper := PlaygroundUI.style(rail_color, 12 if illustrated else 24, Color(accent, 0.38 if illustrated else 0.22), 1)
 	paper.content_margin_left = 0
 	paper.content_margin_right = 0
 	paper.content_margin_top = 0
@@ -397,12 +411,13 @@ func _make_pause_rail(side: int) -> PanelContainer:
 	var pause_icon := ArtLibrary.semantic_picture("pause", "ui", Vector2(34, 34))
 	pause_icon.modulate = Color(1, 1, 1, 0.72)
 	fold.add_child(pause_icon)
-	for index in 3:
-		var dot := ColorRect.new()
-		dot.color = Color(accent, 0.55)
-		dot.custom_minimum_size = Vector2(5, 5)
-		dot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		fold.add_child(dot)
+	if not illustrated:
+		for index in 3:
+			var dot := ColorRect.new()
+			dot.color = Color(accent, 0.55)
+			dot.custom_minimum_size = Vector2(5, 5)
+			dot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			fold.add_child(dot)
 	rail.add_child(fold)
 	rail.gui_input.connect(_on_pause_rail_input.bind(side))
 	rail.mouse_entered.connect(func():
@@ -572,7 +587,7 @@ func set_stage_status(text: String) -> void:
 	_last_status_text = normalized
 	stage_status_label.text = normalized
 	stage_status.visible = not stage_status_label.text.is_empty()
-	if changed and not normalized.is_empty() and RuntimeQuality.effects_scale > 0.05:
+	if changed and not normalized.is_empty() and RuntimeQuality.effects_scale > 0.05 and not _arcade_theme:
 		MotionKit.kill_owner(stage_status)
 		stage_status.pivot_offset = stage_status.size * 0.5
 		stage_status.modulate = Color(1.08, 1.08, 1.08, 0.82)
@@ -942,6 +957,7 @@ func open_modal(
 		opts["eyebrow"] = eyebrow
 		opts["dismissible"] = dismissible
 		opts["accent"] = accent
+		opts["arcade_game"] = game_id
 		if not opts.has("size"):
 			opts["size"] = "L"
 		opts["facing_angle"] = 0.0
@@ -1000,6 +1016,7 @@ func _open_modal_fallback(
 	panel_opts["eyebrow"] = eyebrow
 	panel_opts["dismissible"] = dismissible
 	panel_opts["accent"] = accent
+	panel_opts["arcade_game"] = game_id
 	var panel := DialogPanel.build(
 		panel_opts,
 		available,

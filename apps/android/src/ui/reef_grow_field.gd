@@ -171,13 +171,14 @@ func _draw() -> void:
 	if engine == null or engine.state.is_empty():
 		return
 	var ocean := _ocean_rect()
-	var frame_style := PlaygroundUI.style(PlaygroundUI.mix(soft, Color.WHITE, 0.16), 28, PlaygroundUI.mix(accent, Color.WHITE, 0.52), 2, 8, Color(0.03, 0.13, 0.16, 0.14))
+	ArcadeArt.draw_backdrop(self, "reef_grow", Rect2(Vector2.ZERO, size), 0.08, Vector2(0.50, 0.48))
+	var frame_style := PlaygroundUI.style(Color(0.01, 0.05, 0.08, 0.22), 14, Color(accent, 0.52), 2, 8, Color(0, 0, 0, 0.20))
 	draw_style_box(frame_style, Rect2(Vector2.ZERO, size))
-	draw_style_box(PlaygroundUI.style(Color("#0f5f73"), 24, Color("#c7edf0"), 2), ocean)
+	draw_style_box(PlaygroundUI.style(Color(0.01, 0.28, 0.34, 0.18), 18, Color(accent, 0.42), 2), ocean)
 	for band in 18:
 		var amount := float(band) / 17.0
 		var tint := Color("#1a7c91").lerp(Color("#0a4a63"), amount)
-		draw_rect(Rect2(ocean.position.x, ocean.position.y + ocean.size.y * amount, ocean.size.x, ocean.size.y / 17.0 + 1.0), tint)
+		draw_rect(Rect2(ocean.position.x, ocean.position.y + ocean.size.y * amount, ocean.size.x, ocean.size.y / 17.0 + 1.0), Color(tint, 0.20))
 	_draw_light_rays(ocean)
 	_draw_coral(ocean)
 	_draw_player_zones(ocean)
@@ -285,6 +286,9 @@ func _draw_players(ocean: Rect2) -> void:
 			var alpha := 0.15 * (1.0 - float(trail_index) / maxf(1.0, float(trail.size())))
 			draw_circle(_world_to_pixel(Vector2(float(ghost.get("x", 0.5)), float(ghost.get("y", 0.5))), ocean), radius * 0.68, Color(tint, alpha))
 		draw_circle(center + Vector2(0, radius * 0.3), radius * 1.06, Color(0.01, 0.06, 0.08, 0.25))
+		if ArcadeArt.draw_prop(self, "reef_grow", "actor", Rect2(center - Vector2(radius * 1.8, radius * 1.35), Vector2(radius * 3.6, radius * 2.7)), tint.lightened(0.20)):
+			draw_circle(center + Vector2(radius * 0.28, -radius * 0.22), maxf(2.0, radius * 0.08), Color("#fff7cf", 0.82))
+			continue
 		draw_circle(center, radius, tint)
 		draw_colored_polygon(PackedVector2Array([
 			center + Vector2(radius * 1.02, 0),

@@ -9,6 +9,7 @@ const GROUND_Y := 0.0
 const GRAVITY := 2.55
 const JUMP_SPEED := -1.02
 const SLIDE_SECONDS := 0.62
+const INPUT_BUFFER := 0.17
 
 var config: Dictionary = {}
 var _accumulator := 0.0
@@ -41,12 +42,12 @@ func create_session(context: Dictionary) -> Dictionary:
 			"maxHearts": int(config.get("maxHearts", 3)),
 			"jumpBuffer": 0.0,
 			"slideBuffer": 0.0,
-			"coyote": 0.0,
 		},
 		"objects": [],
 		"distance": 0.0,
 		"coins": 0,
 		"score": 0,
+		"stageBonus": 0,
 		"combo": 0,
 		"elapsed": 0.0,
 		"nextSpawn": 0.65,
@@ -99,14 +100,15 @@ func jump() -> Dictionary:
 		return {"ok": false, "changed": false}
 	var player: Dictionary = state.get("player", {})
 	if bool(player.get("jumping", false)) or float(player.get("y", 0.0)) < -0.01:
-		player.jumpBuffer = 0.13
+		player.jumpBuffer = INPUT_BUFFER
+		player.slideBuffer = 0.0
 		state.player = player
 		return {"ok": true, "changed": false, "buffered": true, "message": "落地前会接上这次跳跃"}
 	player.jumping = true
 	player.sliding = false
 	player.vy = JUMP_SPEED
 	player.jumpBuffer = 0.0
-	player.coyote = 0.0
+	player.slideBuffer = 0.0
 	state.player = player
 	return {"ok": true, "changed": true, "event": "jump"}
 
@@ -116,14 +118,24 @@ func slide() -> Dictionary:
 		return {"ok": false, "changed": false}
 	var player: Dictionary = state.get("player", {})
 	if bool(player.get("jumping", false)):
-		player.slideBuffer = 0.13
+		player.slideBuffer = INPUT_BUFFER
+		player.jumpBuffer = 0.0
 		state.player = player
 		return {"ok": true, "changed": false, "buffered": true, "message": "落地时会接上滑铲"}
 	player.sliding = true
 	player.slideTimer = SLIDE_SECONDS
 	player.slideBuffer = 0.0
+	player.jumpBuffer = 0.0
 	state.player = player
 	return {"ok": true, "changed": true, "event": "slide"}
+
+
+func cancel_buffered_input() -> void:
+	var player: Dictionary = state.get("player", {})
+	if not player.is_empty():
+		player.jumpBuffer = 0.0
+		player.slideBuffer = 0.0
+		state.player = player
 
 
 func tick(delta: float) -> bool:
@@ -146,7 +158,6 @@ func _step(delta: float) -> void:
 	player.invuln = maxf(0.0, float(player.get("invuln", 0.0)) - delta)
 	player.jumpBuffer = maxf(0.0, float(player.get("jumpBuffer", 0.0)) - delta)
 	player.slideBuffer = maxf(0.0, float(player.get("slideBuffer", 0.0)) - delta)
-	player.coyote = maxf(0.0, float(player.get("coyote", 0.0)) - delta)
 	if float(player.get("slideTimer", 0.0)) > 0.0:
 		player.slideTimer = maxf(0.0, float(player.get("slideTimer", 0.0)) - delta)
 		if float(player.slideTimer) <= 0.0:
@@ -158,23 +169,23 @@ func _step(delta: float) -> void:
 			player.y = GROUND_Y
 			player.vy = 0.0
 			player.jumping = false
-			player.coyote = 0.08
+			_add_event({"type": "land", "x": PLAYER_X, "y": 0.80})
 			if float(player.get("jumpBuffer", 0.0)) > 0.0:
 				player.jumping = true
 				player.vy = JUMP_SPEED
 				player.jumpBuffer = 0.0
-				player.coyote = 0.0
+				_add_event({"type": "buffered_jump"})
 			elif float(player.get("slideBuffer", 0.0)) > 0.0:
 				player.sliding = true
 				player.slideTimer = SLIDE_SECONDS
 				player.slideBuffer = 0.0
+				_add_event({"type": "buffered_slide"})
 	state.player = player
-	var speed := float(config.get("speed", 0.38)) + minf(0.22, float(state.get("distance", 0.0)) * float(config.get("speedRamp", 0.010)))
+	var speed := minf(0.64, float(config.get("speed", 0.38)) + float(state.get("distance", 0.0)) * float(config.get("speedRamp", 0.010)))
 	state.distance = float(state.get("distance", 0.0)) + speed * delta
-	_spawn_if_needed(delta)
+	_spawn_if_needed(delta * speed)
 	_tick_objects(delta, speed)
 	_check_collisions()
-	state.score = int(state.get("distance", 0.0) * 10.0) + int(state.get("coins", 0)) * 20
 	state.magnetTimer = maxf(0.0, float(state.get("magnetTimer", 0.0)) - delta)
 	state.shieldTimer = maxf(0.0, float(state.get("shieldTimer", 0.0)) - delta)
 	state.stageDistance = float(state.get("stageDistance", 0.0)) + speed * delta
@@ -182,14 +193,15 @@ func _step(delta: float) -> void:
 		state.stage = int(state.get("stage", 1)) + 1
 		state.stageDistance = 0.0
 		state.stageTarget = float(state.get("stageTarget", 12.0)) + 4.0
-		state.score = int(state.get("score", 0)) + 100
+		state.stageBonus = int(state.get("stageBonus", 0)) + 100
 		_add_event({"type": "stage", "stage": int(state.stage), "bonus": 100})
+	state.score = int(state.distance * 10.0) + int(state.coins) * 20 + int(state.get("stageBonus", 0))
 	if int(player.get("hearts", 0)) <= 0:
 		_finish("小飞跑撞到了太多障碍")
 
 
-func _spawn_if_needed(delta: float) -> void:
-	var next_spawn := float(state.get("nextSpawn", 0.0)) - delta
+func _spawn_if_needed(travel: float) -> void:
+	var next_spawn := float(state.get("nextSpawn", 0.0)) - travel
 	state.nextSpawn = next_spawn
 	if next_spawn > 0.0:
 		return
@@ -197,32 +209,45 @@ func _spawn_if_needed(delta: float) -> void:
 	if templates.is_empty():
 		state.nextSpawn = 1.0
 		return
-	var template_index := int(random.generator.randi_range(0, templates.size() - 1))
-	var template: Dictionary = templates[template_index] if templates[template_index] is Dictionary else {}
+	var available: Array = []
+	for entry in templates:
+		if entry is Dictionary and int(entry.get("stage", 1)) <= int(state.stage):
+			available.append(entry)
+	if available.is_empty():
+		state.nextSpawn = 0.5
+		return
+	var sequence_index := int(state.templateIndex)
+	var template: Dictionary = available[sequence_index % available.size()]
 	var template_id := str(template.get("id", "chunk"))
 	var objects: Array = state.get("objects", [])
+	var offset := 0.0 if sequence_index == 0 else 0.65
+	var latest := 0.0
 	for raw in template.get("obstacles", []):
 		if raw is Dictionary:
+			var x := float(raw.get("x", 0.6))
+			latest = maxf(latest, x)
 			objects.append({
-				"id": "%s-obstacle-%s" % [template_id, int(state.get("templateIndex", 0))],
+				"id": "%s-obstacle-%s" % [template_id, objects.size()],
 				"type": "obstacle",
 				"kind": str(raw.get("kind", "low")),
-				"x": float(raw.get("x", 0.6)),
+				"x": x + offset,
 				"y": 0.0,
 				"radius": 0.055,
 			})
 	for raw in template.get("coins", []):
 		if raw is Dictionary:
+			var x := float(raw.get("x", 0.6))
+			latest = maxf(latest, x)
 			objects.append({
-				"id": "%s-coin-%s" % [template_id, int(state.get("templateIndex", 0))],
+				"id": "%s-coin-%s" % [template_id, objects.size()],
 				"type": "coin",
-				"x": float(raw.get("x", 0.6)),
+				"x": x + offset,
 				"y": float(raw.get("y", 0.7)),
 				"radius": 0.025,
 			})
 	state.objects = objects
-	state.templateIndex = int(state.get("templateIndex", 0)) + 1
-	state.nextSpawn = maxf(0.22, float(config.get("obstacleGap", 0.78)) / maxf(0.25, float(config.get("speed", 0.38))))
+	state.templateIndex = sequence_index + 1
+	state.nextSpawn = maxf(0.55, latest - 0.55 + float(config.get("obstacleGap", 0.78)) + offset - 0.65)
 	_add_event({"type": "chunk", "id": template_id})
 
 
@@ -248,33 +273,36 @@ func _check_collisions() -> void:
 			continue
 		var object: Dictionary = raw
 		var x := float(object.get("x", 0.5))
-		if absf(x - PLAYER_X) > 0.075:
+		var is_coin := str(object.get("type", "")) == "coin"
+		var magnet := float(state.get("magnetTimer", 0.0)) > 0.0
+		var reach := (0.16 if magnet else 0.060) if is_coin else 0.036
+		if absf(x - PLAYER_X) > reach:
 			kept.append(object)
 			continue
-		if str(object.get("type", "")) == "coin":
-			var magnet := float(state.get("magnetTimer", 0.0)) > 0.0
+		if is_coin:
 			if magnet or _coin_reached(player, object):
 				state.coins = int(state.get("coins", 0)) + 1
 				state.combo = int(state.get("combo", 0)) + 1
 				_add_event({"type": "coin", "x": x, "y": float(object.get("y", 0.7))})
+				if int(state.combo) in [10, 25, 50]:
+					state.magnetTimer = 4.0
+					_add_event({"type": "magnet", "seconds": 4, "x": PLAYER_X, "y": 0.72})
+				if int(state.coins) in [15, 35, 60]:
+					state.shieldTimer = 5.0
+					_add_event({"type": "shield", "seconds": 5, "x": PLAYER_X, "y": 0.72})
 			else:
 				kept.append(object)
 			continue
-		if float(state.get("shieldTimer", 0.0)) > 0.0:
-			kept.append(object)
-			continue
 		if float(player.get("invuln", 0.0)) <= 0.0 and _obstacle_hits(player, object):
+			if float(state.get("shieldTimer", 0.0)) > 0.0:
+				state.shieldTimer = 0.0
+				_add_event({"type": "shield_hit", "x": x, "y": 0.72})
+				continue
 			player.hearts = maxi(0, int(player.get("hearts", 0)) - 1)
 			player.invuln = 1.15
 			player.sliding = false
 			state.player = player
 			state.combo = 0
-			if int(state.get("combo", 0)) in [10, 25, 50]:
-				state.magnetTimer = 4.0
-				_add_event({"type": "magnet", "seconds": 4})
-			if int(state.get("coins", 0)) in [15, 35, 60]:
-				state.shieldTimer = 5.0
-				_add_event({"type": "shield", "seconds": 5})
 			_add_event({"type": "hit", "x": x, "y": 0.5})
 		else:
 			kept.append(object)
@@ -347,13 +375,15 @@ func restore(value: Dictionary) -> bool:
 	if str(state.get("gameId", "")) != "runner" or str(state.get("modeId", "")) != "arcade":
 		return _reject()
 	state.phase = "result" if str(state.get("phase", "")) == "result" else "playing"
-	state.config = _sanitize_config(state.get("config", {}), str(state.get("difficulty", "normal")))
+	config = _sanitize_config(state.get("config", {}), str(state.get("difficulty", "normal")))
+	state.config = config
+	_accumulator = 0.0
 	return true
 
 
 func _sanitize_config(value: Variant, difficulty: String) -> Dictionary:
 	var source: Dictionary = value if value is Dictionary else {}
-	var level: Dictionary = source.get("difficulty", {}).get(difficulty, {}) if source.get("difficulty") is Dictionary else {}
+	var level: Dictionary = source.get("difficulty", {}).get(difficulty, {}) if source.get("difficulty") is Dictionary else source
 	var templates: Variant = source.get("templates", [])
 	return {
 		"speed": clampf(float(level.get("speed", 0.38)), 0.22, 0.70),

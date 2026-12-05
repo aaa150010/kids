@@ -173,9 +173,10 @@ func _draw() -> void:
 	if engine == null or engine.state.is_empty() or _cell <= 1.0:
 		return
 	var shake := _shake
+	ArcadeArt.draw_backdrop(self, "tetris", Rect2(Vector2.ZERO, size), 0.16, Vector2(0.50, 0.48))
 	var board := Rect2(_board_rect.position + shake, _board_rect.size).grow(12.0)
-	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(accent, Color("#1f2e41"), 0.30), 22, PlaygroundUI.mix(accent, Color.WHITE, 0.32), 3), board)
-	draw_style_box(PlaygroundUI.style(Color("#fbfaf4"), 15, PlaygroundUI.mix(accent, Color.WHITE, 0.48), 1), Rect2(_board_rect.position + shake, _board_rect.size))
+	draw_style_box(PlaygroundUI.style(Color(0.03, 0.05, 0.08, 0.82), 14, Color(accent, 0.54), 3), board)
+	draw_style_box(PlaygroundUI.style(Color(0.02, 0.04, 0.07, 0.90), 10, Color(accent, 0.34), 1), Rect2(_board_rect.position + shake, _board_rect.size))
 	for y in 20:
 		for x in 10:
 			var value := int(engine.board_cell(x, y))
@@ -232,7 +233,7 @@ func _draw_clear_effects(shake: Vector2) -> void:
 
 func _draw_cell(rect: Rect2, value: int) -> void:
 	if value <= 0:
-		draw_style_box(PlaygroundUI.style(Color("#f1eee5"), 4, Color("#d9d7ce"), 1), rect)
+		draw_style_box(PlaygroundUI.style(Color(0.10, 0.14, 0.18, 0.42), 3, Color(0.48, 0.58, 0.62, 0.16), 1), rect)
 		return
 	var kind: String = str(RULES.KINDS[clampi(value - 1, 0, RULES.KINDS.size() - 1)])
 	_draw_piece(rect, kind)
@@ -254,8 +255,8 @@ func _draw_next() -> void:
 	if next.is_empty():
 		return
 	var panel := Rect2(size.x - 138.0, 18.0, 118.0, 98.0)
-	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(soft, Color.WHITE, 0.18), 16, Color(accent, 0.30), 1), panel)
-	draw_string(PlaygroundUI.font(), panel.position + Vector2(12, 23), "下一块", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PlaygroundUI.INK_SOFT)
+	draw_style_box(PlaygroundUI.style(Color(0.03, 0.05, 0.08, 0.76), 10, Color(accent, 0.34), 1), panel)
+	draw_string(PlaygroundUI.font(), panel.position + Vector2(12, 23), "下一块", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, ArcadeArt.MUTED)
 	var cells: Array = RULES.SHAPES.get(next, [])
 	if cells.is_empty():
 		return
@@ -279,17 +280,17 @@ func _draw_next() -> void:
 func _draw_hold() -> void:
 	var held := str(engine.state.get("hold", ""))
 	var panel := Rect2(18.0, 18.0, 108.0, 92.0)
-	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(soft, Color.WHITE, 0.18), 16, Color(accent, 0.30), 1), panel)
-	draw_string(PlaygroundUI.font(), panel.position + Vector2(12, 23), "暂存", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PlaygroundUI.INK_SOFT)
+	draw_style_box(PlaygroundUI.style(Color(0.03, 0.05, 0.08, 0.76), 10, Color(accent, 0.34), 1), panel)
+	draw_string(PlaygroundUI.font(), panel.position + Vector2(12, 23), "暂存", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, ArcadeArt.MUTED)
 	if held.is_empty():
-		draw_string(PlaygroundUI.font(), panel.get_center() + Vector2(-24, 8), "空", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(accent, 0.48))
+		draw_string(PlaygroundUI.font(), panel.get_center() + Vector2(-24, 8), "空", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, ArcadeArt.MUTED)
 		return
 	var tint := Color(COLORS.get(held, accent), 0.72 if bool(engine.state.get("holdUsed", false)) else 1.0)
 	var center := panel.get_center() + Vector2(0, 10)
 	draw_style_box(PlaygroundUI.style(tint, 10, tint.darkened(0.28), 2), Rect2(center - Vector2(22, 22), Vector2(44, 44)))
 	var font := PlaygroundUI.font()
 	var text_size := font.get_string_size(held, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
-	draw_string(font, center + Vector2(-text_size * 0.5, 8), held, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, PlaygroundUI.INK)
+	draw_string(font, center + Vector2(-text_size * 0.5, 8), held, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, ArcadeArt.FOREGROUND)
 
 
 func _gui_input(event: InputEvent) -> void:

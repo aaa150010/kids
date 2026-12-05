@@ -30,6 +30,7 @@ func _ready() -> void:
 		mode_id = "arcade"
 	SaveStore.set_context(game_id, mode_id, players.map(func(player): return str(player.id)))
 	build_shell()
+	pause_changed.connect(_on_pause_changed)
 	var stored := SaveStore.load_state(game_id, players.map(func(player): return str(player.id)))
 	var resumed := false
 	if not stored.is_empty() and engine.restore(stored):
@@ -97,6 +98,7 @@ func _build_ui() -> void:
 	field = FIELD.new()
 	field.bind(engine)
 	field.cell_pressed.connect(_on_cell_pressed)
+	field.swap_requested.connect(_on_swap_requested)
 	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	field.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(field)
@@ -181,6 +183,27 @@ func _on_cell_pressed(index: int) -> void:
 	SfxMap.play(&"select" if bool(result.get("changed", false)) else &"error")
 	_save("彩糖花园操作保存")
 	_refresh()
+
+
+func _on_swap_requested(first: int, second: int) -> void:
+	if is_input_blocked() or _result_visible or (field != null and is_instance_valid(field) and field.is_resolving()):
+		return
+	if str(engine.state.get("phase", "")) == "ready":
+		engine.start_run()
+	var result := engine.handle_input({"type": "swap", "first": first, "second": second})
+	if not bool(result.get("ok", false)):
+		show_toast(str(result.get("message", "这两颗糖现在不能交换")))
+		return
+	field.consume_events(result.get("events", []))
+	_consume_rule_events()
+	SfxMap.play(&"select")
+	_save("彩糖花园交换保存")
+	_refresh()
+
+
+func _on_pause_changed(value: bool) -> void:
+	if value and is_instance_valid(field):
+		field.cancel_gesture()
 
 
 func _show_hint() -> void:
@@ -276,7 +299,7 @@ func begin_lesson(force: bool = false) -> void:
 	lesson_actions = ["play", "hint", "star"]
 	lesson_texts = [
 		"先点一颗糖果，再点它上下左右相邻的糖果，两颗就会交换。",
-		"横着或竖着连成三颗以上就会消除；连锁会自动掉下新糖果。",
+		"横着或竖着连成三颗以上就会消除；四颗会留下行列糖，五颗会留下爆破糖。",
 		"没有可交换组合时会自动洗牌，也可以点下方的提示或洗牌按钮。",
 	]
 	_lesson_icons = ["play", "hint", "star"]

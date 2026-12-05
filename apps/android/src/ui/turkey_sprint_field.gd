@@ -163,7 +163,8 @@ func _draw() -> void:
 	if engine == null or engine.state.is_empty():
 		return
 	var bounds := Rect2(Vector2.ZERO, size)
-	draw_style_box(PlaygroundUI.style(Color("#f4dba4"), 28, PlaygroundUI.mix(accent, Color.WHITE, 0.44), 3), bounds)
+	ArcadeArt.draw_backdrop(self, "turkey_sprint", bounds, 0.06, Vector2(0.50, 0.48))
+	draw_style_box(PlaygroundUI.style(Color(0.04, 0.06, 0.05, 0.10), 14, Color(accent, 0.48), 3), bounds)
 	var field := Rect2(24, 24, size.x - 48, size.y - 48)
 	_draw_background(field)
 	_draw_objects(field)
@@ -172,10 +173,9 @@ func _draw() -> void:
 
 
 func _draw_background(rect: Rect2) -> void:
-	draw_rect(rect, Color("#acd6df"))
+	draw_rect(rect, Color(0.04, 0.06, 0.06, 0.04))
 	var horizon := rect.position.y + rect.size.y * 0.18
-	draw_rect(Rect2(rect.position, Vector2(rect.size.x, horizon - rect.position.y)), Color("#8dcbd7"))
-	draw_circle(Vector2(rect.end.x - 90, rect.position.y + 72), 42, Color("#ffe49a"))
+	draw_circle(Vector2(rect.end.x - 90, rect.position.y + 72), 42, Color("#f4c66f", 0.36))
 	for index in 14:
 		var x := rect.position.x + fmod(float(index) * 91.0 + _clock * 6.0, rect.size.x)
 		var y := rect.position.y + 22.0 + fmod(float(index) * 43.0, rect.size.y * 0.44)
@@ -186,7 +186,7 @@ func _draw_background(rect: Rect2) -> void:
 		Vector2(rect.end.x - 20.0, rect.end.y - 18.0),
 		Vector2(rect.position.x + 20.0, rect.end.y - 18.0),
 	])
-	draw_colored_polygon(road, Color("#d9a96c"))
+	draw_colored_polygon(road, Color("#8f6944", 0.62))
 	for lane in [1, 2]:
 		var x_ratio := 0.33 + float(lane) * 0.17
 		draw_line(
@@ -237,6 +237,12 @@ func _draw_turkey(rect: Rect2) -> void:
 	var center := base + Vector2(0, -jump_arc)
 	var squash := Vector2(1.22, 0.72) if float(engine.state.get("slideTime", 0.0)) > 0.0 else Vector2.ONE
 	draw_circle(center + Vector2(0, 8), 30.0 * squash.x, Color(0.30, 0.14, 0.08, 0.22))
+	var sprite_size := Vector2(112, 86) * squash
+	if ArcadeArt.draw_prop(self, "turkey_sprint", "actor", Rect2(center - sprite_size * 0.5, sprite_size)):
+		if float(engine.state.get("boostTime", 0.0)) > 0.0:
+			for index in 4:
+				draw_line(center + Vector2(-38 - index * 14, -3 + index * 6), center + Vector2(-82 - index * 18, -3 + index * 6), Color("#ffe07a", 0.48 - float(index) * 0.09), 3.0, true)
+		return
 	for plume_index in 7:
 		var angle := -PI * 0.88 + float(plume_index) * PI * 0.13
 		var plume := center + Vector2(cos(angle), sin(angle)) * 30.0
@@ -263,10 +269,10 @@ func _draw_progress(rect: Rect2) -> void:
 	draw_style_box(PlaygroundUI.style(Color(1, 1, 1, 0.58), 6), bar)
 	var ratio := clampf(float(engine.state.get("distance", 0.0)) / maxf(1.0, float(stage.get("distance", 1.0))), 0.0, 1.0)
 	draw_style_box(PlaygroundUI.style(accent, 6), Rect2(bar.position, Vector2(bar.size.x * ratio, bar.size.y)))
-	draw_string(PlaygroundUI.font(), bar.position + Vector2(0, -6), "%s · %s%%" % [str(stage.get("name", "丰收路")), roundi(ratio * 100.0)], HORIZONTAL_ALIGNMENT_LEFT, bar.size.x, 14, PlaygroundUI.INK)
+	draw_string(PlaygroundUI.font(), bar.position + Vector2(0, -6), "%s · %s%%" % [str(stage.get("name", "丰收路")), roundi(ratio * 100.0)], HORIZONTAL_ALIGNMENT_LEFT, bar.size.x, 14, ArcadeArt.FOREGROUND)
 	var hint := Rect2(rect.end.x - 260, rect.end.y - 52, 240, 34)
 	draw_style_box(PlaygroundUI.style(Color(1, 1, 1, 0.58), 14, Color(accent, 0.28), 1), hint)
-	draw_string(PlaygroundUI.font(), hint.position + Vector2(12, 22), "左右换道 · 上滑跳 · 下滑铲 · 点按冲刺", HORIZONTAL_ALIGNMENT_LEFT, hint.size.x - 24, 13, PlaygroundUI.INK)
+	draw_string(PlaygroundUI.font(), hint.position + Vector2(12, 22), "左右换道 · 上滑跳 · 下滑铲 · 点按冲刺", HORIZONTAL_ALIGNMENT_LEFT, hint.size.x - 24, 13, ArcadeArt.FOREGROUND)
 
 
 func _object_point(rect: Rect2, lane: int, z: float) -> Vector2:

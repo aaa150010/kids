@@ -218,12 +218,12 @@ func _point(x: float, y: float) -> Vector2:
 
 
 func _draw_sky() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("#dff3fb"))
-	draw_rect(Rect2(0, size.y * 0.68, size.x, size.y * 0.32), Color("#c3e6e9"))
+	ArcadeArt.draw_backdrop(self, "shooter", Rect2(Vector2.ZERO, size), 0.08, Vector2(0.50, 0.46))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.05, 0.08, 0.18))
 	for index in 18:
 		var x := fmod(float(index) * 0.231 + 0.05, 1.0) * size.x
 		var y := (0.08 + fmod(float(index) * 0.137, 0.72)) * size.y
-		draw_circle(Vector2(x, y), 2.0 + float(index % 3), Color(1, 1, 1, 0.45))
+		draw_circle(Vector2(x, y), 2.0 + float(index % 3), Color(0.78, 0.92, 1.0, 0.34))
 
 
 func _draw_clouds() -> void:
@@ -245,6 +245,11 @@ func _draw_player() -> void:
 	draw_set_transform(center + Vector2(0, scale * 0.55), 0.0, Vector2(1.0, 0.35))
 	draw_circle(Vector2.ZERO, scale * 0.95, Color(0.14, 0.27, 0.36, 0.16))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var sprite_bounds := Rect2(center - Vector2(scale * 1.65, scale * 1.90), Vector2(scale * 3.30, scale * 3.30))
+	if ArcadeArt.draw_prop(self, "shooter", "actor", sprite_bounds, Color(1.0, 1.0, 1.0, alpha)):
+		if float(player.get("shield", 0.0)) > 0.0:
+			draw_arc(center, scale * 2.0, 0.0, TAU, 30, Color("#e7fff2", 0.72), 2.5, true)
+		return
 	draw_colored_polygon(PackedVector2Array([
 		center + Vector2(0, -scale * 1.20),
 		center + Vector2(scale * 0.62, scale * 0.50),
@@ -325,8 +330,8 @@ func _draw_effects() -> void:
 
 func _draw_hints() -> void:
 	var font := PlaygroundUI.font()
-	draw_string(font, Vector2(24, 34), "拖动驾驶 · 自动开火", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(accent.darkened(0.32), 0.58))
-	draw_string(font, Vector2(24, size.y - 26), "躲开红弹与云朵敌机", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(accent.darkened(0.32), 0.50))
+	draw_string(font, Vector2(24, 34), "拖动驾驶 · 自动开火", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(ArcadeArt.FOREGROUND, 0.76))
+	draw_string(font, Vector2(24, size.y - 26), "躲开红弹与云朵敌机", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(ArcadeArt.MUTED, 0.72))
 
 
 func _spawn_particles(world: Vector2, color: Color, count: int) -> void:

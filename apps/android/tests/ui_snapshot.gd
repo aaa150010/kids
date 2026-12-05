@@ -178,6 +178,17 @@ func _capture_lobby(capture: Dictionary) -> void:
 	_audit(scene, "lobby")
 	await _sample_performance("lobby-%s" % capture.label)
 	await _save(viewport, capture, "lobby")
+	var lobby_scroll := scene.get("scroll") as ScrollContainer
+	if lobby_scroll != null:
+		var max_scroll := int(lobby_scroll.get_v_scroll_bar().max_value)
+		lobby_scroll.scroll_vertical = max_scroll / 2
+		await _frames(4)
+		await _save(viewport, capture, "lobby-scrolled-mid")
+		lobby_scroll.scroll_vertical = max_scroll
+		await _frames(4)
+		await _save(viewport, capture, "lobby-scrolled-bottom")
+		lobby_scroll.scroll_vertical = 0
+		await _frames(3)
 	var search_edit: LineEdit = scene.get("_search_edit") as LineEdit
 	var search_empty: Control = scene.get("_search_empty") as Control
 	if grid != null and search_edit != null:

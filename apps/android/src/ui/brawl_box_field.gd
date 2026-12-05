@@ -157,7 +157,8 @@ func _blocked() -> bool:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("#f9f1dc"))
+	ArcadeArt.draw_backdrop(self, "brawl_box", Rect2(Vector2.ZERO, size), 0.06, Vector2(0.50, 0.48))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.06, 0.04, 0.02, 0.10))
 	_draw_sky()
 	if engine == null or engine.state.is_empty() or str(engine.state.get("phase", "")) == "empty":
 		draw_string(
@@ -167,7 +168,7 @@ func _draw() -> void:
 			HORIZONTAL_ALIGNMENT_CENTER,
 			340,
 			24,
-			accent
+		ArcadeArt.FOREGROUND
 		)
 		return
 	_draw_world()
@@ -184,20 +185,20 @@ func _draw_sky() -> void:
 		var y := _world_rect.position.y + _world_rect.size.y * float(index) / 11.0
 		draw_rect(
 			Rect2(_world_rect.position.x, y, _world_rect.size.x, _world_rect.size.y / 11.0 + 1.0),
-			Color("#d5ecda").lerp(Color("#f7e8bd"), float(index) / 11.0)
+			Color(0.18, 0.16, 0.11, 0.06)
 		)
 	var sun := Vector2(_world_rect.end.x - 82, _world_rect.position.y + 72)
-	draw_circle(sun, 42.0, Color("#ffe27b"))
-	draw_circle(sun, 31.0, Color("#fff5bd"))
+	draw_circle(sun, 42.0, Color("#ffe27b", 0.20))
+	draw_circle(sun, 31.0, Color("#fff5bd", 0.22))
 	for index in 7:
 		var x := fmod(float(index) * 173.0 + _clock * 5.0, _world_rect.size.x + 140.0) + _world_rect.position.x - 70.0
 		draw_circle(Vector2(x, _world_rect.position.y + 60.0 + float(index % 3) * 46.0), 22.0 + float(index % 2) * 8.0, Color(1, 1, 1, 0.28))
 
 
 func _draw_world() -> void:
-	draw_style_box(_style(Color("#f6efd8"), 26, Color("#b58a57"), 4), _world_rect)
+	draw_style_box(_style(Color(0.10, 0.08, 0.04, 0.38), 14, Color(accent, 0.44), 4), _world_rect)
 	var stage := _world_rect.grow(-12.0)
-	draw_style_box(_style(Color("#b9d8b0"), 22, Color("#7e9f69"), 2), stage)
+	draw_style_box(_style(Color(0.04, 0.05, 0.03, 0.20), 12, Color(0.58, 0.48, 0.28, 0.42), 2), stage)
 	for index in 9:
 		var x := stage.position.x + 30.0 + fmod(float(index) * 139.0, maxf(40.0, stage.size.x - 60.0))
 		var y := stage.position.y + 40.0 + float(index % 4) * 79.0
@@ -270,6 +271,11 @@ func _draw_fighters() -> void:
 			draw_circle(center + Vector2(32 if seat == 0 else -32, 0), 26.0 + attack_flash * 30.0, Color(Color("#fff0a2"), 0.22))
 			draw_line(center + Vector2(16, 0), center + Vector2(48, 0), Color(Color("#ffdf6f"), 0.8), 6.0, true)
 		draw_circle(center + Vector2(0, 28), 24.0, Color(0.18, 0.12, 0.08, 0.16))
+		if ArcadeArt.draw_prop(self, "brawl_box", "actor", Rect2(center - Vector2(34, 52), Vector2(68, 82)), tint.lightened(0.24), seat == 1):
+			var hearts := int(fighter.get("hearts", 0))
+			for heart_index in 3:
+				draw_circle(center + Vector2(float(heart_index - 1) * 12.0, 38), 4.5, Color("#e96c5e") if heart_index < hearts else Color("#bcae9b"))
+			continue
 		draw_style_box(_style(tint, 14, Color("#fff7d7"), 4), Rect2(center - Vector2(22, 27), Vector2(44, 54)))
 		draw_rect(Rect2(center - Vector2(15, 19), Vector2(30, 15)), PlaygroundUI.mix(tint, Color.WHITE, 0.32), true)
 		draw_circle(center + Vector2(-9, -8), 4.0, PlaygroundUI.INK)

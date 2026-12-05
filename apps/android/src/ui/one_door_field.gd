@@ -166,14 +166,15 @@ func _layout() -> void:
 func _draw() -> void:
 	if engine == null or engine.state.is_empty():
 		return
-	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(soft, Color.WHITE, 0.18), 28, PlaygroundUI.mix(accent, Color.WHITE, 0.46), 2, 8, Color(0, 0, 0, 0.10)), Rect2(Vector2.ZERO, size))
+	ArcadeArt.draw_backdrop(self, "one_door", Rect2(Vector2.ZERO, size), 0.13, Vector2(0.50, 0.50))
+	draw_style_box(PlaygroundUI.style(Color(0.03, 0.04, 0.05, 0.22), 14, Color(accent, 0.46), 2), Rect2(Vector2.ZERO, size))
 	_draw_board()
 	_draw_controls()
 	_draw_effects()
 
 
 func _draw_board() -> void:
-	draw_style_box(PlaygroundUI.style(Color("#fffaf0"), 24, accent, 2), _board)
+	draw_style_box(PlaygroundUI.style(Color(0.05, 0.06, 0.07, 0.70), 16, Color(accent, 0.54), 2), _board)
 	var rows: Array = engine.state.get("rows", [])
 	if rows.is_empty():
 		return
@@ -194,7 +195,7 @@ func _draw_board() -> void:
 			if tile == "#":
 				draw_style_box(PlaygroundUI.style(Color("#756354"), 5, Color("#56483d"), 1), rect)
 			else:
-				draw_rect(rect, Color("#f1eadc") if (x + y) % 2 == 0 else Color("#e9e0d1"))
+				draw_rect(rect, Color(0.10, 0.11, 0.10, 0.62) if (x + y) % 2 == 0 else Color(0.07, 0.08, 0.08, 0.58))
 				if tile == "^":
 					var tint := Color("#d46d59") if hazard_active else Color("#b6a99a")
 					var pulse := 1.0 if hazard_active else 0.45
@@ -207,8 +208,9 @@ func _draw_board() -> void:
 						]), Color(tint, pulse))
 				elif tile == "D":
 					var door_rect := rect.grow(-_cell_size * 0.18)
-					draw_style_box(PlaygroundUI.style(Color("#d8ad59"), 7, Color("#7b5d31"), 3), door_rect)
-					draw_circle(door_rect.position + Vector2(door_rect.size.x * 0.74, door_rect.size.y * 0.52), maxf(2.0, _cell_size * 0.06), Color("#6e4d26"))
+					if not ArcadeArt.draw_prop(self, "one_door", "actor", door_rect):
+						draw_style_box(PlaygroundUI.style(Color("#d8ad59"), 7, Color("#7b5d31"), 3), door_rect)
+						draw_circle(door_rect.position + Vector2(door_rect.size.x * 0.74, door_rect.size.y * 0.52), maxf(2.0, _cell_size * 0.06), Color("#6e4d26"))
 				elif tile == "C":
 					var pole_x := rect.position.x + rect.size.x * 0.40
 					draw_line(Vector2(pole_x, rect.position.y + rect.size.y * 0.72), Vector2(pole_x, rect.position.y + rect.size.y * 0.24), Color("#497956"), 3.0, true)
@@ -240,7 +242,7 @@ func _draw_board() -> void:
 	var timer_rect := Rect2(_board.position.x + 22, _board.end.y - 30, _board.size.x - 44, 10)
 	draw_style_box(PlaygroundUI.style(Color("#ddd0c1"), 5), timer_rect)
 	draw_style_box(PlaygroundUI.style(Color("#d46d59") if hazard_active else Color("#67a477"), 5), Rect2(timer_rect.position, Vector2(timer_rect.size.x * ratio, timer_rect.size.y)))
-	draw_string(PlaygroundUI.font(), Vector2(timer_rect.position.x, timer_rect.position.y - 8), "尖刺会按颜色亮灭，观察后再走", HORIZONTAL_ALIGNMENT_LEFT, timer_rect.size.x, 14, PlaygroundUI.INK_SOFT)
+	draw_string(PlaygroundUI.font(), Vector2(timer_rect.position.x, timer_rect.position.y - 8), "尖刺会按颜色亮灭，观察后再走", HORIZONTAL_ALIGNMENT_LEFT, timer_rect.size.x, 14, ArcadeArt.MUTED)
 
 
 func _draw_controls() -> void:

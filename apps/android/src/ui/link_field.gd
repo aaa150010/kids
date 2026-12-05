@@ -137,7 +137,8 @@ func _draw() -> void:
 	if engine == null or engine.state.is_empty():
 		return
 	var shake := _shake
-	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(soft, Color.WHITE, 0.25), 30, PlaygroundUI.mix(accent, Color.WHITE, 0.40), 2, 10, Color(0, 0, 0, 0.10)), Rect2(Vector2.ZERO, size))
+	ArcadeArt.draw_backdrop(self, "link", Rect2(Vector2.ZERO, size), 0.12, Vector2(0.50, 0.48))
+	draw_style_box(PlaygroundUI.style(Color(0.04, 0.06, 0.10, 0.38), 16, Color(accent, 0.48), 2), Rect2(Vector2.ZERO, size))
 	var board: Array = engine.state.get("board", [])
 	var icons: Array = engine.state.get("icons", [])
 	var selected := int(engine.state.get("selected", -1))
@@ -145,7 +146,7 @@ func _draw() -> void:
 	for index in mini(SIZE * SIZE, board.size()):
 		var rect := cell_rect(index).grow(-3.0)
 		rect.position += shake
-		draw_style_box(PlaygroundUI.style(Color("#fffdf7"), maxi(7, int(_cell_size * 0.15)), Color(accent, 0.08), 1), rect)
+		draw_style_box(PlaygroundUI.style(Color(0.06, 0.09, 0.14, 0.76), maxi(6, int(_cell_size * 0.14)), Color(accent, 0.36), 1), rect)
 		var value := int(board[index])
 		if value <= 0:
 			continue
@@ -153,7 +154,8 @@ func _draw() -> void:
 		var tint := Color(str(icon.get("color", "#7b5b9d")))
 		var label := str(icon.get("label", "图"))
 		var inner := rect.grow(-_cell_size * 0.16)
-		draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(tint, Color.WHITE, 0.82), maxi(6, int(_cell_size * 0.18)), tint.darkened(0.20), 2), inner)
+		if not ArcadeArt.draw_prop(self, "link", "actor", inner.grow(1.0)):
+			draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(tint, Color.WHITE, 0.82), maxi(6, int(_cell_size * 0.18)), tint.darkened(0.20), 2), inner)
 		draw_circle(inner.get_center(), inner.size.x * 0.28, Color(tint, 0.20))
 		_text(label, inner.get_center(), maxi(15, int(_cell_size * 0.42)), tint.darkened(0.28), true)
 		if index in hint:

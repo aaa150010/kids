@@ -88,11 +88,12 @@ func _build(animate: bool = true) -> void:
 	var estimated_grid_width: float = viewport_size.x - grid_margin * 2.0 - 8.0 - grid_gap * float(columns - 1)
 	var estimated_card_width: float = estimated_grid_width / float(columns)
 	var cover_height: float = maxf(132.0, roundf(maxf(1.0, estimated_card_width - 32.0) * 9.0 / 16.0))
-	var foreground := PlaygroundUI.on_accent(accent)
+	var arcade_card := ArcadeArt.has_stage(game_id)
+	var foreground := ArcadeArt.FOREGROUND if arcade_card else PlaygroundUI.on_accent(accent)
 	var card_style := PlaygroundUI.style(
-		accent,
-		26,
-		PlaygroundUI.mix(accent, Color.BLACK, 0.22),
+		ArcadeArt.surface(accent, 0.18) if arcade_card else accent,
+		14 if arcade_card else 26,
+		Color(accent, 0.72) if arcade_card else PlaygroundUI.mix(accent, Color.BLACK, 0.22),
 		2,
 		9,
 		Color(0.10, 0.07, 0.04, 0.18)
@@ -117,7 +118,7 @@ func _build(animate: bool = true) -> void:
 	cover_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cover_wrap.clip_contents = true
 	cover_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var cover_style := PlaygroundUI.style(soft, 20, Color.TRANSPARENT)
+	var cover_style := PlaygroundUI.style(ArcadeArt.surface(accent, 0.10) if arcade_card else soft, 10 if arcade_card else 20, Color.TRANSPARENT)
 	cover_style.corner_radius_bottom_left = 0
 	cover_style.corner_radius_bottom_right = 0
 	cover_style.content_margin_left = 0
@@ -209,7 +210,7 @@ func _build(animate: bool = true) -> void:
 	metadata.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	metadata.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	footer.add_child(metadata)
-	var start := PlaygroundUI.semantic_icon_button("play", "开始", accent, func(): launch_requested.emit(game_id), "soft", 19)
+	var start := PlaygroundUI.semantic_icon_button("play", "开始", accent, func(): launch_requested.emit(game_id), "primary" if arcade_card else "soft", 19)
 	start.custom_minimum_size = Vector2(120, 46)
 	start.disabled = sorting
 	start.visible = not sorting

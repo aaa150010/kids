@@ -4,6 +4,10 @@ extends GameSession
 const VERSION := 2
 const SIZE := 8
 const MAX_EVENTS := 24
+const MAX_CASCADES := 24
+const KIND_ROW := 1
+const KIND_COLUMN := 2
+const KIND_COLOR := 3
 const FALLBACK_PALETTE := ["#e46a7e", "#f0b84f", "#78b96b", "#6aa7d8", "#a67ad1", "#e78a55"]
 
 var config: Dictionary = {}
@@ -37,7 +41,7 @@ func create_session(context: Dictionary) -> Dictionary:
 		"hints": 0,
 		"wave": 1,
 		"waveScore": 0,
-		"waveTarget": 300,
+		"waveTarget": int(config.get("waveTarget", 300)),
 		"specials": 0,
 		"cascades": 0,
 		"events": [],
@@ -59,6 +63,8 @@ func handle_input(action: Dictionary) -> Dictionary:
 			return start_run()
 		"tap":
 			return tap_cell(int(action.get("index", -1)))
+		"swap":
+			return swap_cells(int(action.get("first", -1)), int(action.get("second", -1)))
 		"hint":
 			return hint()
 		"shuffle":
@@ -81,13 +87,13 @@ func start_run() -> Dictionary:
 
 
 func tap_cell(index: int) -> Dictionary:
-	if str(state.get("phase", "")) == "ready":
-		start_run()
-	if str(state.get("phase", "")) != "playing":
-		return {"ok": false, "changed": false, "message": "这一局已经结束啦"}
 	var board: Array = state.get("board", [])
 	if index < 0 or index >= board.size() or int(board[index]) <= 0:
 		return {"ok": false, "changed": false, "message": "请选择一颗糖果"}
+	if str(state.get("phase", "")) == "ready":
+		start_run()
+	if str(state.get("phase", "")) != "playing":
+		return {"ok": false, "changed": false, "message": "这一局已经结束"}
 	var selected := int(state.get("selected", -1))
 	if selected < 0:
 		state.selected = index
@@ -98,9 +104,20 @@ func tap_cell(index: int) -> Dictionary:
 	if not _adjacent(selected, index):
 		state.selected = index
 		return {"ok": true, "changed": true, "selected": index, "message": "要交换相邻的两颗糖果"}
-	var result := _try_swap(selected, index)
-	state.selected = -1
-	return result
+	return swap_cells(selected, index)
+
+
+func swap_cells(first: int, second: int) -> Dictionary:
+	var board: Array = state.get("board", [])
+	if first < 0 or second < 0 or first >= board.size() or second >= board.size() or not _adjacent(first, second):
+		return {"ok": false, "changed": false}
+	if int(board[first]) <= 0 or int(board[second]) <= 0:
+		return {"ok": false, "changed": false}
+	if str(state.get("phase", "")) == "ready":
+		start_run()
+	if str(state.get("phase", "")) != "playing":
+		return {"ok": false, "changed": false}
+	return _try_swap(first, second)
 
 
 func hint() -> Dictionary:
@@ -124,22 +141,16 @@ func shuffle_board() -> Dictionary:
 		return {"ok": false, "changed": false, "message": "这一局已经结束啦"}
 	var board: Array = state.get("board", [])
 	var colors := maxi(3, int(config.get("colors", 5)))
-	var attempts := 0
-	while attempts < 80:
-		attempts += 1
-		var values: Array = []
-		for value in board:
-			if int(value) > 0:
-				values.append(int(value))
+	var values := board.duplicate()
+	var shuffled_board := board
+	for attempt in 20:
 		values = random.shuffled(values)
-		var cursor := 0
-		for index in board.size():
-			if int(board[index]) > 0:
-				board[index] = values[cursor]
-				cursor += 1
-		if _matches(board).is_empty() and _has_possible_move(board):
+		if _runs(values).is_empty() and _has_possible_move(values):
+			shuffled_board = values
 			break
-	state.board = _fill_missing(board, colors)
+	if shuffled_board == board:
+		shuffled_board = _generate_board(colors)
+	state.board = shuffled_board
 	state.selected = -1
 	state.hintCells = []
 	state.shuffles = int(state.get("shuffles", 0)) + 1
@@ -169,8 +180,9 @@ func _try_swap(first: int, second: int) -> Dictionary:
 	board[first] = int(board[second])
 	board[second] = value
 	var swapped_board := board.duplicate()
-	var matches := _matches(board)
-	if matches.is_empty():
+	var runs := _runs(board)
+	var activations := _swap_activations(board, first, second)
+	if runs.is_empty() and activations.is_empty():
 		state.board = original
 		state.selected = -1
 		state.hintCells = []
@@ -181,6 +193,8 @@ func _try_swap(first: int, second: int) -> Dictionary:
 			"message": "这样交换没有连成三颗",
 			"events": [{
 				"type": "invalid_swap",
+				"first": first,
+				"second": second,
 				"beforeBoard": original.duplicate(),
 				"swappedBoard": swapped_board,
 				"finalBoard": original.duplicate(),
@@ -193,38 +207,48 @@ func _try_swap(first: int, second: int) -> Dictionary:
 	var chain := 0
 	var cascade_events: Array = []
 	var stages: Array = []
-	while not matches.is_empty():
+	while (not runs.is_empty() or not activations.is_empty()) and chain < MAX_CASCADES:
 		chain += 1
+		var matches := _matched_cells(runs)
+		var placements := _new_specials(board, runs, [second, first] if chain == 1 else [])
+		for index in activations:
+			matches[index] = true
+		var triggered := _expand_specials(board, matches, activations)
+		for index in placements:
+			matches.erase(index)
 		state.combo = chain
 		state.maxCombo = maxi(int(state.get("maxCombo", 0)), chain)
-		state.matches = int(state.get("matches", 0)) + matches.size()
+		state.matches = int(state.get("matches", 0)) + matches.size() + placements.size()
 		var gained := _match_score(matches.size(), chain)
-		if matches.size() >= 5:
-			gained += int(config.get("specialBonus", 80))
-			state.specials = int(state.get("specials", 0)) + 1
-			cascade_events.append({"type": "special", "count": matches.size(), "chain": chain})
+		if triggered > 0 or not placements.is_empty():
+			gained += int(config.get("specialBonus", 80)) * triggered
+			state.specials = int(state.get("specials", 0)) + placements.size()
+			cascade_events.append({"type": "special", "triggered": triggered, "created": placements.size()})
 		state.score = int(state.get("score", 0)) + gained
 		state.waveScore = int(state.get("waveScore", 0)) + gained
 		var matched_board := board.duplicate()
 		for index in matches:
-			if index >= 0 and index < board.size():
-				board[index] = 0
+			board[index] = 0
+		for index in placements:
+			board[index] = placements[index]
 		var cleared_board := board.duplicate()
-		board = _collapse_and_refill(board)
+		var falls := _collapse_and_refill(board)
 		stages.append({
 			"chain": chain,
-			"matches": matches.duplicate(),
+			"matches": matches.keys(),
 			"gained": gained,
 			"matchedBoard": matched_board,
 			"clearedBoard": cleared_board,
 			"refilledBoard": board.duplicate(),
+			"falls": falls,
 		})
-		matches = _matches(board)
+		activations = {}
+		runs = _runs(board)
 	if chain >= 2:
 		state.cascades = int(state.get("cascades", 0)) + 1
 		cascade_events.append({"type": "cascade", "chain": chain})
 	state.board = board
-	if not _has_possible_move(board):
+	if not runs.is_empty() or not _has_possible_move(board):
 		state.board = _generate_board(int(config.get("colors", 5)))
 		state.shuffles = int(state.get("shuffles", 0)) + 1
 		state.hintCells = []
@@ -269,6 +293,7 @@ func _clear_wave() -> void:
 
 func _collapse_and_refill(board: Array) -> Array:
 	var colors := maxi(3, int(config.get("colors", 5)))
+	var falls: Array = []
 	for column in SIZE:
 		var write_row := SIZE - 1
 		for row in range(SIZE - 1, -1, -1):
@@ -279,18 +304,27 @@ func _collapse_and_refill(board: Array) -> Array:
 				board[target] = value
 				if target != index:
 					board[index] = 0
+					falls.append({"index": target, "rows": write_row - row})
 				write_row -= 1
+		var drop_distance := write_row + 1
 		while write_row >= 0:
-			board[write_row * SIZE + column] = random.next_int(1, colors)
+			var target := write_row * SIZE + column
+			board[target] = random.next_int(1, colors)
+			falls.append({"index": target, "rows": drop_distance})
 			write_row -= 1
-	return board
+	return falls
 
 
 func _generate_board(colors: int) -> Array:
 	var board: Array = []
-	for attempt in 160:
+	for attempt in 9:
 		board = []
+		var first_color := random.next_int(1, colors)
+		var second_color := 1 + first_color % colors
 		for index in SIZE * SIZE:
+			if attempt == 8 and index in [0, 1, 2, SIZE + 1]:
+				board.append(second_color if index == 1 else first_color)
+				continue
 			var candidates: Array = []
 			for color in range(1, colors + 1):
 				if _would_create_initial_match(board, index, color):
@@ -299,7 +333,7 @@ func _generate_board(colors: int) -> Array:
 			if candidates.is_empty():
 				candidates = [random.next_int(1, colors)]
 			board.append(int(candidates[random.next_int(0, candidates.size() - 1)]))
-		if _matches(board).is_empty() and _has_possible_move(board):
+		if _has_possible_move(board):
 			return board
 	return board
 
@@ -314,31 +348,105 @@ func _would_create_initial_match(board: Array, index: int, color: int) -> bool:
 	return false
 
 
-func _matches(board: Array) -> Array:
-	var found := {}
+static func candy_color(value: int) -> int:
+	return value % 10
+
+
+static func candy_kind(value: int) -> int:
+	return int(value / 10)
+
+
+func _runs(board: Array) -> Array:
+	var runs: Array = []
 	for row in SIZE:
 		var start := 0
 		while start < SIZE:
-			var color := int(board[row * SIZE + start])
+			var color := candy_color(int(board[row * SIZE + start]))
 			var end := start + 1
-			while end < SIZE and int(board[row * SIZE + end]) == color:
+			while end < SIZE and candy_color(int(board[row * SIZE + end])) == color:
 				end += 1
 			if color > 0 and end - start >= 3:
+				var cells: Array = []
 				for column in range(start, end):
-					found[row * SIZE + column] = true
+					cells.append(row * SIZE + column)
+				runs.append({"cells": cells, "kind": KIND_ROW, "color": color})
 			start = end
 	for column in SIZE:
 		var start := 0
 		while start < SIZE:
-			var color := int(board[start * SIZE + column])
+			var color := candy_color(int(board[start * SIZE + column]))
 			var end := start + 1
-			while end < SIZE and int(board[end * SIZE + column]) == color:
+			while end < SIZE and candy_color(int(board[end * SIZE + column])) == color:
 				end += 1
 			if color > 0 and end - start >= 3:
+				var cells: Array = []
 				for row in range(start, end):
-					found[row * SIZE + column] = true
+					cells.append(row * SIZE + column)
+				runs.append({"cells": cells, "kind": KIND_COLUMN, "color": color})
 			start = end
-	return found.keys()
+	return runs
+
+
+func _matched_cells(runs: Array) -> Dictionary:
+	var cells := {}
+	for run in runs:
+		for index in run.cells:
+			cells[index] = true
+	return cells
+
+
+func _new_specials(board: Array, runs: Array, swapped: Array) -> Dictionary:
+	var placements := {}
+	for run in runs:
+		var cells: Array = run.cells
+		if cells.size() < 4:
+			continue
+		var candidates := swapped + [cells[int(cells.size() / 2)]] + cells
+		for index in candidates:
+			if index in cells and not placements.has(index) and candy_kind(int(board[index])) == 0:
+				var kind := KIND_COLOR if cells.size() >= 5 else int(run.kind)
+				placements[index] = kind * 10 + int(run.color)
+				break
+	return placements
+
+
+func _swap_activations(board: Array, first: int, second: int) -> Dictionary:
+	var first_value := int(board[first])
+	var second_value := int(board[second])
+	var first_color := candy_kind(first_value) == KIND_COLOR
+	var second_color := candy_kind(second_value) == KIND_COLOR
+	if first_color and second_color:
+		return {first: 0, second: 0}
+	if first_color:
+		return {first: candy_color(second_value)}
+	if second_color:
+		return {second: candy_color(first_value)}
+	return {}
+
+
+func _expand_specials(board: Array, matches: Dictionary, activations: Dictionary) -> int:
+	var queue := matches.keys()
+	var cursor := 0
+	var triggered := 0
+	while cursor < queue.size():
+		var index := int(queue[cursor])
+		cursor += 1
+		var value := int(board[index])
+		var kind := candy_kind(value)
+		if kind == 0:
+			continue
+		triggered += 1
+		var color := int(activations.get(index, candy_color(value)))
+		for target in board.size():
+			if matches.has(target):
+				continue
+			var same_row := int(target / SIZE) == int(index / SIZE)
+			var same_column := target % SIZE == index % SIZE
+			var same_color := color == 0 or candy_color(int(board[target])) == color
+			if (kind == KIND_ROW and same_row) or (kind == KIND_COLUMN and same_column) or (kind == KIND_COLOR and same_color):
+				matches[target] = true
+				queue.append(target)
+	return triggered
 
 
 func _has_possible_move(board: Array) -> bool:
@@ -356,7 +464,7 @@ func _would_match_after_swap(board: Array, first: int, second: int) -> bool:
 	var value := int(copy[first])
 	copy[first] = int(copy[second])
 	copy[second] = value
-	return not _matches(copy).is_empty()
+	return not _swap_activations(copy, first, second).is_empty() or not _runs(copy).is_empty()
 
 
 func _neighbors(index: int) -> Array:
@@ -372,13 +480,6 @@ func _neighbors(index: int) -> Array:
 
 func _adjacent(first: int, second: int) -> bool:
 	return _neighbors(first).has(second) or _neighbors(second).has(first)
-
-
-func _fill_missing(board: Array, colors: int) -> Array:
-	for index in board.size():
-		if int(board[index]) <= 0:
-			board[index] = random.next_int(1, colors)
-	return board
 
 
 func _finish(reason: String) -> Dictionary:
@@ -420,6 +521,8 @@ func snapshot() -> Dictionary:
 func restore(value: Dictionary) -> bool:
 	if not super.restore(value):
 		return false
+	if str(value.get("gameId", "")) != "match3" or str(value.get("modeId", "")) != "arcade":
+		return _reject()
 	if not (value.get("board") is Array) or (value.board as Array).size() != SIZE * SIZE:
 		return _reject()
 	if not (value.get("config") is Dictionary) or not (value.get("palette") is Array):
@@ -429,7 +532,7 @@ func restore(value: Dictionary) -> bool:
 	var colors := maxi(3, int(config.get("colors", 5)))
 	for raw in value.board:
 		var cell := int(raw)
-		if cell < 0 or cell > colors:
+		if cell < 0 or candy_kind(cell) > KIND_COLOR or candy_color(cell) > colors or (cell > 0 and candy_color(cell) == 0):
 			return _reject()
 	var phase := str(value.get("phase", ""))
 	if phase not in ["ready", "playing", "finished"]:

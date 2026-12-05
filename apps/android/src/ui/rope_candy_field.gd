@@ -2,7 +2,6 @@ class_name RopeCandyField
 extends Control
 
 signal rope_pressed(index: int)
-signal start_pressed
 
 var engine: RopeCandyRules
 var accent := Color("#9b5a7e")
@@ -11,6 +10,7 @@ var interactive := true
 var _last_touch_msec := -1000
 var _pointer_active := false
 var _pointer_index := -1
+var _pointer_point := Vector2.ZERO
 var _mouse_down := false
 var _cut_this_gesture: Dictionary = {}
 var _bursts: Array = []
@@ -29,6 +29,11 @@ func _ready() -> void:
 
 func bind(value: RopeCandyRules) -> void:
 	engine = value
+	cancel_gesture()
+	_bursts.clear()
+	_floaters.clear()
+	_cut_pulses.clear()
+	_flash_time = 0.0
 	queue_redraw()
 
 
@@ -57,23 +62,30 @@ func react_to_event(event: Dictionary) -> void:
 			_spawn_burst_at(candy_screen_point(), Color("#f0bf3f"), 12 + count * 4, 0.75)
 			_spawn_floater(candy_screen_point() + Vector2(0, -30), "+%s 星" % count, Color("#b77b0b"))
 		"room":
-			_spawn_burst_at(goal_screen_point(), accent, 24, 1.0)
-			_spawn_floater(goal_screen_point() + Vector2(0, -44), "进入下一房间", accent)
+			cancel_gesture()
+			var goal: Dictionary = event.get("goal", {})
+			var center := _to_screen(Vector2(float(goal.get("x", 0.50)), float(goal.get("y", 0.88))), _play_rect())
+			_spawn_burst_at(center, accent, 24, 1.0)
+			_spawn_floater(center + Vector2(0, -44), "进入下一房间", accent)
 			_flash(PlaygroundUI.mix(accent, Color.WHITE, 0.25))
 		"shield":
+			cancel_gesture()
 			_spawn_burst_at(candy_screen_point(), Color("#66c6d8"), 18, 0.8)
 			_spawn_floater(candy_screen_point() + Vector2(0, -38), "软垫接住啦", Color("#267f8d"))
 			_flash(Color("#b8eff4"))
 		"power":
 			_spawn_burst_at(candy_screen_point(), Color("#e9a5cf"), 16, 0.75)
-			_spawn_floater(candy_screen_point() + Vector2(0, -36), str(event.get("kind", "道具")), accent)
+			var power_name := "缓落" if str(event.get("kind", "")) == "slow" else "吸星"
+			_spawn_floater(candy_screen_point() + Vector2(0, -36), power_name, accent)
+		"retry":
+			cancel_gesture()
 
 
 func candy_screen_point() -> Vector2:
 	if engine == null or engine.state.is_empty():
 		return size * 0.5
 	var candy: Dictionary = engine.state.get("candy", {})
-	var sky := Rect2(18, 18, size.x - 36, size.y - 36)
+	var sky := _play_rect()
 	return _to_screen(Vector2(float(candy.get("x", 0.5)), float(candy.get("y", 0.4))), sky)
 
 
@@ -81,7 +93,7 @@ func goal_screen_point() -> Vector2:
 	if engine == null or engine.state.is_empty():
 		return size * 0.5
 	var goal: Dictionary = engine.state.get("goal", {})
-	var sky := Rect2(18, 18, size.x - 36, size.y - 36)
+	var sky := _play_rect()
 	return _to_screen(Vector2(float(goal.get("x", 0.5)), float(goal.get("y", 0.88))), sky)
 
 
@@ -156,9 +168,9 @@ func _notification(what: int) -> void:
 func _draw() -> void:
 	if engine == null or engine.state.is_empty():
 		return
-	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(soft, Color.WHITE, 0.25), 28, PlaygroundUI.mix(accent, Color.WHITE, 0.42), 2, 9, Color(0.08, 0.04, 0.07, 0.12)), Rect2(Vector2.ZERO, size))
-	var sky := Rect2(18, 18, size.x - 36, size.y - 36)
-	draw_style_box(PlaygroundUI.style(Color("#fffaf4"), 22, Color(accent, 0.14), 1), sky)
+	ArcadeArt.draw_backdrop(self, "rope_candy", Rect2(Vector2.ZERO, size), 0.10, Vector2(0.50, 0.50))
+	var sky := _play_rect()
+	draw_style_box(PlaygroundUI.style(Color(0.03, 0.06, 0.10, 0.48), 18, Color(accent, 0.32), 1), sky)
 	var candy: Dictionary = engine.state.get("candy", {})
 	var goal: Dictionary = engine.state.get("goal", {})
 	var ropes: Array = engine.state.get("ropes", [])
@@ -176,37 +188,37 @@ func _draw() -> void:
 			draw_line(frayed_end, frayed_end + Vector2(-4, 6), Color("#e4c79b", 0.22), 1.5, true)
 			draw_line(frayed_end, frayed_end + Vector2(4, 7), Color("#e4c79b", 0.22), 1.5, true)
 		else:
-			_draw_rope_path(anchor, end, index)
-			draw_circle(anchor, 10.0, Color("#9b7a5b"))
-			draw_circle(anchor, 5.0, Color("#f5e7c8"))
+			_draw_rope_path(anchor, end, index, str(rope.get("kind", "")) == "power")
+			if not ArcadeArt.draw_prop(self, "rope_candy", "anchor", Rect2(anchor - Vector2(18, 18), Vector2(36, 36))):
+				draw_circle(anchor, 10.0, Color("#9b7a5b"))
 	var goal_center := _to_screen(Vector2(float(goal.get("x", 0.5)), float(goal.get("y", 0.88))), sky)
 	var goal_width := float(goal.get("width", 0.20)) * sky.size.x
-	draw_style_box(PlaygroundUI.style(Color("#e8bd68"), 14, Color("#9b653d"), 3), Rect2(goal_center - Vector2(goal_width * 0.5, 15), Vector2(goal_width, 30)))
-	draw_line(goal_center + Vector2(-goal_width * 0.45, -16), goal_center + Vector2(goal_width * 0.45, -16), Color("#9b653d"), 3.0, true)
+	if not ArcadeArt.draw_prop(self, "rope_candy", "catcher", Rect2(goal_center - Vector2(goal_width * 0.64, 30), Vector2(goal_width * 1.28, 52))):
+		draw_style_box(PlaygroundUI.style(Color("#e8bd68"), 14, Color("#9b653d"), 3), Rect2(goal_center - Vector2(goal_width * 0.5, 15), Vector2(goal_width, 30)))
 	for raw in engine.state.get("stars", []):
 		if not raw is Dictionary or bool(raw.get("taken", false)):
 			continue
 		var star: Dictionary = raw
 		var center := _to_screen(Vector2(float(star.get("x", 0.5)), float(star.get("y", 0.5))), sky)
 		var twinkle := 0.88 + sin(float(engine.state.get("elapsed", 0.0)) * 4.0 + float(star.get("x", 0.5)) * 9.0) * 0.12
-		draw_circle(center, 20.0 * twinkle, Color(1.0, 0.85, 0.34, 0.13))
-		_draw_star(center, 14.0 * twinkle, Color("#e7b53d"), Color("#fff1a5"))
+		draw_circle(center, 22.0 * twinkle, Color(0.55, 0.86, 0.94, 0.15))
+		if not ArcadeArt.draw_prop(self, "rope_candy", "star", Rect2(center - Vector2(18, 18) * twinkle, Vector2(36, 36) * twinkle)):
+			_draw_star(center, 14.0 * twinkle, Color("#e7b53d"), Color("#fff1a5"))
 	var candy_center := _to_screen(Vector2(float(candy.get("x", 0.5)), float(candy.get("y", 0.4))), sky)
 	var candy_velocity := Vector2(float(candy.get("vx", 0.0)), float(candy.get("vy", 0.0)))
 	for trail_index in 3:
 		var trail_center := candy_center - candy_velocity * sky.size * (0.028 * float(trail_index + 1))
 		draw_circle(trail_center, 19.0 - trail_index * 4.0, Color(accent, 0.08 - trail_index * 0.018))
-	draw_circle(candy_center + Vector2(0, 11), 24.0, Color(0.12, 0.07, 0.10, 0.16))
-	draw_circle(candy_center, 22.0, Color("#d97393"))
-	draw_circle(candy_center + Vector2(-7, -7), 6.0, Color(1, 1, 1, 0.35))
-	draw_arc(candy_center, 22.0, 0, TAU, 28, Color("#8f4865"), 2.0, true)
+	draw_circle(candy_center + Vector2(0, 12), 25.0, Color(0.0, 0.0, 0.0, 0.28))
+	if not ArcadeArt.draw_prop(self, "rope_candy", "marble", Rect2(candy_center - Vector2(27, 27), Vector2(54, 54))):
+		draw_circle(candy_center, 22.0, Color("#d97393"))
 	var hearts := int(engine.state.get("hearts", 3))
 	for index in 3:
 		draw_circle(Vector2(sky.end.x - 34 - index * 25, sky.position.y + 24), 8.0, Color("#d65f63") if index < hearts else Color("#e6d4d8"))
 	if str(engine.state.get("phase", "")) == "ready":
-		_text("点击绳子剪断它，把糖果送进篮子", Vector2(sky.get_center().x, sky.position.y + 48), 22, accent)
+		_text("轻点或划断绳子", Vector2(sky.get_center().x, sky.position.y + 48), 22, ArcadeArt.FOREGROUND)
 	elif str(engine.state.get("phase", "")) == "result":
-		_text("本局结束 · 得分 %s" % int(engine.state.get("score", 0)), Vector2(sky.get_center().x, sky.position.y + 48), 24, accent)
+		_text("本局结束 · 得分 %s" % int(engine.state.get("score", 0)), Vector2(sky.get_center().x, sky.position.y + 48), 24, ArcadeArt.FOREGROUND)
 	if float(engine.state.get("windTimer", 0.0)) > 0.0:
 		var direction := signf(float(engine.state.get("windDirection", 0)))
 		for index in 3:
@@ -219,7 +231,14 @@ func _draw() -> void:
 		draw_style_box(PlaygroundUI.style(Color(_flash_color, _flash_time * 0.72), 26, Color.WHITE, 4), Rect2(18, 18, size.x - 36, size.y - 36))
 
 
-func _draw_rope_path(anchor: Vector2, end: Vector2, index: int) -> void:
+func _draw_rope_path(anchor: Vector2, end: Vector2, index: int, power: bool) -> void:
+	var points := _rope_polyline(anchor, end, index)
+	draw_polyline(points, Color("#66452d"), 7.0, true)
+	draw_polyline(points, Color("#67dfc5") if power else Color("#e4c79b"), 3.0, true)
+	draw_polyline(points, Color(1, 1, 1, 0.32), 1.0, true)
+
+
+func _rope_polyline(anchor: Vector2, end: Vector2, index: int) -> PackedVector2Array:
 	# reference-matrix.rope_candy / godot-demo-projects（MIT）：绳段弯曲只表达约束受力，物理结果仍由独立规则层决定。
 	var elapsed := float(engine.state.get("elapsed", 0.0))
 	var span := anchor.distance_to(end)
@@ -230,9 +249,7 @@ func _draw_rope_path(anchor: Vector2, end: Vector2, index: int) -> void:
 	for point_index in 15:
 		var t := float(point_index) / 14.0
 		points.append(anchor.lerp(control, t).lerp(control.lerp(end, t), t))
-	draw_polyline(points, Color("#75513c"), 7.0, true)
-	draw_polyline(points, Color("#e4c79b"), 3.0, true)
-	draw_polyline(points, Color(1, 1, 1, 0.32), 1.0, true)
+	return points
 
 
 func _draw_transient_fx() -> void:
@@ -259,6 +276,10 @@ func _to_screen(value: Vector2, rect: Rect2) -> Vector2:
 	return rect.position + Vector2(value.x * rect.size.x, value.y * rect.size.y)
 
 
+func _play_rect() -> Rect2:
+	return Rect2(18, 18, size.x - 36, size.y - 36)
+
+
 func _draw_star(center: Vector2, radius: float, fill: Color, outline: Color) -> void:
 	var points := PackedVector2Array()
 	for index in 10:
@@ -279,22 +300,26 @@ func _text(value: String, center: Vector2, pixels: int, tint: Color) -> void:
 
 func _gui_input(event: InputEvent) -> void:
 	if not interactive or _blocked():
+		cancel_gesture()
 		return
 	if event is InputEventScreenTouch:
 		if event.device == InputEvent.DEVICE_ID_EMULATION:
+			return
+		if event.canceled:
+			cancel_gesture()
+			accept_event()
 			return
 		_last_touch_msec = Time.get_ticks_msec()
 		if event.pressed and not _pointer_active:
 			_pointer_active = true
 			_pointer_index = event.index
-			_cut_this_gesture.clear()
-			_emit_at(event.position)
+			_begin_cut(event.position)
 		elif not event.pressed and event.index == _pointer_index:
-			_emit_at(event.position)
+			_drag_cut(event.position)
 			cancel_gesture()
 		accept_event()
 	elif event is InputEventScreenDrag and event.index == _pointer_index:
-		_emit_at(event.position)
+		_drag_cut(event.position)
 		accept_event()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if Time.get_ticks_msec() - _last_touch_msec < 500:
@@ -302,45 +327,67 @@ func _gui_input(event: InputEvent) -> void:
 		if event.pressed and not _pointer_active:
 			_pointer_active = true
 			_mouse_down = true
-			_cut_this_gesture.clear()
-			_emit_at(event.position)
+			_begin_cut(event.position)
 		elif not event.pressed and _pointer_active:
-			_emit_at(event.position)
+			_drag_cut(event.position)
 			cancel_gesture()
 		accept_event()
 	elif event is InputEventMouseMotion and _pointer_active and _mouse_down:
-		_emit_at(event.position)
+		_drag_cut(event.position)
 		accept_event()
 
 
-func _emit_at(point: Vector2) -> void:
-	if engine == null:
+func _begin_cut(point: Vector2) -> void:
+	_pointer_point = point
+	_cut_this_gesture.clear()
+	_cut_along(point, point, true)
+
+
+func _drag_cut(point: Vector2) -> void:
+	if point.distance_squared_to(_pointer_point) > 1.0:
+		_cut_along(_pointer_point, point, false)
+	_pointer_point = point
+
+
+func _cut_along(from: Vector2, to: Vector2, tap: bool) -> void:
+	if engine == null or str(engine.state.get("phase", "")) not in ["ready", "playing"]:
 		return
-	if str(engine.state.get("phase", "")) == "ready":
-		start_pressed.emit()
-		return
+	var sky := _play_rect()
 	var candy: Dictionary = engine.state.get("candy", {})
-	var end := Vector2(float(candy.get("x", 0.5)), float(candy.get("y", 0.4)))
+	var end := _to_screen(Vector2(float(candy.get("x", 0.5)), float(candy.get("y", 0.4))), sky)
 	var best := -1
-	var best_distance := 32.0
+	var best_distance := 24.0
+	var cuts: Array = []
 	var ropes: Array = engine.state.get("ropes", [])
 	for index in ropes.size():
-		if not ropes[index] is Dictionary or bool(ropes[index].get("cut", false)):
+		if _cut_this_gesture.has(index) or not ropes[index] is Dictionary or bool(ropes[index].get("cut", false)):
 			continue
 		var rope: Dictionary = ropes[index]
-		var anchor := Vector2(float(rope.get("ax", 0.5)), float(rope.get("ay", 0.16)))
-		var sky_rect := Rect2(18, 18, size.x - 36.0, size.y - 36.0)
-		var start := _to_screen(anchor, sky_rect)
-		var finish := _to_screen(end, sky_rect)
-		var distance := _distance_to_segment(point, start, finish)
-		if distance < best_distance:
-			best_distance = distance
-			best = index
+		var anchor := _to_screen(Vector2(float(rope.get("ax", 0.5)), float(rope.get("ay", 0.16))), sky)
+		var rope_points := _rope_polyline(anchor, end, index)
+		var earliest := INF
+		for point_index in range(1, rope_points.size()):
+			var start := rope_points[point_index - 1]
+			var finish := rope_points[point_index]
+			if tap:
+				var closest := Geometry2D.get_closest_point_to_segment(from, start, finish)
+				var distance := from.distance_to(closest)
+				if distance < best_distance:
+					best_distance = distance
+					best = index
+			else:
+				var hit: Variant = Geometry2D.segment_intersects_segment(from, to, start, finish)
+				if hit is Vector2:
+					earliest = minf(earliest, from.distance_squared_to(hit))
+		if earliest < INF:
+			cuts.append({"index": index, "travel": earliest})
 	if best >= 0:
-		if _cut_this_gesture.has(best):
-			return
-		_cut_this_gesture[best] = true
-		rope_pressed.emit(best)
+		cuts.append({"index": best, "travel": 0.0})
+	cuts.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.travel) < float(b.travel))
+	for cut in cuts:
+		var index := int(cut.index)
+		_cut_this_gesture[index] = true
+		rope_pressed.emit(index)
 
 
 func _blocked() -> bool:
@@ -352,10 +399,3 @@ func _blocked() -> bool:
 	return false
 
 
-func _distance_to_segment(point: Vector2, start: Vector2, finish: Vector2) -> float:
-	var line := finish - start
-	var length_squared := line.length_squared()
-	if length_squared <= 0.0001:
-		return point.distance_to(start)
-	var t := clampf((point - start).dot(line) / length_squared, 0.0, 1.0)
-	return point.distance_to(start + line * t)

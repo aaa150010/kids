@@ -167,8 +167,9 @@ func _draw() -> void:
 	if engine == null or engine.state.is_empty() or _cell <= 1.0:
 		return
 	var shake := _shake
-	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(accent, Color("#1d3d38"), 0.28), 26, PlaygroundUI.mix(accent, Color.WHITE, 0.30), 3), Rect2(_board_rect.position + shake, _board_rect.size).grow(14.0))
-	draw_style_box(PlaygroundUI.style(Color("#f7f4e8"), 20, PlaygroundUI.mix(accent, Color.WHITE, 0.34), 1), Rect2(_board_rect.position + shake, _board_rect.size))
+	ArcadeArt.draw_backdrop(self, "merge2048", Rect2(Vector2.ZERO, size), 0.14, Vector2(0.50, 0.48))
+	draw_style_box(PlaygroundUI.style(Color(0.04, 0.06, 0.08, 0.72), 14, Color(accent, 0.50), 3), Rect2(_board_rect.position + shake, _board_rect.size).grow(14.0))
+	draw_style_box(PlaygroundUI.style(Color(0.08, 0.11, 0.12, 0.82), 10, Color(accent, 0.28), 1), Rect2(_board_rect.position + shake, _board_rect.size))
 	var draw_board: Array = engine.state.get("board", [])
 	if is_resolving():
 		if _resolution_time < 0.11:
@@ -207,7 +208,7 @@ func _draw() -> void:
 func _draw_tile(rect: Rect2, value: int) -> void:
 	var tint: Color = TILE_COLORS.get(value, Color("#326c61"))
 	if value == 0:
-		draw_style_box(PlaygroundUI.style(Color("#e5e4da"), 13, Color("#d0d3c7"), 1), rect)
+		draw_style_box(PlaygroundUI.style(Color(0.10, 0.12, 0.10, 0.48), 10, Color(0.48, 0.56, 0.48, 0.18), 1), rect)
 		return
 	draw_style_box(PlaygroundUI.style(tint.darkened(0.10), 13, tint.darkened(0.24), 2, 3, Color(0, 0, 0, 0.12)), rect)
 	var font_size := 40 if value < 100 else 31 if value < 1000 else 25 if value < 10000 else 19

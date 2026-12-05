@@ -78,7 +78,7 @@ func _build_ui() -> void:
 	if players.size() > 1:
 		tools.add_child(PlaygroundUI.chip("左右各控一位 · 共同抵达出口", accent))
 	else:
-		tools.add_child(PlaygroundUI.chip("一人操控两位 · 用“互换”切换", accent))
+		tools.add_child(PlaygroundUI.chip("用“互换”切换冰火伙伴", accent))
 	set_game_tools(tools)
 
 
@@ -146,13 +146,12 @@ func _refresh() -> void:
 		if not bool(gem.get("taken", false)):
 			gems_left += 1
 	var active := int(engine.state.get("active", 0))
-	var active_name := "火娃" if active == 0 else "水娃"
-	var control_hint := "双人自由移动" if players.size() > 1 else "当前控制 " + active_name
-	set_stage_status("晶室 %s/%s · 宝石剩 %s · 失误 %s · %s" % [
+	var active_name := "火晶" if active == 0 else "冰晶"
+	var control_hint := "共同探索" if players.size() > 1 else "当前控制 " + active_name
+	set_stage_status("晶室 %s/%s · 剩余晶石 %s · %s" % [
 		room,
 		level_count,
 		gems_left,
-		int(engine.state.get("drops", 0)),
 		control_hint,
 	])
 	if is_instance_valid(field):
@@ -184,9 +183,9 @@ func _show_result() -> void:
 
 func show_help() -> void:
 	var lines := [
-		"火娃可以安全经过橙色液体，水娃可以安全经过蓝色液体。",
-		"点左、右移动，点跳越过小台；双人时左右各有一套方向按钮。",
-		"单人时点“互换”切换当前角色。两位角色都到各自出口，下一间晶室才会打开。",
+		"火晶能经过暖泉，冰晶能经过冰溪。两人都要避开绿色深潭。",
+		"收集相应颜色的晶石，踩下同色踏板。晶门沿亮起的线路开启。",
+		"单人用“互换”切换角色，双人各用一组方向和跳跃键。两位角色都抵达对应出口即可通过。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 12)
@@ -207,9 +206,9 @@ func begin_lesson(force: bool = false) -> void:
 	lesson_step = 0
 	lesson_actions = ["move", "avoid", "exit"]
 	lesson_texts = [
-		"点左、右移动，点跳跃越过平台。双人时左右各控一位；单人时用“互换”切换火娃和水娃。",
-		"火娃可以经过橙色液体，水娃可以经过蓝色液体，绿色危险区需要两个人一起避开。",
-		"收集晶石后，让两位角色都到达自己的出口。需要查看规则时，轻点纸边暂停后再打开小课堂。",
+		"按住左、右移动，点跳跃登上平台。双人各控一位，单人用“互换”切换角色。",
+		"火晶经过暖泉，冰晶经过冰溪。收集相应颜色的晶石，踩下同色踏板打开晶门。",
+		"两位角色都到达自己的出口即可通过。失足后会回到最近踩下的踏板或出生点。",
 	]
 	_lesson_icons = ["game", "hint", "pause"]
 	super._show_lesson_page(0)
@@ -223,8 +222,7 @@ func _finish_lesson_and_resume() -> void:
 func _on_pause_changed(_value: bool) -> void:
 	if is_instance_valid(field):
 		field.cancel_gesture()
-	if not engine.state.is_empty():
-		engine.state.controls = [{"axis": 0.0, "jump": false}, {"axis": 0.0, "jump": false}]
+	engine.cancel_inputs()
 
 
 func _load_content() -> Dictionary:

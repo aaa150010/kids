@@ -8,10 +8,13 @@ const VERSION := 1
 const LOGIC_HZ := 120
 const LOGIC_STEP := 1.0 / float(LOGIC_HZ)
 const MAX_FRAME_STEPS := 18
+const JUMP_BUFFER := 0.12
+const COYOTE_TIME := 0.09
 
 var config: Dictionary = {}
 var levels: Array = []
 var _accumulator := 0.0
+var _move_speed := 0.36
 
 
 func create_session(context: Dictionary) -> Dictionary:
@@ -20,6 +23,8 @@ func create_session(context: Dictionary) -> Dictionary:
 	var content: Dictionary = content_value if content_value is Dictionary else {}
 	var content_version := int(content.get("version", 0))
 	config = content.get("config", {}).duplicate(true) if content.get("config") is Dictionary else {}
+	var difficulty := str(context.get("difficulty", "normal"))
+	_move_speed = float(config.get("moveSpeed", 0.36)) * float(GameTuning.value("elemental_grotto", difficulty, "speedScale", 1.0))
 	var level_values: Variant = content.get("levels", [])
 	levels = level_values.duplicate(true) if level_values is Array else []
 	var player_values: Variant = state.get("players", [])
@@ -44,7 +49,7 @@ func create_session(context: Dictionary) -> Dictionary:
 		"gameId": "elemental_grotto",
 		"modeId": str(context.get("modeId", "classic")),
 		"phase": "playing",
-		"difficulty": str(context.get("difficulty", "normal")),
+		"difficulty": difficulty,
 		"playerCount": player_count,
 		"levelIndex": 0,
 		"roomsCleared": 0,
@@ -72,20 +77,17 @@ func handle_input(action: Dictionary) -> Dictionary:
 			var axis_target := _control_target(int(action.get("player", -1)))
 			var axis := clampf(float(action.get("axis", 0.0)), -1.0, 1.0)
 			var controls: Array = state.get("controls", [])
-			controls[axis_target] = {"axis": axis, "jump": false}
-			state.controls = controls
-			return {"ok": true, "changed": not is_zero_approx(axis), "target": axis_target}
+			var old_axis := float(controls[axis_target].axis)
+			controls[axis_target].axis = axis
+			return {"ok": true, "changed": not is_equal_approx(old_axis, axis), "target": axis_target}
 		"jump":
 			var jump_target := _control_target(int(action.get("player", -1)))
-			var controls: Array = state.get("controls", [])
-			var control: Dictionary = controls[jump_target]
-			control.jump = true
-			controls[jump_target] = control
-			state.controls = controls
+			_actors()[jump_target].jumpBuffer = JUMP_BUFFER
 			return {"ok": true, "changed": true, "target": jump_target}
 		"switch":
-			if _actors().size() <= 1:
+			if int(state.get("playerCount", 1)) != 1:
 				return {"ok": false, "changed": false, "message": "两个人一起玩时可以直接控制各自的角色"}
+			cancel_inputs()
 			state.active = 1 - int(state.get("active", 0))
 			_add_event({"type": "switch", "active": int(state.active)})
 			return {"ok": true, "changed": true, "active": int(state.active)}
@@ -93,6 +95,15 @@ func handle_input(action: Dictionary) -> Dictionary:
 			_start_level(int(state.get("levelIndex", 0)))
 			return {"ok": true, "changed": true}
 	return {"ok": false, "changed": false}
+
+
+func cancel_inputs() -> void:
+	if state.is_empty():
+		return
+	state.controls = [{"axis": 0.0}, {"axis": 0.0}]
+	for actor in _actors():
+		actor.vx = 0.0
+		actor.jumpBuffer = 0.0
 
 
 func tick(delta: float) -> bool:
@@ -114,18 +125,31 @@ func _step(delta: float) -> void:
 	var actors: Array = _actors()
 	var controls: Array = state.get("controls", [])
 	var active := clampi(int(state.get("active", 0)), 0, maxi(0, actors.size() - 1))
+	var dual := int(state.get("playerCount", 1)) == 2
 	for index in actors.size():
 		var actor: Dictionary = actors[index]
-		var enabled := actors.size() > 1 or index == active
-		var control_value: Variant = controls[index] if index < controls.size() else {}
-		var control: Dictionary = control_value if control_value is Dictionary else {}
-		var axis := float(control.get("axis", 0.0)) if enabled else 0.0
-		actor.vx = axis * float(config.get("moveSpeed", 0.34))
-		actor.x = clampf(float(actor.get("x", 0.5)) + float(actor.vx) * delta, 0.035, 0.965)
+		var enabled := dual or index == active
+		var axis := float(controls[index].axis) if enabled else 0.0
+		var acceleration := 4.5 if is_zero_approx(axis) else 3.6
+		actor.vx = move_toward(float(actor.vx), axis * _move_speed, acceleration * delta) if enabled else 0.0
+		if not is_zero_approx(axis):
+			actor.facing = signf(axis)
+		var was_grounded := bool(actor.grounded)
+		actor.coyote = COYOTE_TIME if was_grounded else maxf(0.0, float(actor.get("coyote", 0.0)) - delta)
+		if enabled and float(actor.get("jumpBuffer", 0.0)) > 0.0 and float(actor.coyote) > 0.0:
+			actor.vy = -float(config.get("jumpSpeed", 0.92))
+			actor.grounded = false
+			actor.coyote = 0.0
+			actor.jumpBuffer = 0.0
+			_add_event({"type": "jump", "x": float(actor.x), "y": float(actor.y)})
+		actor.jumpBuffer = maxf(0.0, float(actor.get("jumpBuffer", 0.0)) - delta)
+		_move_horizontally(actor, delta)
 		actor.vy = float(actor.get("vy", 0.0)) + float(config.get("gravity", 1.8)) * delta
 		var previous_y := float(actor.get("y", 0.82))
 		actor.y = previous_y + float(actor.vy) * delta
 		actor.grounded = false
+		var landing_y := INF
+		var half_width := float(config.get("playerWidth", 0.052)) * 0.35
 		for raw_platform in _level().get("platforms", []):
 			if not raw_platform is Dictionary:
 				continue
@@ -133,38 +157,77 @@ func _step(delta: float) -> void:
 			var left := float(platform.get("x", 0.0))
 			var right := left + float(platform.get("w", 0.0))
 			var top := float(platform.get("y", 0.88))
-			if actor.vy >= 0.0 and previous_y <= top + 0.004 and float(actor.y) >= top and float(actor.x) >= left and float(actor.x) <= right:
-				actor.y = top
-				actor.vy = 0.0
-				actor.grounded = true
-				break
-		if enabled and bool(control.get("jump", false)) and bool(actor.get("grounded", false)):
-			actor.vy = -float(config.get("jumpSpeed", 1.08))
-			actor.grounded = false
-			control.jump = false
-			controls[index] = control
-		elif bool(control.get("jump", false)):
-			actor.jumpBuffer = 0.12
-		if float(actor.get("jumpBuffer", 0.0)) > 0.0 and bool(actor.get("grounded", false)):
-			actor.vy = -float(config.get("jumpSpeed", 1.08))
-			actor.grounded = false
-			actor.jumpBuffer = 0.0
-			control.jump = false
-			controls[index] = control
-		actor.jumpBuffer = maxf(0.0, float(actor.get("jumpBuffer", 0.0)) - delta)
-		actors[index] = actor
-		if _hazard_hits(actor):
+			if actor.vy >= 0.0 and previous_y <= top + 0.004 and float(actor.y) >= top and float(actor.x) + half_width >= left and float(actor.x) - half_width <= right:
+				landing_y = minf(landing_y, top)
+		if landing_y < INF:
+			actor.y = landing_y
+			actor.vy = 0.0
+			actor.grounded = true
+			if not was_grounded:
+				_add_event({"type": "land", "x": float(actor.x), "y": float(actor.y)})
+		if float(actor.y) > 1.08 or _hazard_hits(actor):
 			_actor_drop(index)
 			return
-	state.actors = actors
-	state.controls = controls
+	_check_plates()
 	_collect_gems()
 	_check_exits()
 
 
+func _move_horizontally(actor: Dictionary, delta: float) -> void:
+	var old_x := float(actor.x)
+	var next_x := clampf(old_x + float(actor.vx) * delta, 0.035, 0.965)
+	var half_width := float(config.get("playerWidth", 0.052)) * 0.5
+	var height := float(config.get("playerHeight", 0.095))
+	for gate in _level().get("gates", []):
+		if bool(state.gatesOpen.get(str(gate.id), false)):
+			continue
+		if float(actor.y) <= float(gate.y) or float(actor.y) - height >= float(gate.y) + float(gate.h):
+			continue
+		var left := float(gate.x) - half_width
+		var right := float(gate.x) + float(gate.w) + half_width
+		if old_x <= left and next_x > left:
+			next_x = left
+			actor.vx = 0.0
+		elif old_x >= right and next_x < right:
+			next_x = right
+			actor.vx = 0.0
+	actor.x = next_x
+
+
+func _check_plates() -> void:
+	var level := _level()
+	var pressed: Dictionary = state.platesPressed
+	for plate in level.get("plates", []):
+		var id := str(plate.id)
+		if bool(pressed.get(id, false)):
+			continue
+		for actor in _actors():
+			var kind := str(plate.get("kind", "neutral"))
+			if kind != "neutral" and kind != str(actor.kind):
+				continue
+			if not bool(actor.grounded) or absf(float(actor.x) - float(plate.x)) > 0.036 or absf(float(actor.y) - float(plate.y)) > 0.015:
+				continue
+			pressed[id] = true
+			actor.checkpoint = Vector2(float(actor.x), float(actor.y))
+			_add_event({"type": "plate", "x": float(plate.x), "y": float(plate.y), "kind": kind})
+			break
+	var open: Dictionary = state.gatesOpen
+	for gate in level.get("gates", []):
+		var id := str(gate.id)
+		if bool(open.get(id, false)):
+			continue
+		var requirements: Array = gate.get("plates", [])
+		if requirements.is_empty() or not requirements.all(func(plate_id): return bool(pressed.get(str(plate_id), false))):
+			continue
+		open[id] = true
+		_add_event({"type": "gate", "x": float(gate.x) + float(gate.w) * 0.5, "y": float(gate.y) + float(gate.h) * 0.5})
+
+
 func _hazard_hits(actor: Dictionary) -> bool:
 	var kind := str(actor.get("kind", "fire"))
-	var center := Vector2(float(actor.get("x", 0.5)), float(actor.get("y", 0.8)) - float(config.get("playerHeight", 0.09)) * 0.45)
+	var half_width := float(config.get("playerWidth", 0.052)) * 0.30
+	var height := float(config.get("playerHeight", 0.095)) * 0.66
+	var actor_rect := Rect2(float(actor.x) - half_width, float(actor.y) - height - 0.006, half_width * 2.0, height)
 	for raw in _level().get("hazards", []):
 		if not raw is Dictionary:
 			continue
@@ -178,7 +241,7 @@ func _hazard_hits(actor: Dictionary) -> bool:
 			float(hazard.get("w", 0.1)),
 			float(hazard.get("h", 0.05))
 		)
-		if rect.has_point(center):
+		if rect.intersects(actor_rect):
 			return true
 	return false
 
@@ -186,23 +249,20 @@ func _hazard_hits(actor: Dictionary) -> bool:
 func _actor_drop(index: int) -> void:
 	state.drops = int(state.get("drops", 0)) + 1
 	state.totalDrops = int(state.get("totalDrops", 0)) + 1
-	_add_event({"type": "drop", "actor": index, "drops": int(state.drops)})
+	var actor: Dictionary = _actors()[index]
+	_add_event({"type": "drop", "actor": index, "drops": int(state.drops), "x": float(actor.x), "y": float(actor.y)})
+	cancel_inputs()
 	if int(state.drops) >= int(config.get("maxDrops", 3)):
 		_start_level(int(state.get("levelIndex", 0)))
 		_add_event({"type": "room_retry", "level": int(state.get("levelIndex", 0)) + 1})
 		return
-	var actors: Array = _actors()
-	var actor: Dictionary = actors[index]
-	var spawns: Dictionary = _level().get("spawns", {})
-	var spawn_value: Variant = spawns.get(str(actor.get("kind", "fire")), [0.12, 0.82])
-	var spawn: Array = spawn_value if spawn_value is Array else [0.12, 0.82]
-	actor.x = float(spawn[0])
-	actor.y = float(spawn[1])
+	var checkpoint: Vector2 = actor.get("checkpoint", Vector2(0.12, 0.82))
+	actor.x = checkpoint.x
+	actor.y = checkpoint.y
 	actor.vx = 0.0
 	actor.vy = 0.0
 	actor.grounded = true
-	actors[index] = actor
-	state.actors = actors
+	actor.coyote = 0.0
 
 
 func _collect_gems() -> void:
@@ -213,12 +273,14 @@ func _collect_gems() -> void:
 			var gem: Dictionary = gems[index]
 			if bool(gem.get("taken", false)):
 				continue
+			var kind := str(gem.get("kind", "neutral"))
+			if kind != "neutral" and kind != str(actor.kind):
+				continue
 			var center := Vector2(float(actor.get("x", 0.0)), float(actor.get("y", 0.0)) - float(config.get("playerHeight", 0.09)) * 0.5)
 			if center.distance_to(Vector2(float(gem.get("x", 0.0)), float(gem.get("y", 0.0)))) <= 0.055:
 				gem.taken = true
 				gems[index] = gem
-				state.gemsCollected = int(state.get("gemsCollected", 0)) + 1
-				_add_event({"type": "gem", "x": float(gem.x), "y": float(gem.y), "kind": str(gem.get("kind", "neutral"))})
+				_add_event({"type": "gem", "x": float(gem.x), "y": float(gem.y), "kind": kind})
 	state.gems = gems
 
 
@@ -226,6 +288,9 @@ func _check_exits() -> void:
 	var gems: Array = state.get("gems", [])
 	if gems.any(func(gem): return not bool(gem.get("taken", false))):
 		return
+	for gate in _level().get("gates", []):
+		if not bool(state.gatesOpen.get(str(gate.id), false)):
+			return
 	var exits: Dictionary = _level().get("exits", {})
 	var actors: Array = _actors()
 	if actors.size() < 2:
@@ -234,13 +299,14 @@ func _check_exits() -> void:
 		var actor: Dictionary = actors[index]
 		var exit_value: Variant = exits.get(str(actor.get("kind", "fire")), [0.9, 0.82])
 		var exit_point: Array = exit_value if exit_value is Array else [0.9, 0.82]
-		if Vector2(float(actor.get("x", 0.0)), float(actor.get("y", 0.0))).distance_to(Vector2(float(exit_point[0]), float(exit_point[1]))) > 0.09:
+		if not bool(actor.grounded) or Vector2(float(actor.x), float(actor.y)).distance_to(Vector2(float(exit_point[0]), float(exit_point[1]))) > 0.075:
 			return
 	_clear_room()
 
 
 func _clear_room() -> void:
 	state.roomsCleared = int(state.get("roomsCleared", 0)) + 1
+	state.gemsCollected = int(state.get("gemsCollected", 0)) + state.gems.size()
 	_add_event({"type": "room", "room": int(state.get("levelIndex", 0)) + 1})
 	var next_index := int(state.get("levelIndex", 0)) + 1
 	if next_index >= levels.size():
@@ -272,11 +338,16 @@ func _start_level(index: int) -> void:
 			"y": float(spawn[1]),
 			"vx": 0.0,
 			"vy": 0.0,
-			"grounded": true,
+			"grounded": false,
 			"jumpBuffer": 0.0,
+			"coyote": 0.0,
+			"facing": 1.0,
+			"checkpoint": Vector2(float(spawn[0]), float(spawn[1])),
 		})
 	state.actors = actors
-	state.controls = [{"axis": 0.0, "jump": false}, {"axis": 0.0, "jump": false}]
+	state.controls = [{"axis": 0.0}, {"axis": 0.0}]
+	state.platesPressed = {}
+	state.gatesOpen = {}
 	var gems: Array = []
 	for raw in level.get("gems", []):
 		if raw is Dictionary:

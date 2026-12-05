@@ -128,15 +128,17 @@ func _refresh() -> void:
 	_peak_score = maxi(_peak_score, score)
 	var phase := str(engine.state.get("phase", ""))
 	var status := "躲开云墙" if phase == "playing" else "准备下一层" if phase == "stage_clear" else "本局结束"
+	var shield_text := " · 护盾已充能" if bool(engine.state.get("shieldCharge", false)) else ""
 	hud.set_values(
 		score,
 		_peak_score,
 		float(engine.state.get("elapsed", 0.0)),
 		status,
-		"第 %s 层 · 生命 %s · 星星 %s" % [
+		"第 %s 层 · 生命 %s · 星星 %s%s" % [
 			int(engine.state.get("stageIndex", 0)) + 1,
 			int(engine.state.get("lives", 0)),
 			int(engine.state.get("stars", 0)),
+			shield_text,
 		]
 	)
 	set_stage_status("%s · 拖动飞机穿过云门，金色星星会加分" % status)
@@ -219,11 +221,10 @@ func _finish_lesson_and_resume() -> void:
 
 
 func _on_pause_changed(value: bool) -> void:
-	if not is_instance_valid(field):
-		return
-	if value:
+	engine.cancel_input()
+	if is_instance_valid(field) and value:
 		field.suspend_effects()
-	else:
+	elif is_instance_valid(field):
 		field.cancel_inputs()
 
 

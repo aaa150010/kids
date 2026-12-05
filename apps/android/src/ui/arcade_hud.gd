@@ -23,14 +23,14 @@ var _bar_tween: Tween
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(0, 50)
+	custom_minimum_size = Vector2(0, 52)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	add_child(row)
 	_accent_bar = ColorRect.new()
 	_accent_bar.color = accent
-	_accent_bar.custom_minimum_size = Vector2(6, 32)
+	_accent_bar.custom_minimum_size = Vector2(3, 28)
 	_accent_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_accent_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(_accent_bar)
@@ -38,11 +38,11 @@ func _ready() -> void:
 	state_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	state_box.add_theme_constant_override("separation", 0)
 	state_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_status_label = PlaygroundUI.label("", 16, PlaygroundUI.INK, 700, false)
+	_status_label = PlaygroundUI.label("", 18, ArcadeArt.FOREGROUND, 700, false)
 	_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_status_label.custom_minimum_size = Vector2(260, 24)
 	_status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_extra_label = PlaygroundUI.label("", 12, PlaygroundUI.INK_SOFT, 600, false)
+	_extra_label = PlaygroundUI.label("", 14, ArcadeArt.MUTED, 600, false)
 	_extra_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_extra_label.custom_minimum_size.y = 18
 	_extra_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -57,7 +57,7 @@ func _ready() -> void:
 	_score_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_score_label.custom_minimum_size.x = 112
 	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_score_caption = PlaygroundUI.label("本局得分", 11, PlaygroundUI.INK_SOFT, 600)
+	_score_caption = PlaygroundUI.label("本局得分", 12, ArcadeArt.MUTED, 600)
 	_score_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_score_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	score_block.add_child(_score_label)
@@ -68,7 +68,7 @@ func _ready() -> void:
 	metrics.alignment = BoxContainer.ALIGNMENT_CENTER
 	metrics.add_theme_constant_override("separation", 0)
 	_time_label = PlaygroundUI.label("", 14, accent, 700, false)
-	_best_label = PlaygroundUI.label("", 11, PlaygroundUI.INK_SOFT, 600, false)
+	_best_label = PlaygroundUI.label("", 12, ArcadeArt.MUTED, 600, false)
 	for label in [_time_label, _best_label]:
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.custom_minimum_size.x = 128
@@ -122,9 +122,9 @@ func refresh() -> void:
 
 func _refresh_style() -> void:
 	add_theme_stylebox_override("panel", PlaygroundUI.style(
-		PlaygroundUI.mix(soft, Color.WHITE, 0.24),
-		20,
-		PlaygroundUI.mix(accent, Color.WHITE, 0.58),
+		ArcadeArt.surface(accent, 0.22),
+		8,
+		Color(accent, 0.58),
 		1,
 		4,
 		Color(0.08, 0.06, 0.04, 0.06)
@@ -134,8 +134,8 @@ func _refresh_style() -> void:
 	add_theme_constant_override("margin_top", 5)
 	add_theme_constant_override("margin_bottom", 5)
 	if _score_label != null:
-		_score_label.add_theme_color_override("font_color", accent)
-		_time_label.add_theme_color_override("font_color", accent)
+		_score_label.add_theme_color_override("font_color", ArcadeArt.highlight(accent))
+		_time_label.add_theme_color_override("font_color", ArcadeArt.FOREGROUND)
 	if _accent_bar != null:
 		_accent_bar.color = accent
 

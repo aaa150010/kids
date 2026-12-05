@@ -51,13 +51,18 @@ func create_session(context: Dictionary) -> Dictionary:
 		"y": 0.76,
 		"vx": 0.0,
 		"vy": 0.0,
-		"speed": 2.6,
+		"speed": 0.62,
 		"distance": 0.0,
 		"totalDistance": 0.0,
 		"score": 0,
 		"stars": 0,
 		"lives": maxi(1, int(GameTuning.value("cloud_slalom", str(context.get("difficulty", "normal")), "shields", 3))),
 		"shield": 1.0,
+		"shieldCharge": false,
+		"streak": 0,
+		"lastGate": 0,
+		"targetX": 0.5,
+		"targetY": 0.76,
 		"spawnClock": 0.0,
 		"patternIndex": 0,
 		"obstacles": [],
@@ -79,11 +84,16 @@ func handle_input(action: Dictionary) -> Dictionary:
 		clampf(float(action.get("x", previous.x)), 0.08, 0.92),
 		clampf(float(action.get("y", previous.y)), 0.22, 0.88)
 	)
-	state.vx = (target.x - previous.x) / 0.08
-	state.vy = (target.y - previous.y) / 0.08
-	state.x = target.x
-	state.y = target.y
+	state.targetX = target.x
+	state.targetY = target.y
 	return {"ok": true, "changed": previous.distance_to(target) > 0.001}
+
+
+func cancel_input() -> void:
+	state.targetX = float(state.get("x", 0.5))
+	state.targetY = float(state.get("y", 0.76))
+	state.vx = 0.0
+	state.vy = 0.0
 
 
 func tick(delta: float) -> bool:
@@ -99,20 +109,25 @@ func tick(delta: float) -> bool:
 	if phase != "playing":
 		return false
 	state.elapsed = float(state.get("elapsed", 0.0)) + step
+	var stage := _stage()
 	var speed_scale := clampf(float(GameTuning.value("cloud_slalom", str(state.get("difficulty", "normal")), "gateSpeed", 1.0)), 0.65, 1.45)
-	state.speed = minf(3.8 * speed_scale, float(state.get("speed", 2.6)) + step * 0.025 * speed_scale)
-	var moved := float(state.speed) * step
-	state.distance = float(state.get("distance", 0.0)) + moved
-	state.totalDistance = float(state.get("totalDistance", 0.0)) + moved
+	state.speed = float(stage.get("gateRate", 0.62)) * speed_scale
 	state.shield = maxf(0.0, float(state.get("shield", 0.0)) - step)
-	state.vx = float(state.get("vx", 0.0)) * 0.80
-	state.vy = float(state.get("vy", 0.0)) * 0.80
+	var previous := Vector2(float(state.x), float(state.y))
+	var target := Vector2(float(state.get("targetX", previous.x)), float(state.get("targetY", previous.y)))
+	var desired := ((target - previous) * 14.0).limit_length(1.44)
+	var velocity := Vector2(float(state.vx), float(state.vy)).move_toward(desired, 12.0 * step)
+	var next_position := previous + (velocity * step).limit_length(previous.distance_to(target))
+	state.x = clampf(next_position.x, 0.08, 0.92)
+	state.y = clampf(next_position.y, 0.22, 0.88)
+	state.vx = velocity.x
+	state.vy = velocity.y
 	_spawn_obstacles(step)
-	_move_obstacles(step)
-	_check_collisions()
+	_move_obstacles(previous, step)
+	var patterns: Array = stage.get("patterns", [])
 	if int(state.get("lives", 0)) <= 0:
 		_finish("云层太拥挤，下一次再稳稳穿过")
-	elif float(state.get("distance", 0.0)) >= float(_stage().get("distance", 400.0)):
+	elif not patterns.is_empty() and int(state.get("lastGate", 0)) >= patterns.size():
 		state.phase = "stage_clear"
 		state.stageClearTimer = 1.0
 		_add_event({"type": "stage_clear", "level": int(state.get("stageIndex", 0)) + 1, "x": float(state.get("x", 0.5)), "y": float(state.get("y", 0.76))})
@@ -143,12 +158,18 @@ func drain_events() -> Array:
 func restore(value: Dictionary) -> bool:
 	if not super.restore(value):
 		return false
-	if str(state.get("gameId", "")) != "cloud_slalom":
+	if str(state.get("gameId", "")) != "cloud_slalom" or str(state.get("modeId", "")) != MODE:
+		state = {}
+		return false
+	if str(state.get("phase", "")) not in ["playing", "stage_clear", "finished"]:
+		state = {}
 		return false
 	for key in ["x", "y", "speed", "distance", "totalDistance", "score", "stars", "lives"]:
 		if not _is_number(state.get(key)):
+			state = {}
 			return false
 	if not state.get("obstacles") is Array:
+		state = {}
 		return false
 	state.events = []
 	return true
@@ -161,72 +182,83 @@ func _spawn_obstacles(delta: float) -> void:
 	var interval := maxf(0.42, float(stage.get("interval", 1.2)))
 	var clock := float(state.get("spawnClock", 0.0)) - delta
 	var patterns_value: Variant = stage.get("patterns", [])
-	var patterns: Array = patterns_value if patterns_value is Array and not patterns_value.is_empty() else [0.5]
-	while clock <= 0.0:
+	var patterns: Array = patterns_value if patterns_value is Array else []
+	while clock <= 0.0 and int(state.patternIndex) < patterns.size():
 		clock += interval
 		var pattern_index := int(state.get("patternIndex", 0))
-		var value: Variant = patterns[posmod(pattern_index, patterns.size())]
-		var gap := float(value) if _is_number(value) else 0.5
+		var value: Variant = patterns[pattern_index]
+		var gate: Dictionary = value if value is Dictionary else {"gap": value}
+		var gap := clampf(float(gate.get("gap", 0.5)), 0.20, 0.80)
 		var gate_speed := clampf(float(GameTuning.value("cloud_slalom", str(state.get("difficulty", "normal")), "gateSpeed", 1.0)), 0.65, 1.45)
 		var gap_scale := clampf(1.08 - (gate_speed - 1.0) * 0.45, 0.72, 1.35)
 		var obstacles: Array = state.get("obstacles", [])
 		obstacles.append({
-			"id": "cloud-%s" % str(Time.get_ticks_usec()),
+			"id": "%s-%s" % [int(state.stageIndex), pattern_index],
 			"y": -0.08,
 			"gap": gap,
+			"center": gap,
+			"drift": float(gate.get("drift", 0.0)),
+			"age": 0.0,
 			"gapWidth": float(stage.get("gapWidth", 0.28)) * gap_scale,
 			"scored": false,
-			"star": pattern_index % 2 == 0,
+			"star": bool(gate.get("star", pattern_index % 3 == 1)),
 		})
 		state.obstacles = obstacles
 		state.patternIndex = pattern_index + 1
 	state.spawnClock = clock
 
 
-func _move_obstacles(delta: float) -> void:
-	var obstacles: Array = state.get("obstacles", []).duplicate(true)
+func _move_obstacles(previous: Vector2, delta: float) -> void:
+	var obstacles: Array = state.get("obstacles", [])
 	var survivors: Array = []
+	var position := Vector2(float(state.x), float(state.y))
 	for raw in obstacles:
 		if not raw is Dictionary:
 			continue
 		var obstacle: Dictionary = raw
-		obstacle.y = float(obstacle.get("y", -0.08)) + float(state.get("speed", 2.6)) * delta
+		var old_y := float(obstacle.get("y", -0.08))
+		var old_gap := float(obstacle.get("gap", 0.5))
+		obstacle.y = old_y + float(state.speed) * delta
+		obstacle.age = float(obstacle.get("age", 0.0)) + delta
+		obstacle.gap = float(obstacle.get("center", old_gap)) + sin(float(obstacle.age) * 2.0) * float(obstacle.get("drift", 0.0))
+		var relative_before := previous.y - old_y
+		var relative_after := position.y - float(obstacle.y)
+		if not bool(obstacle.scored) and relative_before >= 0.0 and relative_after <= 0.0:
+			var crossing := clampf(relative_before / maxf(0.000001, relative_before - relative_after), 0.0, 1.0)
+			_resolve_gate(obstacle, previous.lerp(position, crossing), lerpf(old_gap, float(obstacle.gap), crossing))
 		if float(obstacle.y) <= 1.12:
 			survivors.append(obstacle)
 	state.obstacles = survivors
 
 
-func _check_collisions() -> void:
-	var obstacles: Array = state.get("obstacles", [])
-	var player := Vector2(float(state.get("x", 0.5)), float(state.get("y", 0.76)))
-	for raw in obstacles:
-		if not raw is Dictionary:
-			continue
-		var obstacle: Dictionary = raw
-		var row_y := float(obstacle.get("y", 0.0))
-		if absf(player.y - row_y) > 0.075:
-			continue
-		var gap := float(obstacle.get("gap", 0.5))
-		var gap_width := float(obstacle.get("gapWidth", 0.28))
-		if absf(player.x - gap) <= gap_width * 0.50:
-			if not bool(obstacle.get("scored", false)):
-				obstacle.scored = true
-				state.score = int(state.get("score", 0)) + 20
-				if bool(obstacle.get("star", false)):
-					state.stars = int(state.get("stars", 0)) + 1
-					state.score = int(state.get("score", 0)) + 15
-				_add_event({"type": "gate", "x": player.x, "y": row_y})
-			continue
-		if float(state.get("shield", 0.0)) <= 0.0:
-			state.lives = maxi(0, int(state.get("lives", 3)) - 1)
-			state.shield = 1.1
-			state.score = maxi(0, int(state.get("score", 0)) - 10)
-			_add_event({"type": "hurt", "x": player.x, "y": row_y})
-			obstacle.scored = true
-		elif not bool(obstacle.get("scored", false)):
-			_add_event({"type": "shield", "x": player.x, "y": row_y})
-			obstacle.scored = true
-	state.obstacles = obstacles
+func _resolve_gate(obstacle: Dictionary, player: Vector2, gap: float) -> void:
+	obstacle.scored = true
+	state.lastGate = int(state.get("lastGate", 0)) + 1
+	var stage := _stage()
+	var patterns: Array = stage.get("patterns", [])
+	var distance := float(stage.get("distance", 1.0)) / float(maxi(1, patterns.size()))
+	state.distance = float(state.distance) + distance
+	state.totalDistance = float(state.totalDistance) + distance
+	var distance_from_center := absf(player.x - gap)
+	if distance_from_center + 0.013 <= float(obstacle.gapWidth) * 0.5:
+		state.streak = int(state.get("streak", 0)) + 1
+		var points := 20 + mini(5, int(state.streak) - 1) * 4
+		var star := bool(obstacle.star) and distance_from_center <= 0.043
+		if star:
+			state.stars = int(state.stars) + 1
+			state.shieldCharge = true
+			points += 15
+		state.score = int(state.score) + points
+		_add_event({"type": "gate", "x": player.x, "y": player.y, "points": points, "star": star})
+		return
+	state.streak = 0
+	if bool(state.get("shieldCharge", false)):
+		state.shieldCharge = false
+		_add_event({"type": "shield", "x": player.x, "y": player.y})
+	elif float(state.shield) <= 0.0:
+		state.lives = maxi(0, int(state.lives) - 1)
+		state.shield = 0.45
+		_add_event({"type": "hurt", "x": player.x, "y": player.y})
 
 
 func _advance_stage() -> void:
@@ -242,8 +274,8 @@ func _advance_stage() -> void:
 	state.distance = 0.0
 	state.spawnClock = 0.0
 	state.patternIndex = 0
+	state.lastGate = 0
 	state.obstacles = []
-	state.shield = 1.0
 	_add_event({"type": "stage", "level": next_index + 1, "x": float(state.get("x", 0.5)), "y": float(state.get("y", 0.76))})
 
 

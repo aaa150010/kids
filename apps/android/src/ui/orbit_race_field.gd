@@ -166,6 +166,8 @@ func consume_events(events: Array) -> void:
 				fx.popup("第 %s 圈" % int(event.get("laps", 1)), point, color, 20, 0.72)
 			"boost", "boost_gate":
 				fx.emit_directional_streak(point, Vector2.RIGHT.rotated(_runner_angle(seat)), _runner_color(seat), 10)
+			"slow":
+				fx.ring(point, Color("#ffc578"), 24.0, 0.28, 2.5)
 			"stage_clear":
 				fx.emit_confetti(Vector2(size.x * 0.5, size.y * 0.5), _runner_color(maxi(0, int(event.get("winner", 0)))), 28)
 			"stage":
@@ -178,7 +180,8 @@ func _draw() -> void:
 	if engine == null or engine.state.is_empty():
 		return
 	var bounds := Rect2(Vector2.ZERO, size)
-	draw_style_box(PlaygroundUI.style(Color("#171d3e"), 28, Color(accent, 0.44), 3), bounds)
+	ArcadeArt.draw_backdrop(self, "orbit_race", bounds, 0.12, Vector2(0.50, 0.50))
+	draw_style_box(PlaygroundUI.style(Color(0.02, 0.03, 0.09, 0.56), 14, Color(accent, 0.54), 3), bounds)
 	_draw_stars()
 	var center := Vector2(size.x * 0.5, size.y * 0.52)
 	var radius := Vector2(maxf(210.0, size.x * 0.31), maxf(130.0, size.y * 0.29))
@@ -224,9 +227,13 @@ func _draw_markings(center: Vector2, radius: Vector2) -> void:
 		draw_circle(point, 15.0, Color("#cf7091"))
 		draw_line(point + Vector2(-8, -8), point + Vector2(8, 8), Color("#fff1e8"), 3.0, true)
 		draw_line(point + Vector2(8, -8), point + Vector2(-8, 8), Color("#fff1e8"), 3.0, true)
+	for index in 3:
+		var angle := (float(index) + 1.0) * PI * 0.5
+		var point := _ellipse_point(center, radius, angle)
+		var outward := (point - center).normalized()
+		draw_line(point - outward * 24.0, point + outward * 24.0, Color("#b9cfe9", 0.65), 2.0, true)
 	var start := _ellipse_point(center, radius, 0.0)
-	draw_line(start + Vector2(-3, -35), start + Vector2(-3, 35), Color.WHITE, 5.0, true)
-	draw_string(PlaygroundUI.font(), start + Vector2(10, -24), "起点", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
+	draw_line(start + Vector2(-32, 0), start + Vector2(32, 0), Color.WHITE, 4.0, true)
 
 
 func _draw_runners(center: Vector2, radius: Vector2) -> void:
@@ -238,15 +245,22 @@ func _draw_runners(center: Vector2, radius: Vector2) -> void:
 			continue
 		var runner: Dictionary = runners_value[seat]
 		var tint := _runner_color(seat)
-		var lane := -7.0 if seat == 0 else 7.0
+		var lane := -18.0 if seat == 0 else 18.0
 		var trail: Array = runner.get("trail", [])
 		for trail_index in trail.size():
 			var trail_entry: Dictionary = trail[trail_index]
-			var ghost := _ellipse_point(center, radius + Vector2(0, lane), float(trail_entry.get("angle", 0.0)))
+			var ghost := _ellipse_point(center, radius + Vector2.ONE * lane, float(trail_entry.get("angle", 0.0)))
 			draw_circle(ghost, 9.0 - float(trail_index) * 0.7, Color(tint, 0.17 - float(trail_index) * 0.015))
-		var point := _ellipse_point(center, radius + Vector2(0, lane), float(runner.get("angle", 0.0)))
+		var point := _ellipse_point(center, radius + Vector2.ONE * lane, float(runner.get("angle", 0.0)))
 		var direction := int(runner.get("direction", 1))
+		var orbit_angle := float(runner.get("angle", 0.0))
+		var tangent := Vector2(-sin(orbit_angle) * (radius.x + lane), cos(orbit_angle) * (radius.y + lane))
+		var heading := tangent.angle() if direction >= 0 else tangent.angle() + PI
 		draw_circle(point + Vector2(0, 4), 15.0, Color(0, 0, 0, 0.25))
+		if ArcadeArt.draw_prop(self, "orbit_race", "actor", Rect2(point - Vector2(24, 24), Vector2(48, 48)), tint.lightened(0.35), false, heading):
+			if float(runner.get("boostTime", 0.0)) > 0.0:
+				draw_arc(point, 20.0, 0.0, TAU, 28, Color("#fff1a1", 0.82), 3.0, true)
+			continue
 		draw_circle(point, 14.0, tint)
 		draw_circle(point - Vector2(4, 4), 5.0, Color.WHITE)
 		draw_colored_polygon(PackedVector2Array([
@@ -272,13 +286,12 @@ func _draw_stage_hud(center: Vector2, radius: Vector2) -> void:
 	var stage := _stage()
 	var runners_value: Variant = engine.state.get("runners", [])
 	var runners: Array = runners_value if runners_value is Array else []
-	var target_laps := maxi(1, int(GameTuning.value("orbit_race", str(engine.state.get("difficulty", "normal")), "laps", int(stage.get("laps", 1)))))
+	var target_laps := engine.target_laps()
 	var title := "P1 %s / %s 圈" % [int(runners[0].get("laps", 0)) if runners.size() > 0 else 0, target_laps]
 	if runners.size() > 1:
 		title += "    P2 %s / %s 圈" % [int(runners[1].get("laps", 0)), target_laps]
 	draw_string(PlaygroundUI.font(), center + Vector2(-radius.x, 35), str(stage.get("name", "星轨竞速")), HORIZONTAL_ALIGNMENT_CENTER, radius.x * 2.0, 22, Color.WHITE)
 	draw_string(PlaygroundUI.font(), center + Vector2(-radius.x, 10), title, HORIZONTAL_ALIGNMENT_CENTER, radius.x * 2.0, 16, Color(0.89, 0.84, 0.99))
-	draw_string(PlaygroundUI.font(), center + Vector2(-radius.x, radius.y + 44), "点按加速 · 左右拖动换向 · 躲开红色路障", HORIZONTAL_ALIGNMENT_CENTER, radius.x * 2.0, 14, Color(0.86, 0.82, 0.94))
 
 
 func _stage() -> Dictionary:
@@ -298,7 +311,7 @@ func _runner_angle(seat: int) -> float:
 func _runner_pixel(seat: int) -> Vector2:
 	var center := Vector2(size.x * 0.5, size.y * 0.52)
 	var radius := Vector2(maxf(210.0, size.x * 0.31), maxf(130.0, size.y * 0.29))
-	return _ellipse_point(center, radius + Vector2(0, -7.0 if seat == 0 else 7.0), _runner_angle(seat))
+	return _ellipse_point(center, radius + Vector2.ONE * (-18.0 if seat == 0 else 18.0), _runner_angle(seat))
 
 
 func _runner_color(seat: int) -> Color:

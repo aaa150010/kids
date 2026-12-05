@@ -176,7 +176,7 @@ func _show_result() -> void:
 	body.add_child(PlaygroundUI.label("星轨转转赛完成", 34, accent, 700))
 	for index in scores.size():
 		body.add_child(PlaygroundUI.label(
-			"玩家%s · 本段距离 %s · 分站胜 %s" % [
+			"玩家%s · 完成 %s 圈 · 赢得 %s 段" % [
 				"一" if index == 0 else "二",
 				int(scores[index]),
 				int(wins[index]) if index < wins.size() else 0,
@@ -196,9 +196,9 @@ func _show_result() -> void:
 
 func show_help() -> void:
 	var lines := [
-		"拖动自己半屏的轨道左右方向，角色会在星轨上转向行驶。",
-		"轻点自己半屏一次会使用加速器，冷却结束时才能再次使用。黄色箭头会自动加速，红色路障会减速。",
-		"通过全部星轨段后比较分站胜场。单人模式完成所有路段即可通关。",
+		"按当前绕行方向依次通过检查线，再穿过起点才算一圈。左右拖动可以换向。",
+		"轻点自己半屏使用加速器。黄色加速带会提速，红色路障会减速。",
+		"每一段先完成规定圈数的人获胜。全部赛段结束时比较胜场。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)

@@ -6,9 +6,11 @@ const MODE := "arcade"
 const GRAVITY := 1.18
 const MAX_HEARTS := 3
 const EVENT_LIMIT := 36
+const STEP := 1.0 / 120.0
 
 var config: Dictionary = {}
 var templates: Array = []
+var _accumulator := 0.0
 
 
 func create_session(context: Dictionary) -> Dictionary:
@@ -48,6 +50,7 @@ func create_session(context: Dictionary) -> Dictionary:
 		"shieldsUsed": 0,
 	}, true)
 	_start_room(1)
+	_accumulator = 0.0
 	_sync_rng_state()
 	return state
 
@@ -65,14 +68,12 @@ func start_run() -> Dictionary:
 	if str(state.get("phase", "")) != "ready":
 		return {"ok": false, "changed": false, "message": "这一局已经开始啦"}
 	state.phase = "playing"
-	state.elapsed = 0.0
+	state.windTimer = float(state.get("windDuration", 0.0))
 	return {"ok": true, "changed": true, "started": true}
 
 
 func cut_rope(index: int) -> Dictionary:
-	if str(state.get("phase", "")) == "ready":
-		start_run()
-	if str(state.get("phase", "")) != "playing":
+	if str(state.get("phase", "")) not in ["ready", "playing"]:
 		return {"ok": false, "changed": false, "message": "这一局已经结束啦"}
 	var ropes: Array = state.get("ropes", []).duplicate(true)
 	if index < 0 or index >= ropes.size() or not ropes[index] is Dictionary:
@@ -80,77 +81,68 @@ func cut_rope(index: int) -> Dictionary:
 	var rope: Dictionary = ropes[index]
 	if bool(rope.get("cut", false)):
 		return {"ok": false, "changed": false, "message": "这根绳子已经剪断啦"}
+	if str(state.phase) == "ready":
+		start_run()
 	rope.cut = true
 	ropes[index] = rope
 	state.ropes = ropes
+	if str(rope.get("kind", "")) == "power":
+		var power := str(rope.get("power", "magnet"))
+		var timer_key := "slowTimer" if power == "slow" else "magnetTimer"
+		state[timer_key] = maxf(float(state.get(timer_key, 0.0)), float(rope.get("powerSeconds", 6.0)))
+		_add_event({"type": "power", "kind": power})
 	return {"ok": true, "changed": true, "index": index}
 
 
 func tick(delta: float) -> bool:
-	if str(state.get("phase", "")) != "playing":
+	if str(state.get("phase", "")) != "playing" or delta <= 0.0:
 		return false
-	var step := clampf(delta, 0.0, 0.10)
-	if step <= 0.0:
-		return false
+	_accumulator = minf(_accumulator + delta, 0.1)
+	var changed := false
+	while _accumulator >= STEP and str(state.phase) == "playing":
+		_accumulator -= STEP
+		_step(STEP)
+		changed = true
+	return changed
+
+
+func _step(step: float) -> void:
 	state.elapsed = float(state.get("elapsed", 0.0)) + step
 	state.windTimer = maxf(0.0, float(state.get("windTimer", 0.0)) - step)
-	if int(state.get("room", 1)) % 3 == 0 and float(state.windTimer) <= 0.0:
-		state.windTimer = 2.0
-		state.windDirection = 1 if int(state.get("room", 1)) % 2 == 0 else -1
-	var candy: Dictionary = state.get("candy", {}).duplicate(true)
-	state.powerTimer = maxf(0.0, float(state.get("powerTimer", 0.0)) - step)
-	candy.vy = float(candy.get("vy", 0.0)) + float(state.get("gravity", GRAVITY)) * step
-	candy.x = float(candy.get("x", 0.5)) + float(candy.get("vx", 0.0)) * step
+	state.slowTimer = maxf(0.0, float(state.get("slowTimer", 0.0)) - step)
+	state.magnetTimer = maxf(0.0, float(state.get("magnetTimer", 0.0)) - step)
+	var candy: Dictionary = state.candy
+	var previous := Vector2(float(candy.x), float(candy.y))
+	var velocity := Vector2(float(candy.vx), float(candy.vy))
+	var motion_step := step * (0.65 if float(state.slowTimer) > 0.0 else 1.0)
+	velocity.y += float(state.get("gravity", GRAVITY)) * motion_step
 	if float(state.get("windTimer", 0.0)) > 0.0:
-		candy.x += float(state.get("windDirection", 0)) * 0.05 * step
-	candy.y = float(candy.get("y", 0.4)) + float(candy.get("vy", 0.0)) * step
+		velocity.x += float(state.get("windDirection", 0.0)) * 0.08 * motion_step
+	var center := previous + velocity * motion_step
 	var ropes: Array = state.get("ropes", [])
-	for raw in ropes:
-		if not raw is Dictionary:
-			continue
-		var rope: Dictionary = raw
-		if bool(rope.get("cut", false)):
-			continue
-		if str(rope.get("kind", "rope")) == "power":
-			state.powerTimer = maxf(0.0, float(state.get("powerTimer", 0.0))) + float(rope.get("powerSeconds", 6.0))
-			state.events = (state.get("events", []) as Array) + [{"type": "power", "kind": str(rope.get("power", "magnet")), "room": int(state.get("room", 1))}]
-	for raw in ropes:
-		if not raw is Dictionary:
-			continue
-		var rope: Dictionary = raw
-		if bool(rope.get("cut", false)):
-			continue
-		var anchor := Vector2(float(rope.get("ax", 0.5)), float(rope.get("ay", 0.16)))
-		var center := Vector2(float(candy.get("x", 0.5)), float(candy.get("y", 0.4)))
-		var delta_vector := center - anchor
-		var distance := delta_vector.length()
-		var length := maxf(0.08, float(rope.get("length", 0.30)))
-		if distance <= length or distance <= 0.0001:
-			continue
-		var normal := delta_vector / distance
-		candy.x = anchor.x + normal.x * length
-		candy.y = anchor.y + normal.y * length
-		var outward := float(candy.get("vx", 0.0)) * normal.x + float(candy.get("vy", 0.0)) * normal.y
-		if outward > 0.0:
-			candy.vx = float(candy.get("vx", 0.0)) - outward * normal.x
-			candy.vy = float(candy.get("vy", 0.0)) - outward * normal.y
-	state.candy = candy
-	_collect_stars()
-	if _in_goal():
+	for iteration in 3:
+		for raw in ropes:
+			if not raw is Dictionary or bool(raw.get("cut", false)):
+				continue
+			var anchor := Vector2(float(raw.ax), float(raw.ay))
+			var reach := maxf(0.08, float(raw.length))
+			var offset := center - anchor
+			if offset.length_squared() <= reach * reach:
+				continue
+			var normal := offset.normalized()
+			center = anchor + normal * reach
+			velocity -= normal * maxf(0.0, velocity.dot(normal))
+	state.candy = {"x": center.x, "y": center.y, "vx": velocity.x, "vy": velocity.y}
+	_collect_stars(previous, center)
+	if _in_goal(previous, center):
 		_clear_room()
-		return true
-	if float(candy.get("y", 0.0)) > 1.08:
+		return
+	if center.y > 1.08 or center.x < -0.12 or center.x > 1.12:
 		if bool(state.get("shieldActive", true)):
-			state.shieldActive = false
 			state.shieldsUsed = int(state.get("shieldsUsed", 0)) + 1
-			state.candy = candy
-			state.combo = 0
-			state.events = (state.get("events", []) as Array) + [{"type": "shield", "room": int(state.get("room", 1))}]
-			return true
-		_lose_heart()
-		return true
-	_sync_rng_state()
-	return true
+			_retry_room("shield")
+		else:
+			_lose_heart()
 
 
 func result() -> Dictionary:
@@ -169,6 +161,12 @@ func result() -> Dictionary:
 func restore(value: Dictionary) -> bool:
 	if not super.restore(value):
 		return false
+	if str(value.get("gameId", "")) != "rope_candy" or str(value.get("modeId", "")) != MODE:
+		return _reject_restore()
+	if str(value.get("phase", "")) not in ["ready", "playing", "result"]:
+		return _reject_restore()
+	if int(value.get("room", 0)) < 1 or int(value.get("hearts", -1)) > MAX_HEARTS:
+		return _reject_restore()
 	var saved_events: Variant = state.get("events", [])
 	state.events = saved_events if saved_events is Array else []
 	var saved_config: Variant = state.get("config", {})
@@ -201,6 +199,7 @@ func restore(value: Dictionary) -> bool:
 		var star: Dictionary = raw
 		if not _finite(star.get("x")) or not _finite(star.get("y")):
 			return _reject_restore()
+	_accumulator = 0.0
 	return true
 
 
@@ -227,7 +226,7 @@ func _start_room(index: int) -> void:
 			"cut": false,
 			"kind": str(anchor.get("kind", "rope")),
 			"power": str(anchor.get("power", "magnet")),
-			"powerSeconds": clampf(float(anchor.get("powerSeconds", 6.0)), 2.0, 12.0),
+			"powerSeconds": clampf(float(anchor.get("powerSeconds", config.get("powerSeconds", 6.0))), 2.0, 12.0),
 		})
 	var stars_value: Array = template.get("stars", []) if template.get("stars") is Array else []
 	var stars: Array = []
@@ -245,6 +244,8 @@ func _start_room(index: int) -> void:
 	var goal_value: Variant = template.get("goal", {})
 	var goal: Dictionary = goal_value if goal_value is Dictionary else {}
 	state.room = room
+	state.phase = "ready"
+	state.roomName = str(template.get("name", "吊绳工坊"))
 	state.candy = {
 		"x": float(template.get("startX", 0.5)),
 		"y": float(template.get("startY", 0.38)),
@@ -254,8 +255,12 @@ func _start_room(index: int) -> void:
 	state.ropes = ropes
 	state.stars = stars
 	state.windTimer = 0.0
-	state.windDirection = 0
+	state.windDuration = clampf(float(template.get("windSeconds", 0.0)), 0.0, 6.0)
+	state.windDirection = clampf(float(template.get("windDirection", 0.0)), -1.0, 1.0)
+	state.slowTimer = 0.0
+	state.magnetTimer = 0.0
 	state.shieldActive = true
+	_accumulator = 0.0
 	state.goal = {
 		"x": float(goal.get("x", 0.50)),
 		"y": float(goal.get("y", 0.88)),
@@ -263,18 +268,20 @@ func _start_room(index: int) -> void:
 	}
 
 
-func _collect_stars() -> void:
-	var candy: Dictionary = state.get("candy", {})
-	var stars: Array = state.get("stars", []).duplicate(true)
+func _collect_stars(previous: Vector2, center: Vector2) -> void:
+	var stars: Array = state.get("stars", [])
 	var collected := 0
-	var center := Vector2(float(candy.get("x", 0.5)), float(candy.get("y", 0.4)))
+	var radius := float(config.get("starRadius", 0.065))
+	if float(state.magnetTimer) > 0.0:
+		radius *= 1.7
 	for index in stars.size():
 		if not stars[index] is Dictionary:
 			continue
 		var star: Dictionary = stars[index]
 		if bool(star.get("taken", false)):
 			continue
-		if center.distance_to(Vector2(float(star.get("x", 0.5)), float(star.get("y", 0.5)))) <= float(config.get("starRadius", 0.065)):
+		var point := Vector2(float(star.x), float(star.y))
+		if point.distance_to(Geometry2D.get_closest_point_to_segment(point, previous, center)) <= radius:
 			star.taken = true
 			stars[index] = star
 			collected += 1
@@ -284,23 +291,22 @@ func _collect_stars() -> void:
 		state.combo = int(state.get("combo", 0)) + collected
 		state.maxCombo = maxi(int(state.get("maxCombo", 0)), int(state.get("combo", 0)))
 		state.score = int(state.get("score", 0)) + collected * int(config.get("starPoints", 25))
-		state.events = (state.get("events", []) as Array) + [{"type": "star", "count": collected}]
+		_add_event({"type": "star", "count": collected})
 
 
-func _in_goal() -> bool:
-	var candy: Dictionary = state.get("candy", {})
+func _in_goal(previous: Vector2, center: Vector2) -> bool:
 	var goal: Dictionary = state.get("goal", {})
-	var x := float(candy.get("x", 0.5))
-	var y := float(candy.get("y", 0.4))
-	var goal_x := float(goal.get("x", 0.5))
-	var goal_y := float(goal.get("y", 0.88))
-	return absf(x - goal_x) <= float(goal.get("width", 0.20)) * 0.5 and y >= goal_y - 0.10
+	var mouth := float(goal.get("y", 0.88)) - 0.02
+	if previous.y >= mouth or center.y < mouth:
+		return false
+	var x := lerpf(previous.x, center.x, (mouth - previous.y) / (center.y - previous.y))
+	return absf(x - float(goal.get("x", 0.5))) <= float(goal.get("width", 0.20)) * 0.5
 
 
 func _clear_room() -> void:
 	state.roomsCleared = int(state.get("roomsCleared", 0)) + 1
 	state.score = int(state.get("score", 0)) + int(config.get("roomPoints", 100))
-	state.events = (state.get("events", []) as Array) + [{"type": "room", "room": int(state.get("room", 1))}]
+	_add_event({"type": "room", "goal": state.goal.duplicate(true)})
 	state.combo = 0
 	_start_room(int(state.get("room", 1)) + 1)
 
@@ -311,7 +317,24 @@ func _lose_heart() -> void:
 	if int(state.hearts) <= 0:
 		_finish("糖果掉进花园深处啦")
 	else:
-		_start_room(int(state.get("room", 1)) + 1)
+		_retry_room("retry")
+
+
+func _retry_room(event_type: String) -> void:
+	var previous_stars: Array = state.stars
+	_start_room(int(state.room))
+	for index in previous_stars.size():
+		state.stars[index].taken = bool(previous_stars[index].get("taken", false))
+	state.shieldActive = event_type != "shield"
+	state.combo = 0
+	_add_event({"type": event_type})
+
+
+func _add_event(event: Dictionary) -> void:
+	var events: Array = state.events
+	if events.size() == EVENT_LIMIT:
+		events.pop_front()
+	events.append(event)
 
 
 func _template_for(index: int) -> Dictionary:

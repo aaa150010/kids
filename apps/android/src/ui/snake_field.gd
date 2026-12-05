@@ -145,12 +145,13 @@ func _draw() -> void:
 	if engine == null or engine.state.is_empty():
 		return
 	var shake := _shake
-	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(soft, Color.WHITE, 0.22), 28, PlaygroundUI.mix(accent, Color.WHITE, 0.42), 2, 10, Color(0.05, 0.08, 0.05, 0.12)), Rect2(Vector2.ZERO, size))
-	draw_style_box(PlaygroundUI.style(Color("#fbfdf4"), 24, PlaygroundUI.mix(accent, Color.WHITE, 0.42), 2), Rect2(_grid_rect.position + shake, _grid_rect.size).grow(10.0))
+	ArcadeArt.draw_backdrop(self, "snake", Rect2(Vector2.ZERO, size), 0.13, Vector2(0.50, 0.48))
+	draw_style_box(PlaygroundUI.style(Color(0.03, 0.05, 0.08, 0.34), 14, Color(accent, 0.42), 2), Rect2(Vector2.ZERO, size))
+	draw_style_box(PlaygroundUI.style(Color(0.03, 0.05, 0.08, 0.82), 14, Color(accent, 0.34), 2), Rect2(_grid_rect.position + shake, _grid_rect.size).grow(10.0))
 	for y in engine.height():
 		for x in engine.width():
 			var rect := Rect2(_origin + Vector2(x, y) * _cell + shake, Vector2(_cell, _cell)).grow(-1.0)
-			draw_rect(rect, Color("#eff7e7") if (x + y) % 2 == 0 else Color("#e9f3df"))
+			draw_rect(rect, Color(0.10, 0.15, 0.19, 0.42) if (x + y) % 2 == 0 else Color(0.08, 0.12, 0.16, 0.38))
 	var body := engine.body_cells()
 	for index in body.size():
 		var center := _origin + (Vector2(body[index]) + Vector2(0.5, 0.5)) * _cell + shake
@@ -160,6 +161,8 @@ func _draw() -> void:
 		var tail_fade := 1.0 - float(index) / maxf(1.0, float(body.size())) * 0.22
 		draw_circle(center, radius, Color(accent.lightened(0.10 if index == 0 else 0.20), tail_fade))
 		if index == 0:
+			if ArcadeArt.draw_prop(self, "snake", "actor", Rect2(center - Vector2(radius * 1.22, radius * 1.22), Vector2(radius * 2.44, radius * 2.44))):
+				continue
 			draw_circle(center + Vector2(-radius * 0.28, -radius * 0.14), radius * 0.12, Color("#fff8df"))
 			draw_circle(center + Vector2(radius * 0.28, -radius * 0.14), radius * 0.12, Color("#fff8df"))
 			draw_circle(center + Vector2(-radius * 0.28, -radius * 0.14), radius * 0.052, Color("#3e4a32"))

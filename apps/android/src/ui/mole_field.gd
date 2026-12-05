@@ -182,8 +182,9 @@ func _draw() -> void:
 	if engine == null or size.x <= 1.0 or size.y <= 1.0:
 		return
 	var shake := _shake
+	ArcadeArt.draw_backdrop(self, "mole", Rect2(Vector2.ZERO, size), 0.10, Vector2(0.50, 0.54))
 	draw_style_box(
-		PlaygroundUI.style(PlaygroundUI.mix(soft, Color.WHITE, 0.22), 28, PlaygroundUI.mix(accent, Color.WHITE, 0.48), 2, 8, Color(0.06, 0.04, 0.03, 0.12)),
+		PlaygroundUI.style(Color(0.02, 0.03, 0.03, 0.10), 14, Color(accent, 0.42), 2, 8, Color(0, 0, 0, 0.08)),
 		Rect2(Vector2(8, 8), size - Vector2(16, 16))
 	)
 	_draw_stage(shake)
@@ -206,9 +207,9 @@ func _draw_stage(shake: Vector2) -> void:
 	var soil := Color(str(theme.get("soil", "#c99a63")))
 	var grass := Color(str(theme.get("grass", "#7bb56a")))
 	var stage := Rect2(Vector2(18, 18), size - Vector2(36, 36))
-	draw_style_box(PlaygroundUI.style(sky, 24, Color(accent, 0.12), 1), stage)
+	draw_style_box(PlaygroundUI.style(Color(0.03, 0.04, 0.04, 0.10), 14, Color(accent, 0.18), 1), stage)
 	var ground := Rect2(stage.position + Vector2(0, stage.size.y * 0.18), Vector2(stage.size.x, stage.size.y * 0.82))
-	draw_style_box(PlaygroundUI.style(soil, 22, soil.darkened(0.24), 2), ground)
+	draw_style_box(PlaygroundUI.style(Color(soil.darkened(0.52), 0.44), 18, soil.darkened(0.58), 2), ground)
 	for index in 12:
 		var x := fmod(float(index) * 0.117 + float(wave) * 0.04, 1.0) * stage.size.x
 		var y := stage.position.y + stage.size.y * (0.08 + float(index % 4) * 0.025)
@@ -264,6 +265,12 @@ func _draw_mole(rects: Array[Rect2], raw: Dictionary, shake: Vector2) -> void:
 		"chain":
 			tint = Color("#8f7ec2")
 	draw_circle(center + Vector2(0, radius * 0.28), radius * 0.96, Color(0.11, 0.07, 0.04, 0.18))
+	if ArcadeArt.draw_prop(self, "mole", "actor", Rect2(center - Vector2(radius * 1.42, radius * 1.78), Vector2(radius * 2.84, radius * 2.84)), tint.lightened(0.20)):
+		if kind == "golden":
+			draw_arc(center, radius * 1.28, 0, TAU, 28, Color(1.0, 0.88, 0.35, 0.78), maxf(2.0, radius * 0.10), true)
+		elif kind == "chain":
+			draw_arc(center, radius * 1.22, 0, TAU, 28, Color("#d7c8ff", 0.78), maxf(2.0, radius * 0.08), true)
+		continue
 	draw_circle(center, radius, tint)
 	draw_circle(center + Vector2(-radius * 0.33, -radius * 0.10), radius * 0.12, Color("#412a1c"))
 	draw_circle(center + Vector2(radius * 0.33, -radius * 0.10), radius * 0.12, Color("#412a1c"))
@@ -303,7 +310,7 @@ func _draw_wave_progress() -> void:
 	var hammer := float(engine.state.get("hammerCooldown", 0.0))
 	var font := PlaygroundUI.font()
 	var text := "第 %s 波 · 目标 %s/%s · 护盾 %s" % [wave, hits, target, shields]
-	draw_string(font, Vector2(28, 40), text, HORIZONTAL_ALIGNMENT_LEFT, size.x - 150, 17, PlaygroundUI.INK)
+	draw_string(font, Vector2(28, 40), text, HORIZONTAL_ALIGNMENT_LEFT, size.x - 150, 17, ArcadeArt.FOREGROUND)
 	var bar := Rect2(28, 50, size.x - 56, 8)
 	draw_style_box(PlaygroundUI.style(Color("#e5d3b9"), 4), bar)
 	draw_style_box(PlaygroundUI.style(accent, 4), Rect2(bar.position, Vector2(bar.size.x * clampf(float(hits) / float(maxi(1, target)), 0.0, 1.0), bar.size.y)))

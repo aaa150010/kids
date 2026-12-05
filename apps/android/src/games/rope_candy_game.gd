@@ -80,7 +80,6 @@ func _build_ui() -> void:
 	field.soft = soft_accent
 	field.bind(engine)
 	field.rope_pressed.connect(_on_rope_pressed)
-	field.start_pressed.connect(_on_start_pressed)
 	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	field.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(field)
@@ -113,9 +112,9 @@ func _refresh() -> void:
 		return
 	var phase := str(engine.state.get("phase", ""))
 	var combo := int(engine.state.get("combo", 0))
-	var status := "点绳子剪断" if phase == "playing" else "点击开始" if phase == "ready" else "本局结束"
+	var status := str(engine.state.get("roomName", "吊绳工坊")) if phase != "result" else "本局结束"
 	if combo > 1 and phase == "playing":
-		status = "连收 ×%s · 继续找角度" % combo
+		status = "连收 ×%s" % combo
 	hud.set_values(int(engine.state.get("score", 0)), _best_score(), float(engine.state.get("elapsed", 0.0)), status, "房间 %s · 心 %s" % [int(engine.state.get("room", 1)), int(engine.state.get("hearts", 3))])
 	field.queue_redraw()
 
@@ -132,14 +131,6 @@ func _on_rope_pressed(index: int) -> void:
 	SfxMap.play(&"select")
 	FeedbackKit.haptic(7)
 	_save("糖果吊绳剪绳保存")
-	_refresh()
-
-
-func _on_start_pressed() -> void:
-	if is_input_blocked() or _result_visible:
-		return
-	engine.handle_input({"type": "start"})
-	_save("糖果吊绳开始")
 	_refresh()
 
 
@@ -196,15 +187,16 @@ func _consume_field_events() -> void:
 			"room":
 				AudioFX.play("turn")
 				FeedbackKit.haptic(9)
-				show_toast("配合力道剪绳，下一房间继续。", 1.1)
 			"shield":
 				AudioFX.play("turn")
 				FeedbackKit.haptic(12)
-				show_toast("软垫接住糖果，还有机会。", 1.3)
+				show_toast("护垫接住了糖果", 1.2)
+			"retry":
+				AudioFX.play("wrong")
+				show_toast("失去一颗心，重试本房间", 1.2)
 			"power":
 				SfxMap.play(&"success")
 				FeedbackKit.haptic(8)
-				show_toast("接住特殊吊绳，获得短暂能力。", 1.2)
 	engine.state.events = []
 
 
@@ -214,9 +206,9 @@ func begin_lesson(force: bool = false) -> void:
 	if not paused:
 		_open_pause_tools()
 	lesson_texts = [
-		"先点一下屏幕开始，再点绳子把它剪断。",
+		"轻点绳子，或用手指划过它。第一根绳剪断时开始。",
 		"糖果会沿着剩下的绳子摆动，碰到星星会加分。",
-		"把糖果送进下面的篮子就能进入下一个房间，掉出去会少一颗心。",
+		"糖果落入篮子后进入下一房间。每个房间的护垫能接住糖果一次。",
 	]
 	_lesson_icons = ["play", "next", "check"]
 	call("_show_lesson_page", 0)

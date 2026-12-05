@@ -826,10 +826,25 @@ func _open_game_picker(game_id: String, chosen_mode: String = "") -> void:
 	_picker_page.z_index = 20
 	lobby_root.add_child(_picker_page)
 	var background := ColorRect.new()
-	background.color = PlaygroundUI.mix(tint, Color("#f8ead3"), 0.90)
+	background.color = ArcadeArt.surface(tint, 0.12)
 	background.mouse_filter = Control.MOUSE_FILTER_STOP
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_picker_page.add_child(background)
+	var cover := ArtLibrary.cover_texture(game_id)
+	if cover != null:
+		var backdrop := TextureRect.new()
+		backdrop.texture = cover
+		backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		backdrop.modulate = Color(1, 1, 1, 0.50)
+		backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_picker_page.add_child(backdrop)
+		var veil := ColorRect.new()
+		veil.color = Color(0.02, 0.04, 0.05, 0.42)
+		veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_picker_page.add_child(veil)
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", maxi(20, int(safe.left) + 18))

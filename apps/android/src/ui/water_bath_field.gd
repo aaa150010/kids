@@ -7,21 +7,21 @@ signal tool_requested(kind: String, point: Vector2)
 signal camera_changed(value: float)
 
 const FLUID_COLORS := [Color("#219fef"), Color("#925bd4"), Color("#e1f1fa"), Color("#dfad29"), Color("#a77c57")]
-const TERRAIN_COLORS := [Color.TRANSPARENT, Color("#c29661"), Color("#687f8c"), Color("#69a64e"), Color("#e47e3a"), Color("#b7eafa")]
+const TERRAIN_COLORS := [Color.TRANSPARENT, Color("#af7447"), Color("#394f64"), Color("#69a64e"), Color("#e47e3a"), Color("#b7eafa")]
+const PIPE_COLORS := [Color("#7ad5d1"), Color("#e1af6b"), Color("#bca7ec")]
 const FLUID_SHADER = preload("res://src/ui/water_bath_fluid.gdshader")
 
 class FluidCanvas extends Node2D:
 	var droplets := PackedFloat32Array()
-	var material_id := 0
 	var board_scale := 1.0
 	var camera_y := 0.0
 
 	func _draw() -> void:
-		for offset in range(0, droplets.size() - 4, 5):
-			if int(droplets[offset + 2]) != material_id:
-				continue
+		for offset in range(0, droplets.size(), 3):
 			var point := Vector2(droplets[offset], droplets[offset + 1] - camera_y) * board_scale
-			var radius := maxf(1.2, droplets[offset + 4] * board_scale * 1.35)
+			if point.y < -4.0 or point.y > get_viewport_rect().size.y + 4.0:
+				continue
+			var radius := maxf(1.2, droplets[offset + 2] * board_scale * 1.35)
 			draw_circle(point, radius, Color(1, 1, 1, 0.7), true)
 
 class OverlayCanvas extends Node2D:
@@ -42,7 +42,7 @@ var hint_points: Array = []
 var portrait_only := false
 var _terrain_texture: ImageTexture
 var _terrain_dirty := true
-var _terrain_clock := 0.0
+var _terrain_revision := -1
 var _fluid_views: Array[SubViewport] = []
 var _fluid_canvases: Array[FluidCanvas] = []
 var _fluid_images: Array[TextureRect] = []
@@ -79,6 +79,7 @@ func _ready() -> void:
 func bind(value: Variant) -> void:
 	engine = value
 	_terrain_dirty = true
+	_terrain_revision = -1
 	_event_pulses.clear()
 	_last_duck_states.clear()
 	_last_gates.clear()
@@ -96,8 +97,8 @@ func set_interaction_enabled(value: bool) -> void:
 
 
 func cancel_gesture() -> void:
-	if _stroke:
-		dig_requested.emit(_last_point, _last_point, brush_radius, true)
+	if _pointer == -2:
+		return
 	_stroke = false
 	_pointer = -2
 	queue_redraw()
@@ -113,16 +114,32 @@ func refresh(terrain_changed: bool = false) -> void:
 	if engine == null or not engine.available():
 		return
 	_detect_state_events()
-	_terrain_clock += get_process_delta_time()
-	if _terrain_dirty or _terrain_clock >= 0.18:
+	var revision: int = engine.terrain_revision()
+	if _terrain_dirty or revision != _terrain_revision:
 		_update_terrain()
-		_terrain_clock = 0.0
+		_terrain_revision = revision
 		_terrain_dirty = false
 	var droplets: PackedFloat32Array = engine.particles()
+	var by_material: Array[PackedFloat32Array] = []
+	for _material_id in FLUID_COLORS.size():
+		by_material.append(PackedFloat32Array())
+	for offset in range(0, droplets.size(), 5):
+		var material_id := int(droplets[offset + 2])
+		var layer: PackedFloat32Array = by_material[material_id]
+		layer.push_back(droplets[offset])
+		layer.push_back(droplets[offset + 1])
+		layer.push_back(droplets[offset + 4])
+		by_material[material_id] = layer
 	var board := _board_rect()
 	var factor := board.size.x / _world_size().x * 0.5
-	for fluid_canvas in _fluid_canvases:
-		fluid_canvas.droplets = droplets
+	for index in _fluid_canvases.size():
+		var fluid_canvas := _fluid_canvases[index]
+		var active := not by_material[index].is_empty()
+		_fluid_images[index].visible = active
+		_fluid_views[index].render_target_update_mode = SubViewport.UPDATE_ONCE if active else SubViewport.UPDATE_DISABLED
+		if not active:
+			continue
+		fluid_canvas.droplets = by_material[index]
 		fluid_canvas.board_scale = factor
 		fluid_canvas.camera_y = camera_y
 		fluid_canvas.queue_redraw()
@@ -165,7 +182,14 @@ func _world_size() -> Vector2:
 
 
 func _visible_height() -> float:
-	return minf(18.0, _world_size().y)
+	var world_height := _world_size().y
+	if engine != null and (engine.state.get("level", {}).has("rush") or world_height > 28.0):
+		return minf(float(engine.state.get("tuning", {}).get("cameraHeight", 18.0)), world_height)
+	return world_height
+
+
+func can_pan() -> bool:
+	return _world_size().y > _visible_height()
 
 
 func _board_rect() -> Rect2:
@@ -190,11 +214,10 @@ func _build_fluid_layers() -> void:
 		var viewport := SubViewport.new()
 		viewport.disable_3d = true
 		viewport.transparent_bg = true
-		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		viewport.gui_disable_input = true
 		add_child(viewport)
 		var fluid_canvas := FluidCanvas.new()
-		fluid_canvas.material_id = material_id
 		var paint := CanvasItemMaterial.new()
 		paint.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 		fluid_canvas.material = paint
@@ -254,7 +277,8 @@ func _draw() -> void:
 		_draw_portrait()
 		return
 	var board := _board_rect()
-	draw_style_box(PlaygroundUI.style(Color("#e5f7fb"), 24, Color("#63b6d7"), 3, 5), board.grow(5.0))
+	ArcadeArt.draw_backdrop(self, "water_bath", Rect2(Vector2.ZERO, size), 0.12, Vector2(0.50, 0.50))
+	draw_style_box(PlaygroundUI.style(Color(0.02, 0.08, 0.12, 0.42), 16, Color("#63b6d7"), 3, 5), board.grow(5.0))
 	draw_style_box(PlaygroundUI.style(Color("#173e56"), 18, Color.TRANSPARENT, 0), board)
 	if _terrain_texture != null:
 		var world := _world_size()
@@ -279,9 +303,12 @@ func draw_overlays(canvas: Node2D) -> void:
 		var material_id := clampi(int(source.get("material", 0)), 0, FLUID_COLORS.size() - 1)
 		canvas.draw_circle(center, factor * 0.30, Color("#d2e3e6"))
 		canvas.draw_circle(center, factor * 0.20, FLUID_COLORS[material_id])
+	var pipe_index := 0
 	for raw in definition.get("devices", []):
 		if raw is Dictionary:
-			_draw_device(canvas, raw, factor)
+			_draw_device(canvas, raw, factor, PIPE_COLORS[pipe_index % PIPE_COLORS.size()])
+			if str(raw.get("type", "")) == "pipe":
+				pipe_index += 1
 	for raw in definition.get("pipes", []):
 		if not raw is Dictionary:
 			continue
@@ -305,7 +332,11 @@ func draw_overlays(canvas: Node2D) -> void:
 		var point := _definition_point(raw)
 		if not _on_board(point):
 			continue
-		_draw_duck(canvas, _to_screen(point), factor * 0.42, bool(status.get("complete", false)), bool(status.get("destroyed", false)))
+		var center := _to_screen(point)
+		var ratio := clampf(float(status.get("amount", 0)) / maxf(1.0, float(raw.get("capacity", 3))), 0.0, 1.0)
+		if ratio > 0.0:
+			canvas.draw_arc(center, factor * 0.55, -PI * 0.5, TAU * ratio - PI * 0.5, 24, Color("#fff1a0"), 3, true)
+		_draw_duck(canvas, center, factor * 0.42, bool(status.get("complete", false)), bool(status.get("destroyed", false)))
 	var goal: Dictionary = definition.get("goal", {})
 	if not goal.is_empty():
 		var point := _definition_point(goal)
@@ -401,24 +432,29 @@ func _definition_by_id(collection_name: String, identifier: String) -> Vector2:
 	return Vector2(-1, -1)
 
 
-func _draw_device(canvas: Node2D, definition: Dictionary, factor: float) -> void:
+func _draw_device(canvas: Node2D, definition: Dictionary, factor: float, pipe_color: Color) -> void:
 	var point := _definition_point(definition)
 	if not _on_board(point):
 		return
 	var center := _to_screen(point)
 	var kind := str(definition.get("type", definition.get("kind", "gate")))
-	var tint := Color("#8fc7d9")
-	var radius := maxf(16.0, factor * 0.35)
+	var radius := maxf(21.0, factor * 0.42)
 	if kind in ["gate", "switch", "valve"]:
 		var opened := bool(engine.state.get("gates", {}).get(str(definition.get("id", "")), false))
 		var gate_origin := _to_screen(Vector2(float(definition.get("x", 0)), float(definition.get("y", 0))))
 		var gate_size := Vector2(float(definition.get("width", 1)), float(definition.get("height", 0.3))) * factor
 		var gate_rect := Rect2(gate_origin, gate_size)
-		canvas.draw_style_box(PlaygroundUI.style(Color("#b4d9df") if opened else Color("#728f9c"), 4, Color("#375c6c"), 2), gate_rect)
-		canvas.draw_circle(center, radius, Color("#c9e3b7") if opened else Color("#f1e2a8"))
-		canvas.draw_arc(center, radius, 0, TAU, 24, Color("#98764e"), 3, true)
-		canvas.draw_line(center - Vector2(radius * 0.7, 0), center + Vector2(radius * 0.7, 0), Color("#95744f"), 6, true)
-		canvas.draw_line(center - Vector2(0, radius * 0.7), center + Vector2(0, radius * 0.7), Color("#95744f"), 6, true)
+		if opened:
+			for edge in [gate_rect.position.x, gate_rect.end.x]:
+				canvas.draw_circle(Vector2(edge, center.y), radius * 0.30, Color("#a4d7bd"))
+		else:
+			canvas.draw_style_box(PlaygroundUI.style(Color("#a98057"), 4, Color("#442f25"), 2), gate_rect)
+		var ring := Color("#a4d7bd") if opened else Color("#e7ba72")
+		canvas.draw_circle(center, radius * 0.82, Color("#1a303b"))
+		canvas.draw_arc(center, radius * 0.80, 0, TAU, 28, ring, 4, true)
+		var grip := Vector2(1.0, -0.5 if opened else 0.0).normalized() * radius * 0.57
+		canvas.draw_line(center - grip, center + grip, ring, 4, true)
+		canvas.draw_circle(center, radius * 0.16, ring)
 	elif kind == "fan":
 		canvas.draw_circle(center, radius, Color("#d7edf4"))
 		canvas.draw_arc(center, radius, 0, TAU, 28, Color("#477a8d"), 3, true)
@@ -426,13 +462,16 @@ func _draw_device(canvas: Node2D, definition: Dictionary, factor: float) -> void
 			var angle := float(blade) * PI * 0.5 + float(engine.state.get("elapsed", 0.0)) * 1.8
 			canvas.draw_line(center, center + Vector2(cos(angle), sin(angle)) * radius * 0.7, Color("#6baac4"), 7, true)
 	else:
-		canvas.draw_style_box(PlaygroundUI.style(tint, 10, Color("#477a8d"), 3), Rect2(center - Vector2(radius, radius * 0.6), Vector2(radius * 2, radius * 1.2)))
-		canvas.draw_circle(center, radius * 0.32, Color("#d6edf4"))
+		canvas.draw_circle(center, radius * 0.79, Color("#192f3c"))
+		canvas.draw_arc(center, radius * 0.78, 0, TAU, 32, pipe_color, 4, true)
+		canvas.draw_polyline(PackedVector2Array([center + Vector2(-6, -2), center + Vector2(0, 4), center + Vector2(6, -2)]), pipe_color, 3.0, true)
 		if definition.has("toX") and definition.has("toY"):
 			var exit := Vector2(float(definition.toX), float(definition.toY))
 			if _on_board(exit):
-				canvas.draw_circle(_to_screen(exit), radius * 0.65, Color("#729cad"))
-				canvas.draw_circle(_to_screen(exit), radius * 0.40, Color("#183f55"))
+				var outlet := _to_screen(exit) + Vector2(0, -radius * 0.55)
+				canvas.draw_circle(outlet, radius * 0.62, Color("#192f3c"))
+				canvas.draw_arc(outlet, radius * 0.61, 0, TAU, 24, pipe_color, 3, true)
+				canvas.draw_line(outlet + Vector2(-5, 0), outlet + Vector2(5, 0), pipe_color, 2, true)
 
 
 func _draw_duck(canvas: Node2D, center: Vector2, radius: float, collected: bool, destroyed: bool) -> void:
@@ -510,7 +549,9 @@ func _gui_input(event: InputEvent) -> void:
 		if event.device == InputEvent.DEVICE_ID_EMULATION:
 			return
 		_touch_msec = Time.get_ticks_msec()
-		if event.pressed and _pointer == -2:
+		if event.canceled and event.index == _pointer:
+			cancel_gesture()
+		elif event.pressed and not event.canceled and _pointer == -2:
 			_begin_pointer(event.index, event.position)
 		elif not event.pressed and event.index == _pointer:
 			_end_pointer(event.position)
@@ -544,12 +585,18 @@ func _begin_pointer(identifier: int, point: Vector2) -> void:
 		tool_requested.emit(selected_tool, _last_point)
 		return
 	var definition: Dictionary = engine.state.get("level", {})
+	var nearest := ""
+	var nearest_distance := 24.0
 	for raw in definition.get("devices", []):
 		if not raw is Dictionary or str(raw.get("type", raw.get("kind", ""))) not in ["gate", "switch", "valve"]:
 			continue
-		if _last_point.distance_to(_definition_point(raw)) <= 0.48:
-			device_requested.emit(str(raw.get("id", "")))
-			return
+		var distance := point.distance_to(_to_screen(_definition_point(raw)))
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest = str(raw.get("id", ""))
+	if not nearest.is_empty():
+		device_requested.emit(nearest)
+		return
 	_stroke = true
 	dig_requested.emit(_last_point, _last_point, brush_radius, false)
 

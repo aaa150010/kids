@@ -116,14 +116,15 @@ func _layout() -> void:
 func _draw() -> void:
 	if engine == null or engine.state.is_empty():
 		return
-	draw_style_box(PlaygroundUI.style(PlaygroundUI.mix(soft, Color.WHITE, 0.18), 28, PlaygroundUI.mix(accent, Color.WHITE, 0.46), 2, 8, Color(0, 0, 0, 0.10)), Rect2(Vector2.ZERO, size))
+	ArcadeArt.draw_backdrop(self, "egg_escape", Rect2(Vector2.ZERO, size), 0.12, Vector2(0.50, 0.52))
+	draw_style_box(PlaygroundUI.style(Color(0.03, 0.05, 0.04, 0.20), 14, Color(accent, 0.46), 2), Rect2(Vector2.ZERO, size))
 	_draw_world()
 	_draw_controls()
 	_draw_effects()
 
 
 func _draw_world() -> void:
-	draw_style_box(PlaygroundUI.style(Color("#fffaf0"), 24, PlaygroundUI.mix(accent, Color.WHITE, 0.40), 3), _world)
+	draw_style_box(PlaygroundUI.style(Color(0.03, 0.05, 0.04, 0.42), 16, Color(accent, 0.46), 3), _world)
 	var inner := _world.grow(-12.0)
 	for index in 10:
 		var cloud := Vector2(inner.position.x + fmod(float(index) * 0.223, 1.0) * inner.size.x, inner.position.y + fmod(float(index) * 0.177, 1.0) * inner.size.y * 0.74)
@@ -132,8 +133,8 @@ func _draw_world() -> void:
 	for raw in level.get("platforms", []):
 		if raw is Dictionary:
 			var rect := _normalized_rect(raw)
-			draw_style_box(PlaygroundUI.style(Color("#80694a"), 8, Color("#5d4c36"), 2), rect)
-			draw_rect(Rect2(rect.position + Vector2(4, 3), Vector2(maxf(1.0, rect.size.x - 8), 4)), Color(1, 1, 1, 0.25))
+			draw_style_box(PlaygroundUI.style(Color("#4d493b"), 6, Color("#b6a872"), 2), rect)
+			draw_rect(Rect2(rect.position + Vector2(4, 3), Vector2(maxf(1.0, rect.size.x - 8), 3)), Color("#e2c674", 0.42))
 	for raw in _gear_platforms():
 		if raw is Dictionary:
 			var rect := _normalized_rect(raw)
@@ -175,20 +176,21 @@ func _draw_world() -> void:
 	var player_at := _world_position(float(player.get("x", 0.1)), float(player.get("y", 0.82)))
 	var radius := 15.0
 	draw_circle(player_at + Vector2(0, -radius), radius + 4.0, Color(accent.darkened(0.18), 0.22))
-	draw_circle(player_at + Vector2(0, -radius), radius, Color("#f6e2aa"))
-	draw_arc(player_at + Vector2(0, -radius), radius, 0, TAU, 28, accent, 2.5, true)
-	draw_circle(player_at + Vector2(-5, -radius - 3), 2.1, accent)
-	draw_circle(player_at + Vector2(5, -radius - 3), 2.1, accent)
-	draw_arc(player_at + Vector2(0, -radius + 4), 5.0, 0.15, PI - 0.15, 10, accent, 1.5, true)
+	if not ArcadeArt.draw_prop(self, "egg_escape", "actor", Rect2(player_at - Vector2(radius * 2.4, radius * 3.2), Vector2(radius * 4.8, radius * 4.8))):
+		draw_circle(player_at + Vector2(0, -radius), radius, Color("#f6e2aa"))
+		draw_arc(player_at + Vector2(0, -radius), radius, 0, TAU, 28, accent, 2.5, true)
+		draw_circle(player_at + Vector2(-5, -radius - 3), 2.1, accent)
+		draw_circle(player_at + Vector2(5, -radius - 3), 2.1, accent)
+		draw_arc(player_at + Vector2(0, -radius + 4), 5.0, 0.15, PI - 0.15, 10, accent, 1.5, true)
 	var title := str(level.get("title", "圆圆蛋机关屋"))
-	draw_string(PlaygroundUI.font(), _world.position + Vector2(24, 34), title, HORIZONTAL_ALIGNMENT_LEFT, _world.size.x - 48, 21, PlaygroundUI.INK)
+	draw_string(PlaygroundUI.font(), _world.position + Vector2(24, 34), title, HORIZONTAL_ALIGNMENT_LEFT, _world.size.x - 48, 21, ArcadeArt.FOREGROUND)
 
 
 func _draw_controls() -> void:
 	_draw_button("left", "左", accent)
 	_draw_button("right", "右", accent)
 	_draw_button("jump", "跳", Color("#6b9d61"), 24)
-	draw_string(PlaygroundUI.font(), Vector2(_controls.position.x + 20, _controls.position.y + 24), "按住方向移动 · 点跳跃越过机关", HORIZONTAL_ALIGNMENT_LEFT, _controls.size.x - 40, 15, PlaygroundUI.INK_SOFT)
+	draw_string(PlaygroundUI.font(), Vector2(_controls.position.x + 20, _controls.position.y + 24), "按住方向移动 · 点跳跃越过机关", HORIZONTAL_ALIGNMENT_LEFT, _controls.size.x - 40, 15, ArcadeArt.MUTED)
 
 
 func _draw_button(key: String, text: String, tint: Color, font_size: int = 21) -> void:

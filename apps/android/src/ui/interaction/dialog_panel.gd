@@ -9,10 +9,12 @@ static func build(
 	on_close: Callable
 ) -> Dictionary:
 	var accent: Color = opts.get("accent", Color("#167d74"))
+	var game_id := str(opts.get("arcade_game", ""))
+	var cover := ArtLibrary.cover_texture(game_id) if ArcadeArt.has_stage(game_id) else null
 	var card := PanelContainer.new()
 	var panel_style := PlaygroundUI.style(
-		PlaygroundUI.PAPER,
-		28,
+		Color("#f2f1ec") if cover != null else PlaygroundUI.PAPER,
+		14 if cover != null else 28,
 		PlaygroundUI.mix(accent, PlaygroundUI.TOOL_LINE, 0.35),
 		2,
 		12,
@@ -50,6 +52,15 @@ static func build(
 			close.custom_minimum_size = Vector2(54, 54)
 			close.tooltip_text = "关闭"
 			header.add_child(close)
+		if cover != null:
+			var thumbnail := TextureRect.new()
+			thumbnail.texture = cover
+			thumbnail.custom_minimum_size = Vector2(104, 58)
+			thumbnail.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			thumbnail.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			thumbnail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			header.add_child(thumbnail)
+			header.move_child(thumbnail, 0)
 		column.add_child(header)
 		column.add_child(PlaygroundUI.separator(PlaygroundUI.TOOL_LINE))
 

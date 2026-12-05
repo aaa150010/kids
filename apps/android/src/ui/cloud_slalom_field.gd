@@ -145,12 +145,10 @@ func _draw() -> void:
 	if engine == null or engine.state.is_empty():
 		return
 	var frame := Rect2(Vector2.ZERO, size)
-	draw_style_box(PlaygroundUI.style(Color("#ccebf5"), 28, PlaygroundUI.mix(accent, Color.WHITE, 0.4), 3), frame)
+	ArcadeArt.draw_backdrop(self, "cloud_slalom", frame, 0.06, Vector2(0.50, 0.44))
+	draw_style_box(PlaygroundUI.style(Color(0.02, 0.05, 0.08, 0.12), 14, Color(accent, 0.48), 2), frame)
 	var sky := _play_rect()
-	for band in 20:
-		var amount := float(band) / 19.0
-		var tint := Color("#83c9dc").lerp(Color("#e9f5f4"), amount)
-		draw_rect(Rect2(sky.position.x, sky.position.y + sky.size.y * amount, sky.size.x, sky.size.y / 20.0 + 1.0), tint)
+	draw_rect(sky, Color(0.02, 0.06, 0.10, 0.10))
 	_draw_cloud_decor(sky)
 	_draw_obstacles(sky)
 	_draw_plane(sky)
@@ -209,6 +207,10 @@ func _draw_plane(rect: Rect2) -> void:
 		var y := center.y - 20.0 - float(index) * 11.0
 		var half := 4.0 + float(index) * 2.5
 		draw_line(Vector2(center.x - half, y), Vector2(center.x + half, y), Color(accent, 0.22 - float(index) * 0.03), 2.0, true)
+	if ArcadeArt.draw_prop(self, "cloud_slalom", "actor", Rect2(center - Vector2(38, 38), Vector2(76, 76))):
+		if float(engine.state.get("shield", 0.0)) > 0.0 or bool(engine.state.get("shieldCharge", false)):
+			draw_arc(center, 34.0, 0.0, TAU, 30, Color("#e7fff2", 0.92 if bool(engine.state.get("shieldCharge", false)) else 0.78), 3.0, true)
+		return
 	draw_colored_polygon(PackedVector2Array([
 		center + Vector2(0, -25),
 		center + Vector2(17, 10),
@@ -222,7 +224,7 @@ func _draw_plane(rect: Rect2) -> void:
 	draw_line(center + Vector2(0, -17), center + Vector2(0, 15), Color("#2f5873"), 3.0, true)
 	draw_circle(center + Vector2(0, -9), 5.0, Color("#dff8ff"))
 	draw_circle(center + Vector2(0, -9), 2.2, accent)
-	if engine.state.get("shield", 0.0) is float and float(engine.state.get("shield", 0.0)) > 0.0:
+	if (engine.state.get("shield", 0.0) is float and float(engine.state.get("shield", 0.0)) > 0.0) or bool(engine.state.get("shieldCharge", false)):
 		draw_arc(center, 28.0, 0.0, TAU, 30, Color("#e7fff2", 0.72), 2.5, true)
 	draw_string(PlaygroundUI.font(), center + Vector2(-60, 29), "速度 %.1f" % (speed * 6.0), HORIZONTAL_ALIGNMENT_CENTER, 120, 13, Color("#28556d"))
 
@@ -236,7 +238,7 @@ func _draw_progress(rect: Rect2) -> void:
 	draw_style_box(PlaygroundUI.style(Color(1, 1, 1, 0.60), 6), bar)
 	var ratio := clampf(float(engine.state.get("distance", 0.0)) / maxf(1.0, float(stage.get("distance", 1.0))), 0.0, 1.0)
 	draw_style_box(PlaygroundUI.style(Color("#f4c94f"), 6), Rect2(bar.position, Vector2(bar.size.x * ratio, bar.size.y)))
-	draw_string(PlaygroundUI.font(), bar.position + Vector2(0, -6), "%s · %s%" % [str(stage.get("name", "云层")), roundi(ratio * 100.0)], HORIZONTAL_ALIGNMENT_LEFT, bar.size.x, 14, Color("#28556d"))
+	draw_string(PlaygroundUI.font(), bar.position + Vector2(0, -6), "%s · %s%%" % [str(stage.get("name", "云层")), roundi(ratio * 100.0)], HORIZONTAL_ALIGNMENT_LEFT, bar.size.x, 14, Color("#28556d"))
 
 
 func _draw_star(center: Vector2, radius: float, color: Color) -> void:

@@ -162,7 +162,8 @@ func _blocked() -> bool:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("#fff8eb"))
+	ArcadeArt.draw_backdrop(self, "bumper_bay", Rect2(Vector2.ZERO, size), 0.08, Vector2(0.50, 0.48))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.06, 0.08, 0.16))
 	_draw_horizon()
 	if engine == null or engine.state.is_empty() or str(engine.state.get("phase", "")) == "empty":
 		_draw_empty()
@@ -179,8 +180,7 @@ func _draw() -> void:
 func _draw_horizon() -> void:
 	for index in 16:
 		var y := float(index) * size.y / 15.0
-		var tint := Color("#ffe1bd").lerp(Color("#dff2ed"), float(index) / 15.0)
-		draw_rect(Rect2(0, y, size.x, size.y / 15.0 + 1.0), tint)
+		draw_rect(Rect2(0, y, size.x, size.y / 15.0 + 1.0), Color(0.10, 0.23, 0.25, 0.08 + float(index) * 0.004))
 	var sun_center := Vector2(size.x * 0.84, size.y * 0.17)
 	draw_circle(sun_center, 54.0, Color("#ffd26c"))
 	draw_circle(sun_center, 39.0, Color("#fff0a8"))
@@ -198,7 +198,7 @@ func _draw_empty() -> void:
 		HORIZONTAL_ALIGNMENT_CENTER,
 		300,
 		24,
-		accent
+		ArcadeArt.FOREGROUND
 	)
 
 
@@ -206,8 +206,8 @@ func _draw_arena() -> void:
 	var center := _arena_rect.get_center()
 	var radius := _arena_rect.size.x * 0.5
 	draw_circle(center + Vector2(0, 9), radius + 12.0, Color(0.18, 0.12, 0.08, 0.16))
-	draw_circle(center, radius + 9.0, Color("#b7dfdc"))
-	draw_circle(center, radius, Color("#75c8cf"))
+	draw_circle(center, radius + 9.0, Color("#b7dfdc", 0.70))
+	draw_circle(center, radius, Color("#75c8cf", 0.58))
 	for ring_index in 5:
 		draw_arc(
 			center,
@@ -274,6 +274,11 @@ func _draw_cars() -> void:
 		for trail_index in 3:
 			var ghost := center - velocity.normalized() * 18.0 * float(trail_index + 1) if velocity.length_squared() > 0.001 else center
 			draw_circle(ghost, 24.0 - float(trail_index) * 4.0, Color(tint, 0.08 - float(trail_index) * 0.018))
+		if ArcadeArt.draw_prop(self, "bumper_bay", "actor", Rect2(center - Vector2(36, 36), Vector2(72, 72)), tint.lightened(0.25), false, angle):
+			var dash_ready := float(car.get("dashReady", 0.0))
+			if dash_ready > 0.0:
+				draw_arc(center, 34, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - dash_ready / maxf(0.1, float(engine.state.arena.get("dashCooldown", 1.25)))), 28, Color(tint, 0.72), 3.0, true)
+			continue
 		draw_set_transform(center + Vector2(0, 7), angle, Vector2.ONE)
 		draw_style_box(_style(Color(0.16, 0.12, 0.10, 0.18), 16, Color.TRANSPARENT, 0), Rect2(-30, -19, 60, 38))
 		draw_set_transform(center, angle, Vector2.ONE)
@@ -355,7 +360,7 @@ func _draw_status() -> void:
 		HORIZONTAL_ALIGNMENT_LEFT,
 		size.x - 48,
 		18,
-		accent
+		ArcadeArt.FOREGROUND
 	)
 	if engine.players_count() == 2:
 		var wins: Array = engine.state.get("wins", [0, 0])
@@ -366,7 +371,7 @@ func _draw_status() -> void:
 			HORIZONTAL_ALIGNMENT_RIGHT,
 			166,
 			18,
-			Color("#7d4d35")
+			ArcadeArt.MUTED
 		)
 
 

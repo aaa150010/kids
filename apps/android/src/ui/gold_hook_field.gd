@@ -158,9 +158,10 @@ func _draw() -> void:
 	if engine == null or size.x <= 1.0 or size.y <= 1.0:
 		return
 	var shake := _shake
+	ArcadeArt.draw_backdrop(self, "gold_hook", Rect2(Vector2.ZERO, size), 0.13, Vector2(0.50, 0.50))
 	var board := Rect2(Vector2(8, 8), size - Vector2(16, 16))
 	draw_style_box(
-		PlaygroundUI.style(PlaygroundUI.mix(soft, Color.WHITE, 0.18), 28, PlaygroundUI.mix(accent, Color.WHITE, 0.46), 2, 8, Color(0.05, 0.04, 0.03, 0.14)),
+		PlaygroundUI.style(Color(0.04, 0.05, 0.06, 0.56), 14, Color(accent, 0.50), 2, 8, Color(0, 0, 0, 0.24)),
 		board
 	)
 	var inner := board.grow(-14.0)
@@ -177,8 +178,8 @@ func _draw() -> void:
 
 
 func _draw_mine(rect: Rect2) -> void:
-	draw_rect(Rect2(rect.position + Vector2(0, rect.size.y * 0.48), Vector2(rect.size.x, rect.size.y * 0.52)), Color("#5a4537", 0.22))
-	draw_rect(Rect2(rect.position, Vector2(rect.size.x, rect.size.y * 0.48)), Color("#f7efd8", 0.66))
+	draw_rect(Rect2(rect.position + Vector2(0, rect.size.y * 0.48), Vector2(rect.size.x, rect.size.y * 0.52)), Color("#080706", 0.28))
+	draw_rect(Rect2(rect.position, Vector2(rect.size.x, rect.size.y * 0.48)), Color("#04080b", 0.10))
 	for layer in 3:
 		var y := rect.position.y + rect.size.y * (0.22 + float(layer) * 0.17)
 		draw_line(Vector2(rect.position.x + 12, y), Vector2(rect.end.x - 12, y), Color("#b49a76", 0.35), 1.5, true)
@@ -231,7 +232,7 @@ func _draw_object(object: Dictionary, rect: Rect2, shake: Vector2 = Vector2.ZERO
 		HORIZONTAL_ALIGNMENT_CENTER,
 		label_rect.size.x - 16.0,
 		label_font,
-		Color(PlaygroundUI.INK, 0.86)
+		Color(ArcadeArt.FOREGROUND, 0.92)
 	)
 
 
@@ -251,11 +252,12 @@ func _draw_rope(rect: Rect2, shake: Vector2 = Vector2.ZERO) -> void:
 		draw_circle(sparkle, 1.8, Color(1.0, 0.86, 0.43, 0.22 + amount * 0.32))
 	draw_circle(pivot, 11.0, Color("#f1cb73"))
 	draw_circle(pivot, 5.0, Color("#76522f"))
-	draw_set_transform(tip, angle, Vector2.ONE)
-	draw_line(Vector2(0, 0), Vector2(-11, 13), Color("#4b392b"), 4.0, true)
-	draw_line(Vector2(0, 0), Vector2(11, 13), Color("#4b392b"), 4.0, true)
-	draw_arc(Vector2(0, 4), 14.0, 0.15, PI - 0.15, 14, Color("#f2d58e"), 2.0, true)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if not ArcadeArt.draw_prop(self, "gold_hook", "actor", Rect2(tip - Vector2(22, 24), Vector2(44, 44)), Color.WHITE, false, angle):
+		draw_set_transform(tip, angle, Vector2.ONE)
+		draw_line(Vector2(0, 0), Vector2(-11, 13), Color("#4b392b"), 4.0, true)
+		draw_line(Vector2(0, 0), Vector2(11, 13), Color("#4b392b"), 4.0, true)
+		draw_arc(Vector2(0, 4), 14.0, 0.15, PI - 0.15, 14, Color("#f2d58e"), 2.0, true)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if status in ["extend", "retract"]:
 		var pulse := 0.5 + 0.5 * sin(_clock * 13.0)
 		draw_arc(tip, 18.0 + pulse * 4.0, 0, TAU, 20, Color(1, 0.91, 0.53, 0.46 + pulse * 0.22), 2.0, true)
@@ -267,7 +269,7 @@ func _draw_hint(rect: Rect2) -> void:
 	var text := "轻点屏幕，放下钩子"
 	if str(engine.state.get("hookState", "swing")) != "swing":
 		text = "等钩子回到矿车旁"
-	draw_string(PlaygroundUI.font(), rect.position + Vector2(20, 30), text, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 40, 16, Color(PlaygroundUI.INK_SOFT, 0.88))
+	draw_string(PlaygroundUI.font(), rect.position + Vector2(20, 30), text, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 40, 16, Color(ArcadeArt.FOREGROUND, 0.82))
 
 
 func _draw_notice(rect: Rect2) -> void:

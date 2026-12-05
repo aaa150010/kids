@@ -107,6 +107,18 @@ func _process(delta: float) -> void:
 		var events: Array = engine.drain_events()
 		if not events.is_empty():
 			field.consume_events(events)
+			for event in events:
+				match str(event.get("type", "")):
+					"buffered_jump":
+						field.flash_action("jump")
+						SfxMap.play(&"jump")
+					"buffered_slide", "land":
+						SfxMap.play(&"drop")
+					"hit":
+						SfxMap.play(&"mistake")
+						FeedbackKit.haptic(10)
+					"magnet", "shield", "stage":
+						SfxMap.play(&"success")
 		field.queue_redraw()
 		_save_clock += delta
 		if _save_clock >= 2.0:
@@ -154,7 +166,7 @@ func _refresh() -> void:
 		_best_score,
 		float(engine.state.get("elapsed", 0.0)),
 		"生命 %s/%s" % [int(player.get("hearts", 0)), int(player.get("maxHearts", 3))],
-		"金币 %s · 距离 %s" % [int(engine.state.get("coins", 0)), int(float(engine.state.get("distance", 0.0)))]
+		"第 %s 段 · 金币 %s" % [int(engine.state.get("stage", 1)), int(engine.state.get("coins", 0))]
 	)
 	if field != null and is_instance_valid(field):
 		field.queue_redraw()
@@ -194,7 +206,6 @@ func _show_result() -> void:
 		600,
 		true
 	))
-	body.add_child(PlaygroundUI.label("障碍会越来越快，下一局再来刷新纪录。", 17, PlaygroundUI.INK_SOFT, 500, true))
 	open_modal("森林小飞跑 · 本局结束", body, [
 		{"text": "再来一局", "icon": "restart", "kind": "soft", "callback": func(): _close_top_modal(); restart_requested.emit()},
 		{"text": "回游戏大厅", "icon": "home", "kind": "primary", "callback": func(): _close_top_modal(); back_requested.emit()},
@@ -207,7 +218,7 @@ func show_help() -> void:
 	var lines := [
 		"轻点画面或“跳起来”按钮越过矮木桩，向下滑或点“滑过去”钻过树枝。",
 		"自动向前跑，越跑越快；金币会增加分数，撞到障碍会少一颗心。",
-		"三颗心用完本局结束。落地前按跳跃或滑铲会被记住，落地后会立即接上。",
+		"生命用完时结束。落地前按跳跃或滑铲，落地会立即接上。",
 	]
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10)
@@ -228,6 +239,9 @@ func begin_lesson(force: bool = false) -> void:
 func _on_pause_changed(value: bool) -> void:
 	if value:
 		_save_clock = 0.0
+		engine.cancel_buffered_input()
+		if is_instance_valid(field):
+			field.cancel_gesture()
 		_save("森林小飞跑暂停补存")
 	elif field != null and is_instance_valid(field):
 		field.queue_redraw()

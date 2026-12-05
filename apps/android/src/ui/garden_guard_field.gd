@@ -420,8 +420,9 @@ func _layout_footer() -> void:
 
 
 func _draw() -> void:
+	ArcadeArt.draw_backdrop(self, "garden_guard", Rect2(Vector2.ZERO, size), 0.10, Vector2(0.50, 0.52))
 	draw_style_box(
-		_style("field-shell", PlaygroundUI.mix(soft, Color.WHITE, 0.10), 28, PlaygroundUI.mix(accent, Color.WHITE, 0.52), 2, 8, Color(0.08, 0.05, 0.03, 0.15)),
+		_style("field-shell", Color(0.03, 0.04, 0.04, 0.18), 14, Color(accent, 0.52), 2, 8, Color(0, 0, 0, 0.12)),
 		Rect2(Vector2(4, 4), size - Vector2(8, 8))
 	)
 	if engine == null or size.x <= 1.0 or size.y <= 1.0:
@@ -443,11 +444,11 @@ func _draw() -> void:
 func _draw_empty() -> void:
 	var font := PlaygroundUI.font()
 	var text := "桃园正在整理"
-	draw_string(font, size * 0.5 - Vector2(90, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 180, 24, PlaygroundUI.INK_SOFT)
+	draw_string(font, size * 0.5 - Vector2(90, 0), text, HORIZONTAL_ALIGNMENT_CENTER, 180, 24, ArcadeArt.FOREGROUND)
 
 
 func _draw_bank() -> void:
-	draw_style_box(_style("bank", Color("#fffaf0"), 23, PlaygroundUI.mix(accent, Color.WHITE, 0.52), 2, 5, Color(0.10, 0.06, 0.03, 0.10)), _bank_rect)
+	draw_style_box(_style("bank", Color(0.04, 0.04, 0.05, 0.72), 14, Color(accent, 0.52), 2, 5, Color(0, 0, 0, 0.20)), _bank_rect)
 	_draw_sun_counter()
 	for identifier in _card_order:
 		var card_rect: Rect2 = _card_rects.get(identifier, Rect2())
@@ -569,12 +570,12 @@ func _draw_lawn() -> void:
 	var shake := _shake
 	var lawn := Rect2(_lawn_rect.position + shake, _lawn_rect.size)
 	var house := Rect2(_house_rect.position + shake, _house_rect.size)
-	draw_style_box(_style("lawn-frame", Color("#d7b57d"), 22, Color("#8d6840"), 3, 5, Color(0.07, 0.04, 0.02, 0.15)), Rect2(house.position - Vector2(5, 5), Vector2(house.size.x + lawn.size.x + 10.0, lawn.size.y + 10.0)))
-	draw_rect(house, Color("#b98455"))
-	draw_rect(house.grow(-6.0), Color("#d4a36d"))
+	draw_style_box(_style("lawn-frame", Color(0.05, 0.07, 0.05, 0.44), 14, Color(accent, 0.48), 3, 5, Color(0, 0, 0, 0.24)), Rect2(house.position - Vector2(5, 5), Vector2(house.size.x + lawn.size.x + 10.0, lawn.size.y + 10.0)))
+	draw_rect(house, Color(0.17, 0.07, 0.10, 0.82))
+	draw_rect(house.grow(-6.0), Color(0.38, 0.15, 0.18, 0.76))
 	for row in int(engine.state.get("rows", 5)):
 		var row_rect := Rect2(lawn.position + Vector2(0, float(row) * _cell_size), Vector2(lawn.size.x, _cell_size))
-		var row_tint := Color("#77aa5d") if row % 2 == 0 else Color("#699c55")
+		var row_tint := Color(0.27, 0.45, 0.22, 0.64) if row % 2 == 0 else Color(0.21, 0.38, 0.20, 0.64)
 		draw_rect(row_rect, row_tint)
 		draw_line(row_rect.position, Vector2(row_rect.end.x, row_rect.position.y), Color(1, 1, 1, 0.075), 1.0)
 		for col in int(engine.state.get("columns", 9)):
@@ -696,6 +697,10 @@ func _draw_plants() -> void:
 			var bar := Rect2(center + Vector2(-radius, radius * 1.23), Vector2(radius * 2.0, maxf(4.0, _cell_size * 0.055)))
 			draw_rect(bar, Color("#533927"))
 			draw_rect(Rect2(bar.position, Vector2(bar.size.x * hp_ratio, bar.size.y)), Color("#79b04f").lerp(Color("#d05b4f"), 1.0 - hp_ratio))
+		if shape in ["pea", "ice", "twin"]:
+			var plant_tint := Color(str(definition.get("color", "#68a94b"))).lightened(0.18)
+			if ArcadeArt.draw_prop(self, "garden_guard", "actor", Rect2(center - Vector2(radius * 1.40, radius * 2.30), Vector2(radius * 2.80, radius * 2.80)), plant_tint):
+				continue
 		_draw_plant_shape(center, radius, definition, 1.0, true)
 		if str(definition.get("kind", "")) in ["row_bomb", "burst"]:
 			var fuse_ratio := clampf(float(raw.get("fuse", 0.0)) / maxf(0.1, float(definition.get("fuse", 0.6))), 0.0, 1.0)
@@ -749,6 +754,8 @@ func _draw_enemies() -> void:
 		draw_set_transform(center + Vector2(0, radius * 0.73), 0.0, Vector2(1.0, 0.32))
 		draw_circle(Vector2.ZERO, radius * 0.96, Color(0.07, 0.05, 0.03, 0.20))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		if str(definition.get("shape", "")) == "imp" and ArcadeArt.draw_prop(self, "garden_guard", "actor", Rect2(center - Vector2(radius * 1.25, radius * 1.65), Vector2(radius * 2.5, radius * 2.5)), Color("#a9c98e")):
+			continue
 		_draw_enemy_shape(center, radius, definition, raw)
 		var hp_ratio := clampf(float(raw.get("hp", 1)) / maxf(1.0, float(raw.get("maxHp", 1))), 0.0, 1.0)
 		if hp_ratio < 0.999:
@@ -776,10 +783,10 @@ func _draw_footer() -> void:
 	var elapsed := float(engine.state.get("elapsed", 0.0))
 	var title := str(engine.state.get("levelTitle", "蟠桃园"))
 	var band: String = str({"easy": "轻松", "normal": "标准", "challenge": "挑战"}.get(str(engine.state.get("difficulty", "normal")), "标准"))
-	draw_string(font, _footer_rect.position + Vector2(12, 19), "%s · %s" % [title, band], HORIZONTAL_ALIGNMENT_LEFT, _footer_rect.size.x * 0.28, maxi(11, int(_footer_rect.size.y * 0.27)), PlaygroundUI.INK)
+	draw_string(font, _footer_rect.position + Vector2(12, 19), "%s · %s" % [title, band], HORIZONTAL_ALIGNMENT_LEFT, _footer_rect.size.x * 0.28, maxi(11, int(_footer_rect.size.y * 0.27)), ArcadeArt.FOREGROUND)
 	var wave_text := "准备守园" if wave <= 0 else "第 %s / %s 波" % [mini(wave, total), total]
 	draw_string(font, _footer_rect.position + Vector2(_footer_rect.size.x * 0.31, 19), wave_text, HORIZONTAL_ALIGNMENT_LEFT, _footer_rect.size.x * 0.28, maxi(11, int(_footer_rect.size.y * 0.25)), accent)
-	draw_string(font, _footer_rect.position + Vector2(_footer_rect.size.x - 102, 19), _format_time(elapsed), HORIZONTAL_ALIGNMENT_RIGHT, 90.0, maxi(11, int(_footer_rect.size.y * 0.25)), PlaygroundUI.INK_SOFT)
+	draw_string(font, _footer_rect.position + Vector2(_footer_rect.size.x - 102, 19), _format_time(elapsed), HORIZONTAL_ALIGNMENT_RIGHT, 90.0, maxi(11, int(_footer_rect.size.y * 0.25)), ArcadeArt.MUTED)
 	var track := Rect2(_footer_rect.position + Vector2(12, _footer_rect.size.y * 0.55), Vector2(_footer_rect.size.x - 24, maxf(6.0, _footer_rect.size.y * 0.14)))
 	draw_style_box(_style("wave-track", Color("#d9c8a5"), 4), track)
 	draw_style_box(_style("wave-fill", accent, 4), Rect2(track.position, Vector2(track.size.x * clampf(float(wave) / float(total), 0.0, 1.0), track.size.y)))
@@ -788,7 +795,7 @@ func _draw_footer() -> void:
 		hint = "已选 %s · 点草坪种下" % str(engine.plant_definition(selected_card).get("name", "灵植"))
 	elif shovel_mode:
 		hint = "铲子已拿起 · 点一株灵植收回"
-	draw_string(font, _footer_rect.position + Vector2(0, _footer_rect.size.y - 3.0), hint, HORIZONTAL_ALIGNMENT_CENTER, _footer_rect.size.x, maxi(10, int(_footer_rect.size.y * 0.22)), PlaygroundUI.INK_SOFT)
+	draw_string(font, _footer_rect.position + Vector2(0, _footer_rect.size.y - 3.0), hint, HORIZONTAL_ALIGNMENT_CENTER, _footer_rect.size.x, maxi(10, int(_footer_rect.size.y * 0.22)), ArcadeArt.MUTED)
 
 
 func _draw_plant_shape(center: Vector2, radius: float, definition: Dictionary, alpha: float, with_face: bool) -> void:

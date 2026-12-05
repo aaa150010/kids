@@ -147,7 +147,6 @@ func _blocked() -> bool:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("#f8f1e4"))
 	_draw_backdrop()
 	if engine == null or engine.state.is_empty() or str(engine.state.get("phase", "")) == "empty":
 		draw_string(
@@ -157,7 +156,7 @@ func _draw() -> void:
 			HORIZONTAL_ALIGNMENT_CENTER,
 			300,
 			24,
-			accent
+			ArcadeArt.FOREGROUND
 		)
 		return
 	_draw_dojo()
@@ -169,9 +168,8 @@ func _draw() -> void:
 
 
 func _draw_backdrop() -> void:
-	for index in 10:
-		var y := float(index) * size.y / 9.0
-		draw_rect(Rect2(0, y, size.x, size.y / 9.0 + 1.0), Color("#f4dfc8").lerp(Color("#e7e0f1"), float(index) / 9.0))
+	ArcadeArt.draw_backdrop(self, "spin_dojo", Rect2(Vector2.ZERO, size), 0.08, Vector2(0.50, 0.50))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.02, 0.02, 0.18))
 	for index in 14:
 		var x := fmod(float(index) * 107.0 + _clock * 4.0, size.x + 120.0) - 60.0
 		var y := 54.0 + float(index % 4) * 54.0
@@ -182,11 +180,11 @@ func _draw_dojo() -> void:
 	var center := _arena_rect.get_center()
 	var radius := _arena_rect.size.x * 0.5
 	draw_circle(center + Vector2(0, 10), radius + 14.0, Color(0.16, 0.10, 0.08, 0.16))
-	draw_circle(center, radius + 10.0, Color("#6c4267"))
-	draw_circle(center, radius, Color("#d9b77d"))
+	draw_circle(center, radius + 10.0, Color("#6c4267", 0.72))
+	draw_circle(center, radius, Color("#d9b77d", 0.62))
 	for ring_index in 4:
 		draw_arc(center, radius * (0.26 + float(ring_index) * 0.17), 0, TAU, 72, Color(Color("#fff0c9"), 0.22), 2.0, true)
-	draw_circle(center, radius * 0.11, Color("#8d5b4c"))
+	draw_circle(center, radius * 0.11, Color("#8d5b4c", 0.76))
 	draw_arc(center, radius - 7.0, 0, TAU, 80, Color("#f6e4bd"), 6.0, true)
 	for marker in 8:
 		var angle := TAU * float(marker) / 8.0
@@ -205,6 +203,11 @@ func _draw_dummies() -> void:
 		var center := _world_to_pixel(Vector2(float(dummy.get("currentX", dummy.get("x", 0.5))), float(dummy.get("currentY", dummy.get("y", 0.5)))))
 		var pulse := 0.96 + sin(_clock * 3.0 + float(dummy.get("phase", 0.0))) * 0.04
 		draw_circle(center + Vector2(0, 7), 22.0, Color(0.2, 0.12, 0.08, 0.14))
+		if ArcadeArt.draw_prop(self, "spin_dojo", "actor", Rect2(center - Vector2(30, 42) * pulse, Vector2(60, 84) * pulse)):
+			var hp := int(dummy.get("hp", 0))
+			for hp_index in maxi(0, int(dummy.get("maxHp", hp))):
+				draw_circle(center + Vector2(-15 + hp_index * 15, 35), 4.0, Color("#f7d05b") if hp_index < hp else Color("#8f806e"))
+			continue
 		draw_style_box(_style(Color("#b77d4f"), 9, Color("#70462e"), 4), Rect2(center - Vector2(17, 26) * pulse, Vector2(34, 49) * pulse))
 		draw_line(center + Vector2(-18, -4), center + Vector2(18, -4), Color("#f0c77e"), 5.0, true)
 		draw_line(center + Vector2(0, -24), center + Vector2(0, 24), Color("#f0c77e"), 3.0, true)
